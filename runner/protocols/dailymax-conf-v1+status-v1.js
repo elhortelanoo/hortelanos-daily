@@ -2,6 +2,8 @@
 // Contrato de Daily Steven. Mismo formato de bloques que dailyred-conf-v2+status-v1,
 // pero con las firmas propias DAILYMAX-CONF-V1 / DAILYMAX-STATUS1.
 
+import { CONFIG_MODE_OFFSET, DEFAULT_MODE, modeToByte } from '../game-mode.js';
+
 const confMagic = new TextEncoder().encode('DAILYMAX-CONF-V1');
 const statusMagicWords = new Uint32Array(new TextEncoder().encode('DAILYMAX-STATUS1').buffer);
 
@@ -23,7 +25,7 @@ export function findConfigOffset(rom) {
   return -1;
 }
 
-export function injectConfig(rom, { seed, wins = 0, battles = 0, daily = false }) {
+export function injectConfig(rom, { seed, wins = 0, battles = 0, daily = false, mode = DEFAULT_MODE }) {
   const offset = findConfigOffset(rom);
   if (offset < 0) {
     throw new Error(
@@ -36,6 +38,8 @@ export function injectConfig(rom, { seed, wins = 0, battles = 0, daily = false }
   view.setUint16(offset + 4, Math.min(wins, 0xffff), true);
   view.setUint16(offset + 6, Math.min(battles, 0xffff), true);
   view.setUint8(offset + 8, daily ? 1 : 0);
+  // padding[0]: modo de la room (0 = daily, 1 = lloron; cualquier otro valor, daily).
+  view.setUint8(offset + CONFIG_MODE_OFFSET, modeToByte(mode));
   return patched;
 }
 

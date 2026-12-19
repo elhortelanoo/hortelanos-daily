@@ -541,5 +541,40 @@ for (const manifest of manifests) {
   });
 }
 
+// ---- Modo de la room (daily | lloron): protocolo ----
+{
+  const { getProtocolAdapter } = await import('../runner/protocols/index.js');
+  const fakeRom = (magic) => {
+    const rom = new Uint8Array(128).fill(0xEE);
+    rom.set(new TextEncoder().encode(magic), 16);
+    return { rom, offset: 16 + magic.length };
+  };
+  for (const manifest of manifests) {
+    const protocol = getProtocolAdapter(manifest.protocolId);
+    const { rom, offset } = fakeRom(manifest.rom.configMagic);
+    const modeByte = (opts) => protocol.injectConfig(rom, { seed: 77, ...opts })[offset + 9];
+
+    await test(`[${manifest.id}] injectConfig: modo por defecto = daily (padding[0] = 0)`, () => {
+      assert.equal(modeByte({}), 0);
+      assert.equal(modeByte({ daily: true, wins: 3, battles: 4 }), 0);
+    });
+
+    await test(`[${manifest.id}] injectConfig: lloron = 1; valores desconocidos = daily`, () => {
+      assert.equal(modeByte({ mode: 'lloron' }), 1);
+      assert.equal(modeByte({ mode: 'daily' }), 0);
+      for (const odd of ['otro', 2, null, undefined, '']) assert.equal(modeByte({ mode: odd }), 0, String(odd));
+    });
+
+    await test(`[${manifest.id}] injectConfig: el modo no cambia el resto de la configuración`, () => {
+      const base = protocol.injectConfig(rom, { seed: 77, wins: 5, battles: 9, daily: true });
+      const withMode = protocol.injectConfig(rom, { seed: 77, wins: 5, battles: 9, daily: true, mode: 'lloron' });
+      const diff = [];
+      for (let i = 0; i < base.length; i++) if (base[i] !== withMode[i]) diff.push(i);
+      assert.deepEqual(diff, [offset + 9]);
+      assert.equal(base[offset + 8], 1);
+    });
+  }
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

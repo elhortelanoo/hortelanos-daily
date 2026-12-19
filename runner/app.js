@@ -2,7 +2,7 @@ import { Nostalgist } from './vendor/nostalgist.js';
 import { loadGameFiles } from './game-files.js';
 import { getProtocolAdapter } from './protocols/index.js';
 import { DEFAULT_MODE, MODE_DAILY, MODE_LLORON, modeMatches, resolveModes } from './game-mode.js';
-import { STATUS, attemptStatus, canPlay } from './mode-state.js';
+import { STATUS, attemptStatus, canPlay, canPublishToRanking } from './mode-state.js';
 import { modePickerView } from './mode-picker.js';
 import { checkGameCompat, getLauncherVersion } from './compat.js';
 import {
@@ -303,7 +303,8 @@ let winSubmitPending = null;
 
 /** Publish win to shared ranking (UI lives in the launcher only). */
 async function publishWinIfNeeded(date, won) {
-  if (!won || practiceSeed || !gameId || simulating) return;
+  // El ranking solo recibe victorias del daily: lloron nunca (ni /win ni nada del ranking-api).
+  if (!canPublishToRanking({ won, mode: runMode, practice: Boolean(practiceSeed), simulating }) || !gameId) return;
   if (isExpansionGame(gameId)) {
     if (date !== today() || (loadInstagramDeclined() && !loadInstagram())) return;
   }

@@ -30,3 +30,11 @@ export function canPlay(mode, status) {
   if (status === STATUS.WON || status === STATUS.LOST) return false;
   return normalizeMode(mode) === MODE_DAILY || status === STATUS.FREE;
 }
+
+/**
+ * ¿Se puede enviar esta victoria al ranking? Solo la del daily de siempre: nada de otros modos
+ * (lloron), prácticas o victorias simuladas llega al ranking (ni /win ni nada de ranking-api).
+ */
+export function canPublishToRanking({ won, mode, practice = false, simulating = false }) {
+  return Boolean(won) && normalizeMode(mode) === MODE_DAILY && !practice && !simulating;
+}

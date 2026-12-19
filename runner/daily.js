@@ -1,6 +1,8 @@
 // Stats y semilla diaria parametrizados por manifest.client.
 // En desktop se espejan a disco (app_data) para no depender solo de localStorage.
 
+import { DEFAULT_MODE, MODE_DAILY, normalizeMode } from './game-mode.js';
+
 const EMPTY = {
   wins: 0,
   losses: 0,
@@ -189,7 +191,12 @@ export function recordResult(stats, date, won, end = 'battle') {
   return true;
 }
 
-export function settleAbandonedGame(stats) {
+/**
+ * Cierra la partida abandonada. Las stats son solo del daily: de cualquier otro modo no se toca
+ * nada (el pendiente de daily sigue siendo de daily).
+ */
+export function settleAbandonedGame(stats, mode = DEFAULT_MODE) {
+  if (normalizeMode(mode) !== MODE_DAILY) return stats;
   if (stats.pending && stats.pending !== stats.lastPlayed) {
     recordResult(stats, stats.pending, false, 'abandoned');
   } else if (stats.pending) {

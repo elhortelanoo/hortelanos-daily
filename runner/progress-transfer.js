@@ -20,6 +20,9 @@
 
 import {
   HistoryError,
+  dailyOnly,
+  daysOf,
+  parseDayKey,
   emptyHistory,
   firstAttempt,
   isValidDate,
@@ -171,7 +174,28 @@ function sameDay(a, b) {
  *   otra ventana) salvo que el archivo tenga hoy un intento que empezó antes.
  * - Los días del archivo posteriores a hoy en este PC se ignoran (reloj distinto).
  */
+/**
+ * Importar: lo daily (stats, rachas, avisos) sigue la lógica de siempre; las entradas de otros
+ * modos (lloron) se unen aparte, por (fecha, modo), con mergeHistory, sin informe ni avisos.
+ * Un archivo sin modos se comporta exactamente igual que antes.
+ */
 export function mergeImportedHistory(local, incoming, today) {
+  const { history, report } = mergeImportedDaily(dailyOnly(local), dailyOnly(incoming), today);
+  const others = (h) => ({ ...h, pending: null, days: Object.fromEntries(Object.entries(h.days).filter(([key]) => {
+    const parsed = parseDayKey(key);
+    return parsed && parsed.mode !== 'daily' && parsed.date <= today;
+  })) });
+  const hasOthers = (h) => Object.keys(h.days).some((key) => parseDayKey(key)?.mode !== 'daily');
+  if (!hasOthers(local) && !hasOthers(incoming)) return { history, report };
+  const extra = mergeHistory(others(local), others(incoming));
+  const days = { ...history.days, ...extra.days };
+  const sorted = Object.fromEntries(Object.keys(days).sort().map((k) => [k, days[k]]));
+  // El pendiente local de otro modo se conserva si el de daily no ocupa el hueco.
+  const pending = history.pending ?? (local.pending && local.pending.mode !== 'daily' ? local.pending : null);
+  return { history: { ...history, days: sorted, pending }, report };
+}
+
+function mergeImportedDaily(local, incoming, today) {
   const report = { added: [], conflicts: [], abandoned: [], ignoredFuture: [] };
   let ours = { ...local, pending: null };
   let localToday = null;

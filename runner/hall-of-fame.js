@@ -18,7 +18,7 @@
 
 import { teamView } from './history-view.js';
 import { rivalStampView } from './rival-stamp.js';
-import { historySince } from './history.js';
+import { dailyOnly, historySince } from './history.js';
 import { coverageWarnings } from './rom-coverage.js';
 
 /**
@@ -27,7 +27,8 @@ import { coverageWarnings } from './rom-coverage.js';
  * @param {object|null} stats stats del daily ({ wins, losses, dayStreak, lastPlayed, … })
  * @returns {{ entries: Array, since: string|null, wins: number, withoutTeam: number, countedWins: number }}
  */
-export function hallOfFame(history, manifest, stats = null) {
+export function hallOfFame(allHistory, manifest, stats = null) {
+  const history = dailyOnly(allHistory); // solo el daily: lloron no entra en el Hall of Fame
   const dates = Object.keys(history?.days ?? {}).sort();
   const wins = dates.filter((d) => history.days[d].result === 'won');
   const fromFirstBattle = dates.length > 0 && history.days[dates[0]].dayNumber === 1;

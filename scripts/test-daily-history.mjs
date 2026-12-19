@@ -24,6 +24,7 @@ const {
   completePendingTeam,
   recordDay,
 } = await import('../runner/history.js');
+const { settleAbandonedGame } = await import('../runner/daily.js');
 const { previewTeamForSeed } = await import('../runner/team-preview.js');
 const { configureDaily, dailySeed } = await import('../runner/daily.js');
 
@@ -759,6 +760,102 @@ for (const manifest of manifests) {
     assert.equal(dailyOnly(plain), plain);
     const withLloronPending = setPending(plain, '2026-12-11', { at: 1, mode: 'lloron' }).history;
     assert.equal(dailyOnly(withLloronPending).pending, null);
+  });
+}
+
+// ---- Modo de la room (daily | lloron): las estadísticas solo cuentan daily ----
+{
+  const { dexFor, streaksFor, withPendingDay } = await import('../runner/daily-dex.js');
+  const { hallOfFame } = await import('../runner/hall-of-fame.js');
+  const { achievementsFor } = await import('../runner/achievements.js');
+  const { coverageWarnings } = await import('../runner/rom-coverage.js');
+  const { mergeImportedHistory } = await import('../runner/progress-transfer.js');
+  const { historySince } = await import('../runner/history.js');
+  const manifest = manifests.find((m) => m.id === 'dailyred');
+  const g = 'dailyred';
+  const mon = (id) => ({ id, level: 50, item: false, moves: [33], personality: 1, otId: 2, shiny: false });
+  const entry = (extra) => ({ end: 'battle', content: '0.1.0', teamSource: 'rom', ...extra });
+  const dates = ['2026-12-01', '2026-12-02', '2026-12-03'];
+
+  // daily: gana el 1 y el 2, pierde el 3. lloron: gana los tres días y juega otro día suelto (el 9).
+  let daily = emptyHistory(g);
+  dates.forEach((d, i) => {
+    daily = recordDay(daily, d, entry({ result: i < 2 ? 'won' : 'lost', at: 1000 + i, team: [mon(25 + i)], dayNumber: i + 1 })).history;
+  });
+  let both = daily;
+  for (const [i, d] of [...dates, '2026-12-09'].entries()) {
+    both = recordDay(both, d, entry({ mode: 'lloron', result: 'won', at: 5000 + i, team: [mon(100 + i)], dayNumber: 50 + i, streak: 30 })).history;
+  }
+  const stats = { wins: 2, losses: 1, winStreak: 0, dayStreak: 3, lastPlayed: '2026-12-03', lastResult: 'lost', pending: null };
+
+  await test('modo: streaksFor ignora lloron', () => {
+    assert.deepEqual(streaksFor(both, '2026-12-04'), streaksFor(daily, '2026-12-04'));
+  });
+
+  await test('modo: la Pokédex (dexFor) ignora lloron', () => {
+    const a = dexFor(both, manifest);
+    const b = dexFor(daily, manifest);
+    assert.deepEqual(a, b);
+    assert.equal(a.daysWithTeam, 3);
+    assert.equal(a.entries.some((e) => e.id >= 100), false);
+  });
+
+  await test('modo: el Hall of Fame ignora lloron', () => {
+    const a = hallOfFame(both, manifest, stats);
+    const b = hallOfFame(daily, manifest, stats);
+    assert.deepEqual(a, b);
+    assert.deepEqual(a.entries.map((e) => e.date).sort(), ['2026-12-01', '2026-12-02']);
+  });
+
+  await test('modo: los logros ignoran lloron', () => {
+    const games = [{ id: g, name: manifest.name, boss: 'RED', manifest }];
+    const today = '2026-12-10';
+    assert.deepEqual(achievementsFor(games, { [g]: both }, { today }), achievementsFor(games, { [g]: daily }, { today }));
+  });
+
+  await test('modo: withPendingDay ignora un pendiente de lloron', () => {
+    const withLloronPending = setPending(daily, '2026-12-04', { at: 1, mode: 'lloron' }).history;
+    const s = { ...stats, pending: '2026-12-04' };
+    const r = withPendingDay(withLloronPending, s);
+    assert.equal(r.provisional, null);
+    assert.equal(r.stats, s);
+    const dailyPending = setPending(daily, '2026-12-04', { at: 1 }).history;
+    assert.equal(withPendingDay(dailyPending, s).provisional, '2026-12-04');
+  });
+
+  await test('modo: historySince y los avisos de cobertura de ROM solo miran daily', () => {
+    let onlyLloron = recordDay(emptyHistory(g), '2026-11-01', entry({ mode: 'lloron', result: 'won', at: 1 })).history;
+    assert.equal(historySince(onlyLloron), null);
+    onlyLloron = recordDay(onlyLloron, '2026-12-01', entry({ result: 'won', at: 2 })).history;
+    assert.equal(historySince(onlyLloron), '2026-12-01');
+    assert.deepEqual(coverageWarnings([{ name: 'Red', history: both }]), coverageWarnings([{ name: 'Red', history: daily }]));
+  });
+
+  await test('modo: abandonar lloron no registra nada en las stats ni avisa al historial (y al ranking no llega nada)', () => {
+    // Stats, historial y ranking cuelgan de recordResult/onRecorded, que son del daily.
+    const seen = [];
+    configureDaily({ statsKey: 'test:modo:stats', seedPrefix: 'dailyred:', onRecorded: (e) => seen.push(e) });
+    const base = { wins: 0, losses: 0, winStreak: 0, dayStreak: 0, lastPlayed: null, lastResult: null, pending: '2026-12-01' };
+    const s = { ...base };
+    settleAbandonedGame(s, 'lloron');
+    assert.deepEqual(s, base);
+    assert.deepEqual(seen, []);
+    settleAbandonedGame(s, 'daily');
+    assert.equal(s.losses, 1);
+    assert.equal(seen.length, 1);
+  });
+
+  await test('modo: importar fusiona lloron por separado y sin tocar el informe de daily', () => {
+    const local = daily;
+    const incoming = recordDay(emptyHistory(g), '2026-12-02', entry({ mode: 'lloron', result: 'lost', at: 9 })).history;
+    const plain = mergeImportedHistory(local, emptyHistory(g), '2026-12-10');
+    const withExtra = mergeImportedHistory(local, incoming, '2026-12-10');
+    assert.deepEqual(withExtra.report, plain.report);
+    assert.deepEqual(Object.keys(withExtra.history.days), [...dates, '2026-12-02#lloron'].sort());
+    assert.equal(withExtra.history.days['2026-12-02'].result, 'won', 'el daily del mismo día no cambia');
+    // Un día de lloron posterior a hoy se ignora, como los de daily.
+    const future = recordDay(emptyHistory(g), '2027-01-01', entry({ mode: 'lloron', result: 'won', at: 3 })).history;
+    assert.deepEqual(Object.keys(mergeImportedHistory(local, future, '2026-12-10').history.days), dates);
   });
 }
 

@@ -14,11 +14,12 @@
     "verify": "scripts/verify-protocol.sh games/dailygold && scripts/verify-protocol.sh games/dailyred && scripts/verify-protocol.sh games/dailysteven && scripts/verify-protocol.sh games/dailycintia",
     "test:protocols": "node scripts/test-protocols.mjs",
     "test:stats": "node scripts/test-daily-stats.mjs",
-    "test:history": "node scripts/test-daily-history.mjs && node scripts/test-history-store.mjs && node scripts/test-history-team.mjs && node scripts/test-history-recorder.mjs && node scripts/test-battle-end.mjs && node scripts/test-rival-variant.mjs && node scripts/test-front-sprites.mjs && node scripts/test-sprite-variants.mjs && node scripts/test-hall-of-fame.mjs && node scripts/test-rival-stamp.mjs && node scripts/test-dex-achievements.mjs && node scripts/test-card-trigger.mjs && node scripts/test-dev-hooks.mjs && node scripts/test-names-es.mjs && node scripts/test-progress-transfer.mjs && node scripts/test-pending-view.mjs && node scripts/test-rom-coverage.mjs && node scripts/test-achievements.mjs && node scripts/test-achievement-view.mjs",
+    "test:history": "node scripts/test-daily-history.mjs && node scripts/test-history-store.mjs && node scripts/test-history-team.mjs && node scripts/test-history-recorder.mjs && node scripts/test-battle-end.mjs && node scripts/test-rival-variant.mjs && node scripts/test-front-sprites.mjs && node scripts/test-sprite-variants.mjs && node scripts/test-hall-of-fame.mjs && node scripts/test-rival-stamp.mjs && node scripts/test-dex-achievements.mjs && node scripts/test-card-trigger.mjs && node scripts/test-dev-hooks.mjs && node scripts/test-names-es.mjs && node scripts/test-progress-transfer.mjs && node scripts/test-pending-view.mjs && node scripts/test-rom-coverage.mjs && node scripts/test-check-rom-coverage.mjs && node scripts/test-achievements.mjs && node scripts/test-achievement-view.mjs",
     "test:ranking-seed": "node scripts/test-ranking-seed.mjs",
     "test:streaks": "node scripts/test-streaks.mjs",
     "test:ranking-cache": "node --test scripts/test-ranking-cache.mjs",
     "test:steven": "node --test scripts/test-steven-archive.mjs scripts/test-ranking-availability.mjs services/ranking-api/test/ranking.test.js",
+    "check:roms": "node scripts/check-rom-coverage.mjs",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
     "test": "npm run test:stats && npm run test:history && npm run test:protocols && npm run test:ranking-seed && npm run test:streaks && npm run test:ranking-cache && npm run test:rust && npm run verify"
   },

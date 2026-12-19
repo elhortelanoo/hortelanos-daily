@@ -119,7 +119,23 @@ La redirección se rompe si alguna vez se crea otro repo con el mismo nombre en 
 6. **`npm run updater:check`** antes de cada publicación: tiene que decir `OK` y su propio repo. Va incluido en `npm test`.
 7. **Cambiar de clave en el futuro** sigue el mismo esquema que este traspaso: una versión firmada con la clave vieja que ya lleve la nueva (`npm run updater:set -- --repo <el mismo> --pubkey <nueva.pub>`), y después todo con la nueva.
 
-## 6. Resumen de tareas
+## 6. Otros cabos sueltos
+
+**El repo es un fork.** `elhortelanoo/hortelanos-daily` aparece como «forked from unaisdev/hortelanos-daily» y sigue en la red de forks de Unai. Por eso GitHub propone por defecto abrir las PR contra `unaisdev`, y los forks públicos dependen de esa red.
+Para que sea un repo independiente, Hortelano (dueño del fork) lo pide al soporte de GitHub: *support.github.com → «Detach fork»*. Se conservan el historial, las ramas, las releases, los secretos y Pages. Se puede hacer en cualquier momento y no afecta al traspaso.
+
+**Accesos.** Hortelano ya es admin del repo y `unaisdev` es colaborador con escritura. Cuando ya no haga falta, Hortelano puede bajarlo a lectura o quitarlo (*Settings → Collaborators*). La web ya se publica desde su repo (Pages, rama `web`).
+
+**Enlaces al proyecto (en la PR de la fase 2).** Apuntan a `unaisdev/hortelanos-daily` como «casa» del proyecto y conviene cambiarlos a la nueva:
+- `README.md`: el enlace de ejemplo a las releases del launcher;
+- `games/dailycintia/licenses.txt` y `games/dailysteven/licenses.txt`: «Hortelano's Daily (https://github.com/…)»;
+- `docs/CONTENT_RELEASES.md` y `docs/PUBLICACION-WEB.md`: los repos de los packs, según lo que se decida en la sección 4.
+
+**Créditos.** «Desarrollado por unaisdev» (`shell/index.html`), `authors` de `src-tauri/Cargo.toml` y el historial de commits son autoría, no dependencias: se quedan como estén salvo que Unai diga lo contrario. El historial no se reescribe.
+
+**No cambiar el identificador de la app** (`identifier: dev.unais.hortelanos-daily` en `tauri.conf.json`). Aunque lleve «unais», es un nombre interno que nadie ve. De él sale la carpeta de datos del launcher (`app_data_dir`: packs, partidas y ajustes) y la identidad de la instalación. Si cambia, el launcher se instala como otra app y empieza de cero.
+
+## 7. Resumen de tareas
 
 | # | Quién | Qué |
 |---|---|---|
@@ -130,3 +146,4 @@ La redirección se rompe si alguna vez se crea otro repo con el mismo nombre en 
 | 3.2 | Unai | la misma etiqueta en `unaisdev`, publicar como «latest» |
 | 4 | los dos | probar con un launcher 3.1.x y después con la 3.2.1 |
 | 5 | Unai | no publicar más en `unaisdev`; archivar; más adelante, borrar el secreto |
+| 6 | Hortelano | pedir a GitHub que separe el fork; revisar colaboradores |

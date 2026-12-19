@@ -50,7 +50,7 @@ Luego el cliente tendría que enviar header `x-hortelano-submit` (aún no cablea
 | GET | `/avatar/<handle>` | Foto de perfil del jugador; `404` → la UI pinta la inicial |
 | POST | `/avatar` | Subir/cambiar la foto del device (JPEG/PNG/WebP ≤ 16 KB) |
 | POST | `/identity` | Registrar / renombrar `@` del device |
-| POST | `/win` | Upsert victoria (`turns`, `alive_count`, `team` opcionales) |
+| POST | `/win` | Upsert victoria (`turns`, `alive_count`, `team`, `rival_variant` opcionales) |
 | POST | `/identity/transfer/start` | PC antiguo: pide un código de traspaso de un solo uso (10 min) |
 | POST | `/identity/transfer/claim` | PC nuevo: canjea el código y se lleva el `@`, victorias, insignia y foto |
 | GET | `/stats/pokemon?game=[&date=]` | Especies más presentes en equipos ganadores |
@@ -86,11 +86,14 @@ Body `/win`:
   "device_id": "uuid-local",
   "turns": 42,
   "alive_count": 3,
-  "team": [6, 3, 9, 150, 25, 1]
+  "team": [6, 3, 9, 150, 25, 1],
+  "rival_variant": "aura"
 }
 ```
 
-`turns` (1–300), `alive_count` (0–6) y `team` (6 ids internos de especie de la ROM) son **opcionales**. Un valor fuera de rango se guarda como `NULL` (o se ignora, en `team`) y la victoria se acepta igual. Un reenvío de la misma victoria rellena las métricas vacías, pero nunca cambia las ya guardadas.
+`turns` (1–300), `alive_count` (0–6), `team` (6 ids internos de especie de la ROM) y `rival_variant` son **opcionales**. Un valor fuera de rango se guarda como `NULL` (o se ignora, en `team`) y la victoria se acepta igual. Un reenvío de la misma victoria rellena las métricas vacías, pero nunca cambia las ya guardadas.
+
+`rival_variant` es la variante del rival de ese día: en Daily Steven `aura` o `blasco`, y en Daily Cintia `dp`, `pt` o `new`. Daily Gold y Daily Red no tienen variante. Cualquier otro valor se guarda como `NULL`, y en los días de evento de Cintia siempre es `NULL`. **Ninguna respuesta de la API la devuelve**: solo se guarda en `daily_wins.rival_variant`.
 
 ## Seguridad (ya en el Worker)
 
@@ -185,6 +188,8 @@ Para votar hace falta un `@` registrado. Se admite un voto por dispositivo y otr
 `0006_identity_transfers.sql` (códigos de traspaso), `0007_day_teams.sql` (equipo del día) y `0008_polls.sql` (`polls` + `votes`) solo **añaden** tablas. El código tolera que falten 0006 a 0008: el traspaso, las estadísticas y las votaciones fallan con `503`, pero las identidades y las victorias siguen funcionando. Runbook de despliegue: [`docs/RANKING-SERVIDOR-FUNCIONES.md`](../../docs/RANKING-SERVIDOR-FUNCIONES.md#3-runbook-de-despliegue-tarea-0).
 
 `0009_review_fixes.sql` (correcciones de la revisión) añade índices sobre `daily_wins` (para que `/stats/today` y `/ranking/all?game=` no recorran la tabla), índices de caducidad y de cupo en `identity_transfers`, dos columnas en `identity_transfers` (cupo de cambios del PC antiguo) y `votes.instagram` con índice único parcial. **Aplícala antes de desplegar el Worker**: sin ella, `transfer/claim` y `POST /vote` dan `503`. El Worker antiguo funciona igual con ella aplicada.
+
+`0010_rival_variant.sql` añade la columna `daily_wins.rival_variant` (admite `NULL`, sin índice). **Aplícala antes de desplegar el Worker**: el Worker nuevo la escribe en cada victoria, así que sin ella `POST /win` da `503`. El Worker antiguo funciona igual con ella aplicada.
 
 Tests: `npm test` (Node 22.5+, usa `node:sqlite`). Prueba con concurrencia real, solo contra local: `npm run db:migrate:local`, `npx wrangler dev --local --port 8799` y `npm run smoke:local -- http://127.0.0.1:8799`.
 

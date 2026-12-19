@@ -859,5 +859,69 @@ for (const manifest of manifests) {
   });
 }
 
+// ---- Modo de la room (daily | lloron): historiales viejos (sin mode) ----
+{
+  const { planGameImport, mergeImportedHistory } = await import('../runner/progress-transfer.js');
+  const g = 'dailygold';
+  const TODAY = '2026-12-10';
+  const mon = (id) => ({ id, level: 50, item: false, moves: [33], personality: 1, otId: 2, shiny: false });
+  // Archivos tal como los escribía el launcher anterior: ni días ni pendiente llevan mode.
+  const oldDay = (result, at, id) => ({ result, end: 'battle', at, content: '0.1.0', rom: 'a'.repeat(64), team: [mon(id)], teamSource: 'rom' });
+  const oldFile = {
+    v: 2, game: g,
+    days: { '2026-12-01': oldDay('won', 1000, 25), '2026-12-02': oldDay('lost', 2000, 26) },
+    pending: { date: '2026-12-03', at: 3000, content: '0.1.0', rom: 'a'.repeat(64), team: [mon(27)], teamSource: 'rom' },
+  };
+  const withMode = JSON.parse(JSON.stringify(oldFile));
+  for (const d of Object.values(withMode.days)) d.mode = 'daily';
+  withMode.pending.mode = 'daily';
+  const localRaw = { v: 2, game: g, days: { '2026-12-02': oldDay('won', 5000, 30), '2026-12-05': oldDay('won', 6000, 31) }, pending: null };
+
+  await test('modo: importar un historial viejo (sin mode) da lo mismo que uno que ya lo lleva', () => {
+    const run = (file) => planGameImport({
+      gameId: g,
+      local: { stats: null, history: normalizeHistory(localRaw, g), blocked: null },
+      incoming: { stats: null, history: file },
+      today: TODAY,
+    });
+    const a = run(oldFile);
+    const b = run(withMode);
+    assert.equal(a.ok, true);
+    assert.deepEqual(a.history.after, b.history.after);
+    assert.deepEqual(a.history.added, ['2026-12-01', '2026-12-03']);
+    assert.deepEqual(a.history.conflicts.map((c) => [c.date, c.winner]), [['2026-12-02', 'file']]);
+    assert.deepEqual(a.history.abandoned, [{ date: '2026-12-03', side: 'file' }]);
+    assert.deepEqual(a.warnings, b.warnings);
+    assert.deepEqual(Object.keys(a.history.after.days), ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-05']);
+    for (const d of Object.values(a.history.after.days)) assert.equal(d.mode, 'daily');
+  });
+
+  await test('modo: un historial viejo normalizado y vuelto a guardar no cambia salvo por el mode', () => {
+    const h = normalizeHistory(oldFile, g);
+    const back = JSON.parse(JSON.stringify(h));
+    assert.deepEqual(Object.keys(back.days), Object.keys(oldFile.days));
+    for (const [date, d] of Object.entries(oldFile.days)) {
+      const { mode, ...rest } = back.days[date];
+      assert.equal(mode, 'daily');
+      // Todo lo que traía el día viejo sigue igual (el normalizador solo añade campos vacíos).
+      for (const key of Object.keys(d)) assert.deepEqual(rest[key], d[key], `${date}.${key}`);
+    }
+    assert.equal(back.pending.mode, 'daily');
+    assert.equal(normalizeHistory(back, g).days['2026-12-01'].mode, 'daily');
+    assert.deepEqual(normalizeHistory(back, g), h, 'estable al releerlo');
+  });
+
+  await test('modo: v1 sigue migrando a v2 (con mode daily) y mezclar con un v2 viejo funciona', () => {
+    const v1 = { v: 1, game: g, days: { '2026-12-01': { result: 'won', end: 'battle', at: 1, content: '0.1.0', teamSource: 'rom', team: [{ id: 9, name: 'Blastoise', icon: 9, level: 50, item: false, moves: null }] } }, pending: null };
+    const h = normalizeHistory(v1, g);
+    assert.equal(h.v, 2);
+    assert.equal(h.days['2026-12-01'].mode, 'daily');
+    assert.equal(h.days['2026-12-01'].team[0].legacy.name, 'Blastoise');
+    const merged = mergeImportedHistory(h, normalizeHistory(oldFile, g), TODAY);
+    assert.equal(merged.history.days['2026-12-01'].at, 1, 'gana el primer intento');
+    assert.deepEqual(Object.keys(merged.history.days), ['2026-12-01', '2026-12-02', '2026-12-03']);
+  });
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

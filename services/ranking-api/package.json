@@ -16,7 +16,10 @@
     "admin:poll-create": "node scripts/admin-polls.mjs create",
     "admin:poll-list": "node scripts/admin-polls.mjs list",
     "admin:poll-close": "node scripts/admin-polls.mjs close",
-    "smoke:local": "node scripts/smoke-local.mjs"
+    "smoke:local": "node scripts/smoke-local.mjs",
+    "traspaso:export": "node scripts/traspaso.mjs export",
+    "traspaso:import": "node scripts/traspaso.mjs import",
+    "traspaso:counts": "node scripts/traspaso.mjs counts"
   },
   "devDependencies": {
     "wrangler": "^4.40.0"

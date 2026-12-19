@@ -14,7 +14,7 @@ Estado: **propuesta, no ejecutada**. Datos comprobados el 19-12-2026.
 | Worker | `hortelanos-daily-ranking` |
 | URL pública | `https://hortelanos-daily-ranking.hortelanos-daily.workers.dev` (`hortelanos-daily` es el subdominio `workers.dev` **de la cuenta de Unai**) |
 | Base D1 | `hortelanos-daily-ranking`, id `eca9b63a-3714-4c58-bf0e-9c478dc6d8c8`, región WEUR, unos 280 kB |
-| Migraciones | 0001–0009 aplicadas. La 0010 (`rival_variant`) está fusionada en `web` y falta desplegarla |
+| Migraciones | 0001–0010 aplicadas (la 0010, `rival_variant`, desde el 19-12-2026) |
 | Secretos | `EVENT_WEBHOOK` (aviso de Discord del evento de Cintia, ahora al Discord de Unai). No hay `SUBMIT_SECRET` |
 | Variables | ninguna; `ALLOWED_ORIGINS` vale `*` por defecto |
 
@@ -35,66 +35,17 @@ Quién llama a esa URL:
 
 **Unai** = dueño de la cuenta actual. **Hortelano** = elhortelanoo, dueño de la cuenta nueva.
 
-### Fase 0: cambio de código previo (una PR, antes del día del cambio)
+### Recursos (ya incluidos en el repo)
 
-**Problema:** al pasar por el reenvío, todas las peticiones de los launchers antiguos llegarían al Worker nuevo desde la misma IP, la del Worker de reenvío. El límite actual es de **10 POST por minuto e IP** (`RATE.postPerIp` en `src/index.js`), así que se rechazarían victorias con `429`.
+| Recurso | Para qué |
+|---|---|
+| `services/ranking-api/scripts/traspaso.mjs` | `npm run traspaso:export` (Unai), `npm run traspaso:import -- <fichero>` (Hortelano) y `npm run traspaso:counts` (los dos). Guarda el export **fuera del repo** (`~/hortelanos-backups/`), con un `.counts.json` al lado. `import` se niega a importar en una base que no esté vacía y, al terminar, compara los recuentos con ese `.counts.json` |
+| `services/ranking-proxy/` | El Worker de reenvío que se queda con la URL antigua (fase 2, paso 4). Tiene sus propios tests (`npm test`) |
+| `services/ranking-api/src/client-ip.js` | El limitador por IP acepta la IP real que manda el reenvío, **solo** si llega con el secreto compartido `PROXY_SECRET`. Sin ese secreto configurado, funciona igual que antes. Tests en `test/client-ip.test.js` |
 
-**Cambio:** `clientIp()` acepta la IP real que envía el reenvío, **solo** si llega con el secreto compartido `PROXY_SECRET`:
+¿Por qué hace falta `client-ip.js`? Al pasar por el reenvío, todas las peticiones de los launchers antiguos llegarían desde una sola IP, la del reenvío. El límite es de **10 POST por minuto e IP** (`RATE.postPerIp` en `src/index.js`), así que se rechazarían victorias con `429`.
 
-```js
-// services/ranking-api/src/index.js — clientIp pasa a recibir env (9 llamadas: clientIp(request) → clientIp(request, env))
-function clientIp(request, env) {
-  const secret = env?.PROXY_SECRET;
-  if (secret && request.headers.get('x-hortelano-proxy') === secret) {
-    const forwarded = request.headers.get('x-hortelano-client-ip');
-    if (forwarded) return forwarded;
-  }
-  return (
-    request.headers.get('cf-connecting-ip') ||
-    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    'unknown'
-  );
-}
-```
-
-Necesita un test: sin el secreto, o con un secreto incorrecto, se sigue usando `cf-connecting-ip`. Sin `PROXY_SECRET` configurado, el Worker funciona exactamente igual que ahora.
-
-En la misma PR se añade el Worker de reenvío en `services/ranking-proxy/`:
-
-```js
-// services/ranking-proxy/src/index.js
-export default {
-  async fetch(request, env) {
-    const url = new URL(request.url);
-    const target = new URL(url.pathname + url.search, env.TARGET);
-    const headers = new Headers(request.headers);
-    headers.set('x-hortelano-client-ip', request.headers.get('cf-connecting-ip') || '');
-    headers.set('x-hortelano-proxy', env.PROXY_SECRET);
-    const hasBody = !['GET', 'HEAD'].includes(request.method);
-    return fetch(target, {
-      method: request.method,
-      headers,
-      body: hasBody ? request.body : undefined,
-      redirect: 'manual',
-    });
-  },
-};
-```
-
-```toml
-# services/ranking-proxy/wrangler.toml — se despliega en la cuenta de UNAI, con el MISMO nombre
-name = "hortelanos-daily-ranking"
-main = "src/index.js"
-compatibility_date = "2025-11-01"
-# Por si Cloudflare bloquea el fetch entre URLs *.workers.dev (error 1042); el ensayo de la fase 1 lo confirma.
-compatibility_flags = ["global_fetch_strictly_public"]
-workers_dev = true
-preview_urls = false
-
-[vars]
-TARGET = "https://hortelanos-daily-ranking.<subdominio-de-elhortelanoo>.workers.dev"
-# PROXY_SECRET: con `wrangler secret put PROXY_SECRET`, nunca aquí.
-```
+**Ensayado el 19-12-2026 con los datos reales:** `traspaso:export --via-json` contra producción, importado con `traspaso:import` en una D1 local vacía. Resultado: mismos recuentos en las 10 tablas, 17 índices, sin migraciones pendientes y sumas de verificación idénticas en `daily_wins`, `device_identities` y `device_avatars`.
 
 ### Fase 1: Hortelano prepara su cuenta (sin tráfico todavía)
 
@@ -109,40 +60,44 @@ TARGET = "https://hortelanos-daily-ranking.<subdominio-de-elhortelanoo>.workers.
    ```
 4. En una rama, poner en `services/ranking-api/wrangler.toml` el `database_id` nuevo y el **`account_id`** de su cuenta. Con `account_id` fijado, nadie despliega por error en otra cuenta.
 5. **No** ejecutar `npm run db:migrate:remote` todavía: la base tiene que estar **vacía** para importar.
-6. Secretos del Worker nuevo:
+6. `npm run deploy` y comprobar `curl https://hortelanos-daily-ranking.<sub>.workers.dev/health`. `/health` no usa la base; el resto dará `503` hasta importar, y nadie llama todavía a esa URL.
+7. Secretos del Worker nuevo:
    ```sh
    npx wrangler secret put EVENT_WEBHOOK    # webhook de SU Discord (opcional)
    npx wrangler secret put PROXY_SECRET     # valor aleatorio: openssl rand -hex 32
    ```
    El `PROXY_SECRET` se pasa a Unai por un canal privado, nunca en el repo ni en un canal público.
-7. `npm run deploy` y comprobar `curl https://hortelanos-daily-ranking.<sub>.workers.dev/health`. `/health` no usa la base; el resto dará `503` hasta importar, y nadie llama todavía a esa URL.
-8. **Ensayo del reenvío** (Unai): desplegar `services/ranking-proxy` con otro nombre (`name = "hortelanos-daily-ranking-ensayo"`) y comprobar que su `/health` responde lo mismo. Con `npx wrangler tail` en la cuenta de Hortelano se ve que llega la IP real. Después, borrar el ensayo con `npx wrangler delete --name hortelanos-daily-ranking-ensayo`.
+8. **Ensayo del reenvío** (Unai). En `services/ranking-proxy/wrangler.toml`, poner en `TARGET` la URL nueva. Después:
+   ```sh
+   cd services/ranking-proxy && npm install
+   npx wrangler deploy --name hortelanos-daily-ranking-ensayo
+   npx wrangler secret put PROXY_SECRET --name hortelanos-daily-ranking-ensayo
+   ```
+   Comprobar que `https://hortelanos-daily-ranking-ensayo.hortelanos-daily.workers.dev/health` responde igual que la URL nueva. Con `npx wrangler tail` en la cuenta de Hortelano se ve que llega la petición. Si da el error `1042`, añadir `compatibility_flags = ["global_fetch_strictly_public"]` al `wrangler.toml` del reenvío. Al terminar: `npx wrangler delete --name hortelanos-daily-ranking-ensayo`.
 
 ### Fase 2: día del cambio (los dos a la vez, unos 15 minutos, en un momento tranquilo)
 
-1. **Unai** se asegura de que la versión desplegada es la de `web` (con la 0010 aplicada), anota la versión activa (`npx wrangler deployments list`) y exporta la base:
+1. **Unai** se asegura de que la versión desplegada es la de `web`, anota la versión activa (`npx wrangler deployments list`) y exporta la base desde `services/ranking-api`:
    ```sh
-   npx wrangler d1 time-travel info hortelanos-daily-ranking      # anota el bookmark (punto de restauración)
-   npx wrangler d1 export hortelanos-daily-ranking --remote --output traspaso.sql
+   npm run traspaso:export        # imprime el bookmark de Time Travel: anótalo
    ```
-   Pasa `traspaso.sql` a Hortelano **por un canal privado**: contiene los `device_id`, que funcionan como contraseña de cada identidad. Si la descarga falla con `fetch failed` (en la red de Unai un proxy intercepta el TLS de R2), repetirla desde otra red; el bookmark permite restaurar igualmente.
-2. **Hortelano** importa en su base vacía y comprueba:
+   Si `d1 export` falla con `fetch failed` (en la red de Unai un proxy intercepta el TLS de la descarga de R2), usar `npm run traspaso:export -- --via-json`, que da el mismo resultado sin descargar de R2.
+   Pasa el `.sql` y su `.counts.json` a Hortelano **por un canal privado**: el `.sql` lleva los `device_id`, que funcionan como contraseña de cada identidad.
+2. **Hortelano** importa en su base vacía:
    ```sh
-   npx wrangler d1 execute hortelanos-daily-ranking --remote --file traspaso.sql
-   npx wrangler d1 migrations list hortelanos-daily-ranking --remote    # debe decir "No migrations to apply"
-   npx wrangler d1 execute hortelanos-daily-ranking --remote --command \
-     "SELECT (SELECT COUNT(*) FROM daily_wins) wins, (SELECT COUNT(*) FROM device_identities) ids, (SELECT COUNT(*) FROM device_avatars) fotos"
+   npm run traspaso:import -- ~/Descargas/traspaso-XXXX.sql
    ```
-   El export completo trae el esquema, los índices y la tabla `d1_migrations`. Probado en local: una base vacía queda con las 10 tablas, los 17 índices y sin migraciones pendientes. Los recuentos tienen que coincidir con los de la base de Unai.
+   El script comprueba que la base está vacía, importa, lista las migraciones (debe decir `No migrations to apply`) y compara los recuentos con el `.counts.json`. Para ensayarlo antes en local: `npm run traspaso:import -- <fichero> --local --persist-to /tmp/ensayo`.
 3. **Hortelano** comprueba la URL nueva con GET (sin victorias de prueba): `/health`, `/ranking?game=<g>&date=<hoy>` con 200 en los cuatro juegos, `/ranking/all?game=dailygold` y `/stats/today`.
 4. **Unai** despliega el reenvío **con el nombre real**. Sustituye al Worker del ranking en su cuenta; la base antigua queda intacta como copia:
    ```sh
-   cd services/ranking-proxy
-   npx wrangler secret put PROXY_SECRET     # el mismo valor que en la cuenta nueva
+   cd services/ranking-proxy             # TARGET ya apunta a la URL nueva (fase 1, paso 8)
+   npx wrangler secret put PROXY_SECRET     # primero: el Worker actual lo ignora, y se conserva al desplegar
    npx wrangler deploy
    ```
+   En este orden no hay ningún momento en que la URL antigua quede sin servicio.
 5. **Los dos** comprueban que la URL antigua devuelve lo mismo que la nueva (`/health` y `/ranking` de hoy).
-6. **Hortelano** vuelve a comparar los recuentos con la base antigua. Si entre el export y el reenvío entró alguna victoria o identidad en la base antigua, Unai la busca (`SELECT * FROM daily_wins WHERE won_at > '<hora del export>'`) y se copia a mano en la nueva.
+6. **Los dos** comparan `npm run traspaso:counts` en cada cuenta. Si entre el export y el reenvío entró alguna victoria o identidad en la base antigua, Unai la busca (`SELECT * FROM daily_wins WHERE won_at > '<hora del export>'`) y se copia a mano en la nueva.
 
 ### Fase 3: launcher y web apuntan a la URL nueva
 
@@ -184,7 +139,6 @@ Al fusionarla se publica la web, y después **una versión nueva del launcher**.
 
 | # | Quién | Qué |
 |---|---|---|
-| 0 | cualquiera (PR) | `clientIp` con `PROXY_SECRET`, `services/ranking-proxy/` y test |
 | 1 | Hortelano | cuenta, 2FA, subdominio, D1 vacía, `wrangler.toml`, secretos, deploy (solo `/health`) |
 | 1.8 | Unai | ensayo del reenvío con otro nombre |
 | 2.1 | Unai | bookmark de Time Travel y export; pasar el fichero en privado |
@@ -193,4 +147,4 @@ Al fusionarla se publica la web, y después **una versión nueva del launcher**.
 | 3 | Hortelano (PR) | `apiUrl` nueva, web y launcher nuevo |
 | 4 | Unai | borrar el reenvío y, un mes después, la base antigua |
 
-> Fuera de este documento: el autoactualizador del launcher todavía busca las versiones en `github.com/unaisdev/hortelanos-daily` (`src-tauri/tauri.conf.json` → `plugins.updater.endpoints`), y la clave de firma de las actualizaciones es la de Unai. Si también se quiere que Hortelano publique launchers sin depender de Unai, es otro traspaso, con su propio plan.
+> Fuera de este documento: el autoactualizador del launcher y su clave de firma. Ver `docs/TRASPASO-LAUNCHER.md`.

@@ -6,6 +6,7 @@
  */
 
 import { ALLOWED_GAMES, SPECIES_MAX, expectedSeed, isSpecialDay } from './seed.js';
+import { clientIp } from './client-ip.js';
 import { computeStreaks } from './streaks.js';
 
 const MAX_BODY_BYTES = 2048;
@@ -67,14 +68,6 @@ function withCors(response, request, env) {
     headers.set(k, v);
   }
   return new Response(response.body, { status: response.status, headers });
-}
-
-function clientIp(request) {
-  return (
-    request.headers.get('cf-connecting-ip') ||
-    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    'unknown'
-  );
 }
 
 function rateLimit(key, { limit, windowMs }) {
@@ -226,7 +219,7 @@ async function listEntries(db, gameId, playDate, sort = 'time') {
 }
 
 async function handleRanking(request, env) {
-  const ip = clientIp(request);
+  const ip = clientIp(request, env);
   if (!rateLimit(`get:${ip}`, RATE.getPerIp)) {
     return json({ error: 'rate_limited' }, 429, { 'cache-control': 'no-store' });
   }
@@ -426,7 +419,7 @@ async function claimIdentity(db, { deviceId, instagram, day }) {
 }
 
 async function handleIdentity(request, env) {
-  const ip = clientIp(request);
+  const ip = clientIp(request, env);
   if (!rateLimit(`post:${ip}`, RATE.postPerIp)) {
     return json({ error: 'rate_limited' }, 429, { 'cache-control': 'no-store' });
   }
@@ -492,7 +485,7 @@ function notifyOwner(env, ctx, { instagram, gameId, playDate, wonAt }) {
 }
 
 async function handleWin(request, env, ctx) {
-  const ip = clientIp(request);
+  const ip = clientIp(request, env);
   if (!rateLimit(`post:${ip}`, RATE.postPerIp)) {
     return json({ error: 'rate_limited' }, 429, { 'cache-control': 'no-store' });
   }
@@ -688,7 +681,7 @@ function streaksByGame(rows, today) {
 
 /** All-time ranking: most wins first (ties: who won first), summed across ROMs. */
 async function handleRankingAll(request, env) {
-  const ip = clientIp(request);
+  const ip = clientIp(request, env);
   if (!rateLimit(`get:${ip}`, RATE.getPerIp)) {
     return json({ error: 'rate_limited' }, 429, { 'cache-control': 'no-store' });
   }
@@ -786,7 +779,7 @@ async function handleRankingAll(request, env) {
 
 /** Player card: totals, rank, streaks and the full win history (newest first). */
 async function handlePlayer(request, env, rawHandle) {
-  const ip = clientIp(request);
+  const ip = clientIp(request, env);
   if (!rateLimit(`get:${ip}`, RATE.getPerIp)) {
     return json({ error: 'rate_limited' }, 429, { 'cache-control': 'no-store' });
   }
@@ -884,7 +877,7 @@ function looksLikeImage(type, bytes) {
 
 /** Only the device that owns an identity can set (and replace) the photo of its @. */
 async function handleAvatarUpload(request, env) {
-  const ip = clientIp(request);
+  const ip = clientIp(request, env);
   if (!rateLimit(`post:${ip}`, RATE.postPerIp)) {
     return json({ error: 'rate_limited' }, 429, { 'cache-control': 'no-store' });
   }
@@ -935,7 +928,7 @@ async function handleAvatarUpload(request, env) {
 
 /** Serves the photo of the device that currently owns `<handle>`; 404 → the UI draws an initial. */
 async function handleAvatar(request, env, rawHandle) {
-  const ip = clientIp(request);
+  const ip = clientIp(request, env);
   if (!rateLimit(`get:${ip}`, RATE.getPerIp)) {
     return json({ error: 'rate_limited' }, 429, { 'cache-control': 'no-store' });
   }
@@ -1063,7 +1056,7 @@ async function donorRenamesToday(db, deviceId, day) {
 
 /** OLD PC: `{ device_id }` → `{ code, expires_at }`, shown once. A new code cancels the previous one. */
 async function handleTransferStart(request, env) {
-  const ip = clientIp(request);
+  const ip = clientIp(request, env);
   if (!rateLimit(`post:${ip}`, RATE.postPerIp)) {
     return json({ error: 'rate_limited' }, 429, { 'cache-control': 'no-store' });
   }
@@ -1145,7 +1138,7 @@ function claimAnswer(identity, extra = {}) {
  * keyed by @, so a transfer cannot be used to dodge either limit.
  */
 async function handleTransferClaim(request, env) {
-  const ip = clientIp(request);
+  const ip = clientIp(request, env);
   if (!rateLimit(`claim:${ip}`, RATE.claimPerIp)) {
     return json({ error: 'rate_limited' }, 429, { 'cache-control': 'no-store' });
   }
@@ -1295,7 +1288,7 @@ async function reportDayTeam(db, { gameId, playDate, team }) {
  * day's wins. Species are sorted by how many wins they were part of.
  */
 async function handleStatsPokemon(request, env) {
-  const ip = clientIp(request);
+  const ip = clientIp(request, env);
   if (!rateLimit(`get:${ip}`, RATE.getPerIp)) {
     return json({ error: 'rate_limited' }, 429, { 'cache-control': 'no-store' });
   }
@@ -1364,7 +1357,7 @@ async function handleStatsPokemon(request, env) {
 
 /** GET /stats/today[?date=] → wins per ROM on that UTC day (default today) and distinct players. */
 async function handleStatsToday(request, env) {
-  const ip = clientIp(request);
+  const ip = clientIp(request, env);
   if (!rateLimit(`get:${ip}`, RATE.getPerIp)) {
     return json({ error: 'rate_limited' }, 429, { 'cache-control': 'no-store' });
   }
@@ -1435,7 +1428,7 @@ async function pollResults(db, poll) {
 
 /** GET /poll/current → the open poll, else the last closed one (to show results), else null. */
 async function handlePollCurrent(request, env) {
-  const ip = clientIp(request);
+  const ip = clientIp(request, env);
   if (!rateLimit(`get:${ip}`, RATE.getPerIp)) {
     return json({ error: 'rate_limited' }, 429, { 'cache-control': 'no-store' });
   }
@@ -1464,7 +1457,7 @@ async function handlePollCurrent(request, env) {
 
 /** POST /vote `{ poll_id, option_index, device_id }` — needs a registered @; one vote per device and per @. */
 async function handleVote(request, env) {
-  const ip = clientIp(request);
+  const ip = clientIp(request, env);
   if (!rateLimit(`post:${ip}`, RATE.postPerIp)) {
     return json({ error: 'rate_limited' }, 429, { 'cache-control': 'no-store' });
   }

@@ -9,7 +9,8 @@
 //   llegó, al registrar el resultado, solo del mismo emulador.
 // Un fallo aquí nunca afecta a stats ni a la partida.
 
-import { historyKeyFor } from './history.js';
+import { dayOf, historyKeyFor, pendingOf } from './history.js';
+import { MODE_DAILY, normalizeMode } from './game-mode.js';
 import {
   configureHistory,
   hydrateHistoryFromDisk,
@@ -19,6 +20,7 @@ import {
   attachTeam,
   attachFinal,
   attachRival,
+  settleAbandonedHistory,
   loadHistory,
 } from './history-store.js';
 import { teamReaderFor, readTeamFromEmulator } from './history-team.js';
@@ -87,7 +89,10 @@ export function createHistoryRecorder({
     return symbolsPromise;
   }
 
-  async function capture(date) {
+  // Clave de las lecturas en curso: la fecha sola para daily (como siempre), con el modo para los demás.
+  const slot = (date, mode) => (mode === MODE_DAILY ? date : `${mode}:${date}`);
+
+  async function capture(date, mode) {
     // Siempre el mismo emulador: si entre reintentos se cerró la partida y se abrió otra
     // (p. ej. una práctica del archivo), no se lee: ese equipo no es el del día.
     const emu = getEmulator();
@@ -104,7 +109,7 @@ export function createHistoryRecorder({
       }
       if (getEmulator() !== emu) return null; // cambió mientras se leía
       if (team) {
-        attachTeam(date, team, 'rom', syms.romSha256 ?? null);
+        attachTeam(date, team, 'rom', syms.romSha256 ?? null, mode);
         try { onTeamSaved?.({ date }); } catch (err) { console.warn('Historial: aviso de equipo guardado', err); }
         return team;
       }
@@ -115,7 +120,7 @@ export function createHistoryRecorder({
 
   // Final del combate ganado. La memoria se copia nada más llegar el resultado (el juego cierra
   // la partida poco después); el emparejamiento con el equipo se hace luego, cuando esté.
-  async function captureFinal(date) {
+  async function captureFinal(date, mode) {
     const emu = getEmulator();
     if (!emu) return null;
     const syms = await symbols();
@@ -131,21 +136,21 @@ export function createHistoryRecorder({
       return null;
     }
     if (getEmulator() !== emu) return null;
-    await capturing.get(date)?.catch(() => null);
-    const team = loadHistory().days[date]?.team ?? null;
+    await capturing.get(slot(date, mode))?.catch(() => null);
+    const team = dayOf(loadHistory(), date, mode)?.team ?? null;
     let final = null;
     try {
       final = readBattleEndFromMemory(mem, layout, team);
     } catch (err) {
       console.warn('Historial: final del combate ilegible', err);
     }
-    if (final) attachFinal(date, final);
+    if (final) attachFinal(date, final, mode);
     return final;
   }
 
   // Variante del rival: el equipo rival entra en la RAM al empezar el combate, quizá un poco
   // después del aviso; se reintenta como el equipo propio. Siempre el mismo emulador.
-  async function captureRival(date) {
+  async function captureRival(date, mode) {
     const emu = getEmulator();
     if (!emu) return null;
     const syms = await symbols();
@@ -162,7 +167,7 @@ export function createHistoryRecorder({
         console.warn('Historial: no se pudo leer el rival', err);
       }
       if (rival) {
-        attachRival(date, rival, syms?.romSha256 ?? null);
+        attachRival(date, rival, syms?.romSha256 ?? null, mode);
         return rival;
       }
       if (attempt < retries) await sleep(retryMs);
@@ -170,11 +175,11 @@ export function createHistoryRecorder({
     return null;
   }
 
-  function trackRival(date) {
+  function trackRival(date, mode) {
     if (!enabled || !reader) return Promise.resolve(null);
-    const key = `rival:${date}`;
+    const key = `rival:${slot(date, mode)}`;
     if (!capturing.has(key)) {
-      const job = captureRival(date)
+      const job = captureRival(date, mode)
         .catch((err) => { console.warn('Historial: no se pudo guardar el rival', err); return null; })
         .finally(() => capturing.delete(key));
       capturing.set(key, job);
@@ -182,10 +187,10 @@ export function createHistoryRecorder({
     return capturing.get(key);
   }
 
-  function trackFinal(date) {
-    const key = `final:${date}`;
+  function trackFinal(date, mode) {
+    const key = `final:${slot(date, mode)}`;
     if (!capturing.has(key)) {
-      const job = captureFinal(date)
+      const job = captureFinal(date, mode)
         .catch((err) => { console.warn('Historial: no se pudo guardar el final del combate', err); return null; })
         .finally(() => capturing.delete(key));
       capturing.set(key, job);
@@ -194,15 +199,16 @@ export function createHistoryRecorder({
   }
 
   /** Lee el equipo de esa fecha una sola vez a la vez; las llamadas repetidas comparten la lectura. */
-  function captureTeam(date) {
+  function captureTeam(date, mode) {
     if (!enabled || !reader) return Promise.resolve(null);
-    if (!capturing.has(date)) {
-      const job = capture(date)
+    const key = slot(date, mode);
+    if (!capturing.has(key)) {
+      const job = capture(date, mode)
         .catch((err) => { console.warn('Historial: no se pudo guardar el equipo', err); return null; })
-        .finally(() => capturing.delete(date));
-      capturing.set(date, job);
+        .finally(() => capturing.delete(key));
+      capturing.set(key, job);
     }
-    return capturing.get(date);
+    return capturing.get(key);
   }
 
   return {
@@ -221,24 +227,38 @@ export function createHistoryRecorder({
       return enabled;
     },
 
-    onBattleStarted({ date }) {
+    onBattleStarted({ date, mode: rawMode }) {
       if (!enabled) return;
-      const { history } = startBattle(date, { at: now(), content });
-      captureTeam(date);
+      const mode = normalizeMode(rawMode);
+      const { history } = startBattle(date, { at: now(), content, mode });
+      captureTeam(date, mode);
       // Solo si este combate es el intento del día (hay pendiente suyo): si la fecha ya tiene un
       // día (p. ej. importado de otro PC), la variante de aquí no es la de ese intento.
-      if (history.pending?.date === date && !history.days[date]) trackRival(date);
+      if (pendingOf(history, mode)?.date === date && !dayOf(history, date, mode)) trackRival(date, mode);
     },
 
-    onRecorded({ date, won, end, dayNumber, streak }) {
+    onRecorded({ date, mode: rawMode, won, end, dayNumber, streak }) {
       if (!enabled) return;
-      const { history, added } = recordBattleResult(date, { result: won ? 'won' : 'lost', end, at: now(), content, dayNumber, streak });
+      const mode = normalizeMode(rawMode);
+      const { history, added } = recordBattleResult(date, { mode, result: won ? 'won' : 'lost', end, at: now(), content, dayNumber, streak });
+      const saved = dayOf(history, date, mode);
       // Respaldo: si el día se quedó sin equipo y aún hay partida, leerlo ahora.
-      if (!history.days[date]?.team && end !== 'abandoned') captureTeam(date);
-      if (added && !history.days[date]?.rival && end !== 'abandoned') trackRival(date);
+      if (!saved?.team && end !== 'abandoned') captureTeam(date, mode);
+      if (added && !saved?.rival && end !== 'abandoned') trackRival(date, mode);
       // Turnos y PS: solo de una victoria recién terminada en combate (no de días que se cierran
       // al volver a abrir el launcher, cuando ya no hay partida).
-      if (won && end === 'battle' && history.days[date]?.result === 'won' && !history.days[date]?.final) trackFinal(date);
+      if (won && end === 'battle' && saved?.result === 'won' && !saved?.final) trackFinal(date, mode);
+    },
+
+    /** Cierra como abandonada la partida a medias de ese modo (solo la suya). Al arrancar, tras ready(). */
+    settleAbandoned(mode = MODE_DAILY) {
+      if (!enabled) return null;
+      try {
+        return settleAbandonedHistory(normalizeMode(mode));
+      } catch (err) {
+        console.warn('Historial: no se pudo cerrar la partida abandonada', err);
+        return null;
+      }
     },
 
     /** Espera a que terminen las lecturas en curso, sin empezar ninguna (tests y cierre). */

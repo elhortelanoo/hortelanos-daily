@@ -221,6 +221,39 @@ a { color: inherit; text-underline-offset: 3px; }
 
 .played-result { font: 600 max(16px, 5.6cqh)/1.2 var(--font-pixel); }
 
+/* Elegir modo: solo aparece si la room declara más de uno (resolveModes). */
+.mode-picker {
+  display: flex;
+  gap: 2cqh;
+  width: 92%;
+  justify-content: center;
+}
+
+.mode-picker[hidden] { display: none; }
+
+.mode-option {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6cqh;
+  padding: 1.6cqh 2cqh;
+  font: inherit;
+  text-align: left;
+  color: #e8eef4;
+  background: rgba(0, 0, 0, 0.35);
+  border: 2px solid #4a5a6a;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.mode-option:hover { border-color: #8fa3b5; }
+.mode-option[aria-checked="true"] { border-color: #f2c94c; background: rgba(0, 0, 0, 0.55); }
+.mode-name { font: 600 max(13px, 4.2cqh)/1.1 var(--font-pixel); }
+.mode-state, .mode-blurb { font-size: max(10px, 3cqh); line-height: 1.2; color: #b9c8d5; }
+.mode-option[data-state="won"] .mode-state { color: #8fd694; }
+.mode-option[data-state="lost"] .mode-state { color: #e8928f; }
+.mode-option[data-state="inprogress"] .mode-state { color: #f2c94c; }
+
 .played-next {
   font-size: max(12px, 3.8cqh);
   color: #b9c8d5;

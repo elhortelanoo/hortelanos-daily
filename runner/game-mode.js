@@ -46,3 +46,26 @@ export function modesFor(manifest) {
   const wanted = new Set(raw.filter((m) => KNOWN_MODES.includes(m)));
   return KNOWN_MODES.filter((m) => m === MODE_DAILY || wanted.has(m));
 }
+
+/** Texto de cada modo en la pantalla de elegir modo. */
+export const MODE_INFO = {
+  [MODE_DAILY]: {
+    label: 'Modo daily',
+    blurb: 'El combate de siempre: un intento al día.',
+  },
+  [MODE_LLORON]: {
+    label: 'Modo llorón',
+    blurb: 'El llorón facilita el equipo del jugador. Mismo rival.',
+  },
+};
+
+/**
+ * Modos que se ofrecen en una room: los del manifiesto (modesFor) y, solo en desarrollo
+ * (localhost / 127.0.0.1), ?modes=lloron para probar la interfaz sin un pack que lo declare.
+ */
+export function resolveModes(manifest, { search = '', hostname = '' } = {}) {
+  const declared = modesFor(manifest);
+  const dev = ['127.0.0.1', 'localhost'].includes(hostname)
+    && String(new URLSearchParams(search).get('modes') ?? '').split(',').includes(MODE_LLORON);
+  return KNOWN_MODES.filter((m) => declared.includes(m) || (dev && m === MODE_LLORON));
+}

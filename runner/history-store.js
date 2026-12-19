@@ -172,12 +172,12 @@ function update(apply) {
 }
 
 /** Combate empezado: pendiente con el equipo leído al empezar (o sin él, si aún no llegó). */
-export function startBattle(date, data) {
+export function startBattle(date, data) { // data.mode: daily por defecto
   return update((h) => setPending(h, date, data));
 }
 
 /** Resultado registrado: crea el día con el equipo del pendiente o el de `entry`. */
-export function recordBattleResult(date, entry) {
+export function recordBattleResult(date, entry) { // entry.mode: daily por defecto
   return update((h) => recordDay(h, date, entry));
 }
 

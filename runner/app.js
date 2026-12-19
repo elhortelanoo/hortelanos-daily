@@ -1,7 +1,9 @@
 import { Nostalgist } from './vendor/nostalgist.js';
 import { loadGameFiles } from './game-files.js';
 import { getProtocolAdapter } from './protocols/index.js';
-import { DEFAULT_MODE, modeMatches } from './game-mode.js';
+import { DEFAULT_MODE, MODE_DAILY, MODE_LLORON, modeMatches, resolveModes } from './game-mode.js';
+import { STATUS, attemptStatus, canPlay } from './mode-state.js';
+import { modePickerView } from './mode-picker.js';
 import { checkGameCompat, getLauncherVersion } from './compat.js';
 import {
   configureDaily, today, addDays, dailySeed, msUntilTomorrow, loadStats, hydrateStatsFromDisk,
@@ -33,6 +35,7 @@ const app = document.querySelector('.app');
 const screen = $('screen');
 const ui = {
   play: $('play'),
+  modePicker: $('mode-picker'),
   retry: $('retry'),
   sound: $('sound'),
   soundControl: document.querySelector('.sound-control'),
@@ -91,6 +94,11 @@ let runDate = null;
 let battleSeen = false;
 let runMode = DEFAULT_MODE; // modo que se pidió a la ROM en esta partida
 let modeWarned = false;
+let modes = [MODE_DAILY]; // modos que ofrece esta room (resolveModes); con uno solo no se muestra nada
+let selectedMode = MODE_DAILY;
+let otherModeStarted = false; // en modos distintos de daily: el combate ya se avisó al historial
+let otherModeRecorded = false;
+let historyRecorder = null;
 let simulating = false; // victoria simulada (dev/simulate.js): no publicar en el ranking
 let volume = 25;
 let starting = false;
@@ -161,6 +169,60 @@ function stopEmulator() {
   volumeGains.length = 0;
 }
 
+function resultOf(status) {
+  return status === STATUS.WON || status === STATUS.LOST ? status : null;
+}
+
+// Historial normalizado para leer estados; null si aún no está listo.
+function readHistory() {
+  try { return loadHistory(); } catch { return null; }
+}
+
+function statusFor(mode, date) {
+  return attemptStatus({ mode, date, stats, history: mode === MODE_DAILY ? null : readHistory() });
+}
+
+function selectMode(mode) {
+  if (starting || !modes.includes(mode) || mode === selectedMode) return;
+  selectedMode = mode;
+  renderTitle();
+}
+
+// Elegir modo: solo si la room tiene más de uno (y no en una práctica). Con uno solo no se pinta nada.
+function renderModePicker() {
+  const view = practiceSeed ? null : modePickerView({
+    modes,
+    selected: selectedMode,
+    statuses: Object.fromEntries(modes.map((m) => [m, statusFor(m, titleDate)])),
+  });
+  ui.modePicker.hidden = !view;
+  if (!view) {
+    ui.modePicker.replaceChildren();
+    return;
+  }
+  ui.modePicker.replaceChildren(...view.map((opt) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'mode-option';
+    button.dataset.mode = opt.mode;
+    button.dataset.state = opt.state;
+    button.setAttribute('role', 'radio');
+    button.setAttribute('aria-checked', String(opt.selected));
+    const name = document.createElement('span');
+    name.className = 'mode-name';
+    name.textContent = opt.label;
+    const state = document.createElement('span');
+    state.className = 'mode-state';
+    state.textContent = opt.stateText;
+    const blurb = document.createElement('span');
+    blurb.className = 'mode-blurb';
+    blurb.textContent = opt.blurb;
+    button.append(name, state, blurb);
+    button.addEventListener('click', (event) => { event.preventDefault(); button.blur(); selectMode(opt.mode); });
+    return button;
+  }));
+}
+
 function renderTitle() {
   titleDate = today();
   const { winStreak, dayStreak } = currentStreaks(stats, titleDate);
@@ -170,14 +232,19 @@ function renderTitle() {
   ui.dayStreak.textContent = dayStreak;
 
   const boss = manifest.client.bossLabel;
-  const result = practiceSeed ? null : resultFor(stats, titleDate);
-  ui.play.hidden = Boolean(result);
-  ui.played.hidden = !result;
+  const mode = practiceSeed ? MODE_DAILY : selectedMode; // la práctica es siempre daily
+  const status = practiceSeed ? STATUS.FREE : statusFor(mode, titleDate);
+  // Daily: las stats de siempre. Otros modos: su intento del historial.
+  const result = practiceSeed ? null : (mode === MODE_DAILY ? resultFor(stats, titleDate) : resultOf(status));
+  renderModePicker();
+  ui.play.hidden = Boolean(result) || !canPlay(mode, status);
+  ui.played.hidden = !ui.play.hidden;
   ui.practiceNote.hidden = !practiceSeed;
-  if (result) {
-    ui.playedResult.textContent = result === 'won'
-      ? `¡Hoy has derrotado a ${boss}!`
-      : `${boss} ha ganado hoy.`;
+  if (!ui.played.hidden) {
+    const label = mode === MODE_DAILY ? '' : ' en modo llorón';
+    if (!result) ui.playedResult.textContent = `Tu intento${label} está en curso.`;
+    else if (mode === MODE_DAILY) ui.playedResult.textContent = result === 'won' ? `¡Hoy has derrotado a ${boss}!` : `${boss} ha ganado hoy.`;
+    else ui.playedResult.textContent = result === 'won' ? `¡Hoy has derrotado a ${boss}${label}!` : `${boss} ha ganado hoy${label}.`;
   }
   // Tarjeta para compartir: solo si hoy es una victoria con equipo guardado.
   ui.shareCard.hidden = !(result === 'won' && todayCardEntry());
@@ -296,7 +363,8 @@ async function startRun() {
 
     runDate = today();
     stats = loadStats();
-    if (!practiceSeed && resultFor(stats, runDate)) {
+    runMode = practiceSeed ? MODE_DAILY : selectedMode;
+    if (!practiceSeed && !canPlay(runMode, statusFor(runMode, runDate))) {
       renderTitle();
       setState('title');
       return;
@@ -345,6 +413,8 @@ async function startRun() {
     readGame = protocol.createGameLink(emu, seed);
     battleSeen = false;
     modeWarned = false;
+    otherModeStarted = false;
+    otherModeRecorded = false;
     pollTimer = setInterval(watchGame, 500);
     setState('playing');
     applyVolume();
@@ -385,6 +455,10 @@ function watchGame() {
     if (status.phase === PHASE.FINISHED) endDailyGame(1000);
     return;
   }
+  if (runMode !== MODE_DAILY) {
+    watchOtherMode(status);
+    return;
+  }
   if (status.phase >= PHASE.BATTLE) {
     battleSeen = true;
     markBattleStarted(stats, runDate);
@@ -401,6 +475,29 @@ function watchGame() {
       cardTrigger.dailyWon(runDate);
       publishWinIfNeeded(runDate, true);
     }
+  }
+  if (status.phase === PHASE.FINISHED) endDailyGame(1000);
+}
+
+// Modos distintos de daily (lloron): solo el historial. No tocan stats, rachas ni ranking.
+function watchOtherMode(status) {
+  if (status.phase >= PHASE.BATTLE) {
+    battleSeen = true;
+    if (!otherModeStarted) {
+      otherModeStarted = true;
+      historyRecorder?.onBattleStarted({ date: runDate, mode: runMode });
+    }
+  } else if (battleSeen && status.result === RESULT.NONE) {
+    if (!otherModeRecorded) {
+      otherModeRecorded = true;
+      historyRecorder?.onRecorded({ date: runDate, mode: runMode, won: false, end: 'left' });
+    }
+    endDailyGame(0);
+    return;
+  }
+  if (status.result !== RESULT.NONE && !otherModeRecorded) {
+    otherModeRecorded = true;
+    historyRecorder?.onRecorded({ date: runDate, mode: runMode, won: status.result === RESULT.WON, end: 'battle' });
   }
   if (status.phase === PHASE.FINISHED) endDailyGame(1000);
 }
@@ -821,6 +918,9 @@ async function boot() {
   PHASE = protocol.PHASE;
   RESULT = protocol.RESULT;
   practiceSeed = protocol.parseSeed(params.get('seed'));
+  // Modos de la room: solo los que declara el manifiesto (más ?modes=lloron en desarrollo).
+  modes = resolveModes(manifest, { search: location.search, hostname: location.hostname });
+  selectedMode = MODE_DAILY;
 
   const diskMirror = await createStatsDiskMirror(manifest.client.statsKey);
   // Historial por día: misma clave base que stats (hortelano:<juego>:history) y mismo espejo.
@@ -837,6 +937,7 @@ async function boot() {
     diskMirror: await createStatsDiskMirror(historyKeyFor(manifest)),
     onTeamSaved: ({ date }) => { if (date === titleDate) cardTrigger.teamSaved(date); },
   });
+  historyRecorder = history;
   configureDaily({
     statsKey: manifest.client.statsKey,
     seedPrefix: manifest.client.seedPrefix,
@@ -859,6 +960,8 @@ async function boot() {
   // que se leyó al empezar el combate.
   await history.ready(loadedStats);
   stats = settleAbandonedGame(loadedStats);
+  // Una partida de lloron dejada a medias también gasta el intento de ese modo ese día.
+  history.settleAbandoned(MODE_LLORON);
 
   ui.gameTitle.textContent = manifest.name;
   document.title = `${manifest.name} · Hortelano's Daily`;

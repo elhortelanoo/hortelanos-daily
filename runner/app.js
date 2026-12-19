@@ -2,7 +2,7 @@ import { Nostalgist } from './vendor/nostalgist.js';
 import { loadGameFiles } from './game-files.js';
 import { getProtocolAdapter } from './protocols/index.js';
 import { DEFAULT_MODE, MODE_DAILY, MODE_LLORON, modeMatches, resolveModes } from './game-mode.js';
-import { STATUS, attemptStatus, canPlay, canPublishToRanking } from './mode-state.js';
+import { STATUS, attemptStatus, canPlay, canPublishToRanking, offersArchive } from './mode-state.js';
 import { modePickerView } from './mode-picker.js';
 import { checkGameCompat, getLauncherVersion } from './compat.js';
 import {
@@ -99,6 +99,7 @@ let selectedMode = MODE_DAILY;
 let otherModeStarted = false; // en modos distintos de daily: el combate ya se avisó al historial
 let otherModeRecorded = false;
 let historyRecorder = null;
+let archiveAvailable = false; // el pack tiene archivo de días pasados (initArchive)
 let simulating = false; // victoria simulada (dev/simulate.js): no publicar en el ranking
 let volume = 25;
 let starting = false;
@@ -186,6 +187,20 @@ function selectMode(mode) {
   if (starting || !modes.includes(mode) || mode === selectedMode) return;
   selectedMode = mode;
   renderTitle();
+  applyArchiveVisibility();
+}
+
+// El archivo de días pasados y la práctica son solo del daily: con otro modo elegido no se ofrecen.
+function applyArchiveVisibility() {
+  if (!ui.archive) return;
+  const mode = practiceSeed ? MODE_DAILY : selectedMode;
+  const show = archiveAvailable && offersArchive(mode);
+  const was = !ui.archive.hidden;
+  ui.archive.hidden = !show;
+  if (show && !was) {
+    syncArchiveDateBounds();
+    showArchivePreview();
+  }
 }
 
 // Elegir modo: solo si la room tiene más de uno (y no en una práctica). Con uno solo no se pinta nada.
@@ -721,7 +736,7 @@ async function showArchivePreview() {
 }
 
 function fightArchiveTeam() {
-  if (!archiveSeed || starting) return;
+  if (!archiveSeed || starting || !offersArchive(selectedMode)) return;
   practiceSeed = archiveSeed;
   const url = new URL(location.href);
   url.searchParams.set('seed', String(practiceSeed));
@@ -763,13 +778,15 @@ async function initArchive() {
       romFileName: `${manifest.id}.gba`,
       cacheKey: `hortelano:${gameId}:archive-party-v2`,
     });
-    ui.archive.hidden = false;
+    archiveAvailable = true;
+    ui.archive.hidden = !offersArchive(selectedMode);
     syncArchiveDateBounds();
     ui.archiveDate.addEventListener('change', () => { showArchivePreview(); });
     onClick(ui.archivePreview, () => { showArchivePreview(); });
     onClick(ui.archiveFight, fightArchiveTeam);
     showArchivePreview();
   } catch {
+    archiveAvailable = false;
     ui.archive.hidden = true;
   }
 }

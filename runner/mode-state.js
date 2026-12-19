@@ -38,3 +38,11 @@ export function canPlay(mode, status) {
 export function canPublishToRanking({ won, mode, practice = false, simulating = false }) {
   return Boolean(won) && normalizeMode(mode) === MODE_DAILY && !practice && !simulating;
 }
+
+/**
+ * ¿Se ofrecen en este modo el archivo de días pasados y la práctica? Solo en daily: con lloron
+ * seleccionado ni el archivo ni la vista previa del equipo aparecen (el equipo es otro).
+ */
+export function offersArchive(mode) {
+  return normalizeMode(mode) === MODE_DAILY;
+}

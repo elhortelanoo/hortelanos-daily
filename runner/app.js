@@ -497,7 +497,7 @@ function renderArchiveTeam(party) {
   const isSteven = isExpansionGame(gameId);
   const legendaryIds = new Set(isSteven
     ? []
-    : previewTeamForSeed(archiveSeed).filter((m) => m.legendary).map((m) => m.id));
+    : previewTeamForSeed(archiveSeed, gameId).filter((m) => m.legendary).map((m) => m.id));
   ui.archiveTeam.hidden = false;
   ui.archiveTeam.replaceChildren(...party.map((mon) => {
     const li = document.createElement('li');
@@ -584,7 +584,7 @@ async function showArchivePreview() {
       ui.archiveStatus.textContent = `No se pudo recuperar el equipo. ${err?.message || err}`;
       return;
     }
-    const speciesOnly = previewTeamForSeed(archiveSeed).map((m) => ({
+    const speciesOnly = previewTeamForSeed(archiveSeed, gameId).map((m) => ({
       species: m.id,
       name: m.name,
       level: 100,

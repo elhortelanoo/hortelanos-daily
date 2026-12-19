@@ -54,7 +54,7 @@ function sampleTeam(manifest, date) {
   if (manifest.protocolId === 'dailyred-conf-v2+status-v1') {
     configureDaily({ statsKey: manifest.client.statsKey, seedPrefix: manifest.client.seedPrefix });
     // Datos parciales a propósito: nivel y "sin objeto" conocidos, movimientos no leídos.
-    const team = previewTeamForSeed(dailySeed(date)).map((m) => ({
+    const team = previewTeamForSeed(dailySeed(date), manifest.id).map((m) => ({
       id: m.id, level: 100, item: false, moves: null, personality: null, otId: null, shiny: null,
     }));
     return { team, teamSource: 'preview' };

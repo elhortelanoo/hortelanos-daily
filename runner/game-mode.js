@@ -34,3 +34,15 @@ export function normalizeMode(raw) {
 export function modeMatches(requested, reported) {
   return modeFromByte(reported) === normalizeMode(requested);
 }
+
+/**
+ * Modos de un juego, según el campo opcional `modes` de su game.manifest.json
+ * (p. ej. ["daily", "lloron"]). Sin el campo, o con uno que no sirve, solo existe "daily".
+ * "daily" va siempre el primero; los modos que este launcher no conoce se ignoran.
+ */
+export function modesFor(manifest) {
+  const raw = manifest?.modes;
+  if (!Array.isArray(raw)) return [MODE_DAILY];
+  const wanted = new Set(raw.filter((m) => KNOWN_MODES.includes(m)));
+  return KNOWN_MODES.filter((m) => m === MODE_DAILY || wanted.has(m));
+}

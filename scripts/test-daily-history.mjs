@@ -576,5 +576,27 @@ for (const manifest of manifests) {
   }
 }
 
+// ---- Modo de la room (daily | lloron): manifiesto ----
+{
+  const { modesFor } = await import('../runner/game-mode.js');
+
+  await test('modesFor: sin el campo "modes", solo existe daily (los cuatro manifiestos actuales)', () => {
+    for (const manifest of manifests) assert.deepEqual(modesFor(manifest), ['daily'], manifest.id);
+    assert.deepEqual(modesFor({}), ['daily']);
+    assert.deepEqual(modesFor(null), ['daily']);
+  });
+
+  await test('modesFor: con "modes" devuelve los modos conocidos, daily primero y sin repetir', () => {
+    assert.deepEqual(modesFor({ modes: ['daily', 'lloron'] }), ['daily', 'lloron']);
+    assert.deepEqual(modesFor({ modes: ['lloron'] }), ['daily', 'lloron']);
+    assert.deepEqual(modesFor({ modes: ['lloron', 'lloron', 'daily'] }), ['daily', 'lloron']);
+    assert.deepEqual(modesFor({ modes: ['daily', 'otro'] }), ['daily']);
+  });
+
+  await test('modesFor: un campo mal formado se trata como si no estuviera', () => {
+    for (const bad of ['lloron', 7, {}, null, []]) assert.deepEqual(modesFor({ modes: bad }), ['daily'], JSON.stringify(bad));
+  });
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -185,14 +185,15 @@ export function mergeImportedHistory(local, incoming, today) {
     const parsed = parseDayKey(key);
     return parsed && parsed.mode !== 'daily' && parsed.date <= today;
   })) });
-  const hasOthers = (h) => Object.keys(h.days).some((key) => parseDayKey(key)?.mode !== 'daily');
+  const hasOthers = (h) => Boolean(h.pendings) || Object.keys(h.days).some((key) => parseDayKey(key)?.mode !== 'daily');
   if (!hasOthers(local) && !hasOthers(incoming)) return { history, report };
   const extra = mergeHistory(others(local), others(incoming));
   const days = { ...history.days, ...extra.days };
   const sorted = Object.fromEntries(Object.keys(days).sort().map((k) => [k, days[k]]));
-  // El pendiente local de otro modo se conserva si el de daily no ocupa el hueco.
-  const pending = history.pending ?? (local.pending && local.pending.mode !== 'daily' ? local.pending : null);
-  return { history: { ...history, days: sorted, pending }, report };
+  // Los pendientes de otros modos son los de este PC (mergeHistory conserva los del primero).
+  const out = { ...history, days: sorted };
+  if (extra.pendings) out.pendings = extra.pendings;
+  return { history: out, report };
 }
 
 function mergeImportedDaily(local, incoming, today) {

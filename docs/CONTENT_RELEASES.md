@@ -65,3 +65,7 @@ El historial guarda qué equipo de CINTIA o qué compañero de STEVEN tocó cada
 - **Con cada pack nuevo de Cintia o Steven** (cambie o no `dailymax_rivals.party`), hay que añadir su entrada a la tabla con las especies de cada variante, o el pack puede traerlas en su `symbols.json` como `rivalVariants: [{ "id": "dp", "species": [442, …] }]`. Sin entrada, esos días se guardan sin variante (sin sello), y no se puede recuperar después. Para que la variante se **dibuje**, su entrada de `RIVAL_VARIANTS_BY_ROM` lleva además `stamp` (`{ species }` con el sprite frontal, o `{ trainers: [...] }` con imágenes de `runner/sprites/trainers/`); las variantes declaradas solo en `symbols.json` se guardan pero no se dibujan.
 - **Comprobarlo jugando** cada variante (práctica con `?seed=` de una fecha que la elija): el equipo leído debe coincidir con la tabla.
 - **Un daily nuevo con variantes** declara su tabla igual; uno sin variantes no necesita nada.
+
+## Comprobar que el launcher conoce la ROM de un pack
+
+Antes de publicar un pack nuevo, ejecuta `npm run check:roms -- --zip dist/content/<pack>.zip` (también sirve sin `--zip` para ver el último publicado de cada juego). Dice, por juego, si el launcher conoce la ROM (turnos y variante del rival) y, si no, qué tabla hay que tocar. Además, el workflow `rom-coverage` lo ejecuta cada día contra las releases publicadas y, si falla, abre una issue con la etiqueta `rom-no-cubierta` (y la cierra cuando vuelve a ir bien).

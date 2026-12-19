@@ -1,7 +1,7 @@
 // Adapter: dailyred-conf-v2+status-v1
 // Contrato compartido por Daily Gold y Daily Red actuales.
 
-import { CONFIG_MODE_OFFSET, DEFAULT_MODE, modeToByte } from '../game-mode.js';
+import { CONFIG_MODE_OFFSET, DEFAULT_MODE, STATUS_MODE_OFFSET, modeToByte } from '../game-mode.js';
 
 const confMagic = new TextEncoder().encode('DAILYRED-CONF-V2');
 const statusMagicWords = new Uint32Array(new TextEncoder().encode('DAILYRED-STATUS1').buffer);
@@ -48,7 +48,8 @@ export function createGameLink(emulator, seed) {
     const heap = emulator.getEmscriptenModule().HEAPU8;
     if (offset < 0) offset = findStatus(heap, seed >>> 0);
     if (offset < 0) return null;
-    return { phase: heap[offset + 20], result: heap[offset + 21] };
+    // mode: byte crudo que escribe la ROM (offset 22); un pack antiguo lo deja en 0 (= daily).
+    return { phase: heap[offset + 20], result: heap[offset + 21], mode: heap[offset + STATUS_MODE_OFFSET] };
   };
 }
 

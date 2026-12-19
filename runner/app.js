@@ -1,6 +1,7 @@
 import { Nostalgist } from './vendor/nostalgist.js';
 import { loadGameFiles } from './game-files.js';
 import { getProtocolAdapter } from './protocols/index.js';
+import { DEFAULT_MODE, modeMatches } from './game-mode.js';
 import { checkGameCompat, getLauncherVersion } from './compat.js';
 import {
   configureDaily, today, addDays, dailySeed, msUntilTomorrow, loadStats, hydrateStatsFromDisk,
@@ -88,6 +89,8 @@ let readGame = null;
 let pollTimer = null;
 let runDate = null;
 let battleSeen = false;
+let runMode = DEFAULT_MODE; // modo que se pidió a la ROM en esta partida
+let modeWarned = false;
 let simulating = false; // victoria simulada (dev/simulate.js): no publicar en el ranking
 let volume = 25;
 let starting = false;
@@ -306,6 +309,7 @@ async function startRun() {
         wins: stats.wins,
         battles: stats.wins + stats.losses,
         daily: true,
+        mode: runMode,
       });
 
     ui.loadingText.textContent = 'Iniciando el emulador';
@@ -340,6 +344,7 @@ async function startRun() {
 
     readGame = protocol.createGameLink(emu, seed);
     battleSeen = false;
+    modeWarned = false;
     pollTimer = setInterval(watchGame, 500);
     setState('playing');
     applyVolume();
@@ -368,6 +373,16 @@ function watchGame() {
       cardTrigger.practiceEnded();
       endDailyGame(1000);
     }
+    return;
+  }
+  // La ROM escribe el modo que ha usado. Si no es el que se pidió, el resultado no vale para
+  // este historial ni para las stats: se avisa una vez y no se registra nada.
+  if (!modeMatches(runMode, status.mode)) {
+    if (!modeWarned) {
+      modeWarned = true;
+      console.warn(`La ROM ha usado otro modo (${status.mode}) que el pedido (${runMode}); el resultado no se registra.`);
+    }
+    if (status.phase === PHASE.FINISHED) endDailyGame(1000);
     return;
   }
   if (status.phase >= PHASE.BATTLE) {

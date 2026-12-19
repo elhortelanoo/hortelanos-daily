@@ -272,6 +272,7 @@ a { color: inherit; text-underline-offset: 3px; }
   background-size: 160px 160px;
   opacity: 0.55;
   animation: snowfall 9s linear infinite;
+  pointer-events: none; /* es solo decorativa: no debe tapar los botones (p. ej. el selector de modo) */
 }
 
 @keyframes snowfall {

@@ -938,7 +938,15 @@ async function boot() {
   RESULT = protocol.RESULT;
   practiceSeed = protocol.parseSeed(params.get('seed'));
   // Modos de la room: solo los que declara el manifiesto (más ?modes=lloron en desarrollo).
-  modes = resolveModes(manifest, { search: location.search, hostname: location.hostname });
+  // El menú abre la room sin ese parámetro: en desarrollo se recuerda durante la sesión de la pestaña.
+  let modesSearch = location.search;
+  if (['127.0.0.1', 'localhost'].includes(location.hostname)) {
+    try {
+      if (params.has('modes')) sessionStorage.setItem('dev-modes', params.get('modes'));
+      else if (sessionStorage.getItem('dev-modes')) modesSearch = `?modes=${encodeURIComponent(sessionStorage.getItem('dev-modes'))}`;
+    } catch { /* sin sessionStorage: solo vale el parámetro de la URL */ }
+  }
+  modes = resolveModes(manifest, { search: modesSearch, hostname: location.hostname });
   selectedMode = MODE_DAILY;
 
   const diskMirror = await createStatsDiskMirror(manifest.client.statsKey);

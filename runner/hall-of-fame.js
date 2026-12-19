@@ -18,7 +18,8 @@
 
 import { teamView } from './history-view.js';
 import { rivalStampView } from './rival-stamp.js';
-import { dailyOnly, historySince } from './history.js';
+import { dailyOnly, daysOf, historySince } from './history.js';
+import { MODE_DAILY, normalizeMode } from './game-mode.js';
 import { coverageWarnings } from './rom-coverage.js';
 
 /**
@@ -27,8 +28,11 @@ import { coverageWarnings } from './rom-coverage.js';
  * @param {object|null} stats stats del daily ({ wins, losses, dayStreak, lastPlayed, … })
  * @returns {{ entries: Array, since: string|null, wins: number, withoutTeam: number, countedWins: number }}
  */
-export function hallOfFame(allHistory, manifest, stats = null) {
-  const history = dailyOnly(allHistory); // solo el daily: lloron no entra en el Hall of Fame
+export function hallOfFame(allHistory, manifest, stats = null, { mode = MODE_DAILY } = {}) {
+  // Solo el daily: lloron no entra en el Hall of Fame. Con `mode` distinto se piden las victorias de
+  // ese modo (solo para la tarjeta de compartir): sin número de día, racha ni primera victoria.
+  const m = normalizeMode(mode);
+  const history = m === MODE_DAILY ? dailyOnly(allHistory) : (allHistory ? { ...allHistory, days: daysOf(allHistory, m) } : allHistory);
   const dates = Object.keys(history?.days ?? {}).sort();
   const wins = dates.filter((d) => history.days[d].result === 'won');
   const fromFirstBattle = dates.length > 0 && history.days[dates[0]].dayNumber === 1;
@@ -38,10 +42,11 @@ export function hallOfFame(allHistory, manifest, stats = null) {
     const day = history.days[date];
     return {
       date,
+      mode: m,
       at: day.at,
-      firstWin: firstKnown && date === wins[0],
-      streak: Number.isInteger(day.streak) ? day.streak : null,
-      dayNumber: Number.isInteger(day.dayNumber) ? day.dayNumber : null,
+      firstWin: m === MODE_DAILY && firstKnown && date === wins[0],
+      streak: m === MODE_DAILY && Number.isInteger(day.streak) ? day.streak : null,
+      dayNumber: m === MODE_DAILY && Number.isInteger(day.dayNumber) ? day.dayNumber : null,
       team: teamView(day, manifest),
       // Sello de la variante del rival (fase B): null si el día no tiene el dato o este juego no lo usa.
       rival: rivalStampView(day, manifest),

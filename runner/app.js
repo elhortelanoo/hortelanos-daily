@@ -256,18 +256,18 @@ function renderTitle() {
 let cardCanvas = null;
 let cardFile = null;
 
-function todayCardEntry() {
+function todayCardEntry(mode = practiceSeed ? MODE_DAILY : selectedMode) {
   if (practiceSeed || !manifest) return null;
   try {
-    const hof = hallOfFame(loadHistory(), manifest, stats);
+    const hof = hallOfFame(loadHistory(), manifest, stats, { mode });
     return hof.entries.find((e) => e.date === titleDate && e.team) ?? null;
   } catch {
     return null;
   }
 }
 
-async function openShareCard() {
-  const entry = todayCardEntry();
+async function openShareCard(mode) {
+  const entry = todayCardEntry(mode);
   if (!entry) return;
   const model = cardModel(entry, {
     game: { id: manifest.id, name: manifest.name, boss: manifest.client.bossLabel },
@@ -293,8 +293,9 @@ async function openShareCard() {
 }
 
 const cardTrigger = createCardTrigger({
-  open: () => { void openShareCard(); },
-  hasEntry: () => Boolean(todayCardEntry()),
+  // La tarjeta que se abre sola es siempre la del daily (la de lloron solo con su botón).
+  open: () => { void openShareCard(MODE_DAILY); },
+  hasEntry: () => Boolean(todayCardEntry(MODE_DAILY)),
   isTitle: () => app.dataset.state === 'title',
   refresh: () => renderTitle(),
 });

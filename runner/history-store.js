@@ -23,6 +23,7 @@ import {
   migrateFromStats,
   completeFinal,
   completeRival,
+  abandonPending,
 } from './history.js';
 
 let activeKey = null;
@@ -171,12 +172,12 @@ function update(apply) {
 }
 
 /** Combate empezado: pendiente con el equipo leído al empezar (o sin él, si aún no llegó). */
-export function startBattle(date, data) {
+export function startBattle(date, data) { // data.mode: daily por defecto
   return update((h) => setPending(h, date, data));
 }
 
 /** Resultado registrado: crea el día con el equipo del pendiente o el de `entry`. */
-export function recordBattleResult(date, entry) {
+export function recordBattleResult(date, entry) { // entry.mode: daily por defecto
   return update((h) => recordDay(h, date, entry));
 }
 
@@ -184,22 +185,27 @@ export function recordBattleResult(date, entry) {
  * Lectura del equipo que llega tarde: completa el pendiente o el día de esa fecha.
  * `rom`: SHA-256 de la ROM de la que se leyó (el de archive/symbols.json).
  */
-export function attachTeam(date, team, teamSource, rom = null) {
+export function attachTeam(date, team, teamSource, rom = null, mode = undefined) {
   return update((h) => {
-    const pending = completePendingTeam(h, date, team, teamSource, rom);
+    const pending = completePendingTeam(h, date, team, teamSource, rom, mode);
     if (pending.changed) return pending;
-    return completeTeam(h, date, team, teamSource, rom);
+    return completeTeam(h, date, team, teamSource, rom, mode);
   });
 }
 
 /** Variante del rival del combate de esa fecha (pendiente o día). */
-export function attachRival(date, rival, rom = null) {
-  return update((h) => completeRival(h, date, rival, rom));
+export function attachRival(date, rival, rom = null, mode = undefined) {
+  return update((h) => completeRival(h, date, rival, rom, mode));
 }
 
 /** Final del combate ganado (turnos y PS), leído al registrar el resultado. */
-export function attachFinal(date, final) {
-  return update((h) => completeFinal(h, date, final));
+export function attachFinal(date, final, mode = undefined) {
+  return update((h) => completeFinal(h, date, final, mode));
+}
+
+/** Partida abandonada: cierra solo el pendiente de ese modo (daily por defecto). */
+export function settleAbandonedHistory(mode = undefined) {
+  return update((h) => abandonPending(h, mode));
 }
 
 /** Primera vez: el último día de stats, si el historial está vacío. */

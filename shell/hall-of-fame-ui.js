@@ -12,6 +12,7 @@ import { trainerPicFor } from '../runner/trainer-pics.js';
 import { renderSeal, SEAL_SIZE } from '../runner/rival-stamp.js';
 import { dexFor, streaksFor, withPendingDay } from '../runner/daily-dex.js';
 import { achievementsFor } from '../runner/achievements.js';
+import { daysOf } from '../runner/history.js';
 import { stampsView, newAchievements, noticeText, sinceLabel, HIDDEN_LABEL, NEXT_HIDDEN_TEXT } from '../runner/achievement-view.js';
 import { rivalStampView } from '../runner/rival-stamp.js';
 import { today, currentStreaks } from '../runner/daily.js';
@@ -430,13 +431,13 @@ function renderAchievements() {
   const histories = Object.fromEntries(state.games.map((g) => [g.id, state.data[g.id]?.history]));
   const ach = achievementsFor(state.games.map((g) => ({ ...g, boss: boss(g) })), histories);
   const sinces = state.games.map((g) => state.data[g.id]?.history).filter(Boolean)
-    .flatMap((h) => Object.keys(h.days ?? {})).sort();
+    .flatMap((h) => Object.keys(daysOf(h))).sort();
   ui.note.textContent = `Los logros se calculan con tu historial: cuentan ${sinceText(sinces[0] ?? null)}, cuando el launcher empezó a guardarlo.`;
   ui.detail.hidden = true;
   ui.list.hidden = false;
   ui.list.replaceChildren();
   const stamps = stampsView(state.games.map((g) => ({ ...g, boss: boss(g) })), histories);
-  const hasHistory = Object.values(histories).some((h) => Object.keys(h?.days ?? {}).length > 0);
+  const hasHistory = Object.values(histories).some((h) => Object.keys(daysOf(h)).length > 0);
   const notice = achievementsNotice(stamps.doneKeys, hasHistory, state.games.every((g) => !state.data[g.id]?.blocked && !state.data[g.id]?.diskError));
   if (notice) ui.list.append(el('p', 'hof-ach-new', notice));
   const card = (title, desc, done, extra) => {

@@ -74,7 +74,7 @@ const team = (base = 1) => Array.from({ length: 6 }, (_, i) => ({
   id: base + i, level: 100, item: false, moves: [1, 2], personality: 1000 + i, otId: 7, shiny: null,
 }));
 const day = (result, at, extra = {}) => ({
-  result, end: 'battle', at, content: '0.1.0', rom: ROM, team: team(), teamSource: 'rom', ...extra,
+  mode: 'daily', result, end: 'battle', at, content: '0.1.0', rom: ROM, team: team(), teamSource: 'rom', ...extra,
 });
 const hist = (game, days, pending = null) => ({ v: HISTORY_VERSION, game, days, pending });
 const stats = (wins, losses, lastPlayed, extra = {}) => ({
@@ -186,7 +186,7 @@ for (const g of games) {
     assert.deepEqual(report.abandoned, [{ date: '2026-12-05', side: 'file' }]);
     assert.equal(report.conflicts[0].winner, 'file');
     assert.deepEqual(history.days['2026-12-05'], {
-      result: 'lost', end: 'abandoned', at: pendingDay.at, content: '0.1.0', rom: ROM, team: team(80), teamSource: 'rom',
+      mode: 'daily', result: 'lost', end: 'abandoned', at: pendingDay.at, content: '0.1.0', rom: ROM, team: team(80), teamSource: 'rom',
     });
     assert.equal(history.pending, null);
   });

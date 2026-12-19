@@ -339,5 +339,124 @@ await test('los cuatro juegos guardan en claves distintas', async () => {
   }
 });
 
+// ---- Modo de la room (daily | lloron): un intento por modo y día ----
+{
+  const { attemptStatus, canPlay } = await import('../runner/mode-state.js');
+  const { dayKey } = await import('../runner/history.js');
+  const status = (mode, stats = daily.loadStats()) => attemptStatus({ mode, date: DATE, stats, history: loadHistory() });
+
+  for (const manifest of manifests) {
+    const game = manifest.id;
+
+    await test(`[${game}] modos: daily y lloron el mismo día no se pisan, y lloron no toca las stats`, async () => {
+      const bag = memoryMirror();
+      const ctx = await boot(manifest, { diskMirror: bag.mirror });
+      // daily: gana. lloron: pierde.
+      daily.markBattleStarted(ctx.stats, DATE);
+      ctx.recorder.onBattleStarted({ date: DATE, mode: 'lloron' });
+      await ctx.recorder.idle();
+      assert.equal(status('daily'), 'inprogress');
+      assert.equal(status('lloron'), 'inprogress');
+      daily.recordResult(ctx.stats, DATE, true);
+      ctx.recorder.onRecorded({ date: DATE, mode: 'lloron', won: false, end: 'battle' });
+      await ctx.recorder.idle();
+      await flushHistory();
+      const h = loadHistory();
+      assert.equal(h.days[DATE].result, 'won');
+      assert.equal(h.days[DATE].mode, 'daily');
+      assert.equal(h.days[dayKey(DATE, 'lloron')].result, 'lost');
+      assert.equal(h.days[dayKey(DATE, 'lloron')].mode, 'lloron');
+      assert.equal(h.pending, null);
+      assert.equal(h.pendings, undefined);
+      assert.deepEqual([daily.loadStats().wins, daily.loadStats().losses], [1, 0], 'las stats solo cuentan el daily');
+      assert.equal(status('daily'), 'won');
+      assert.equal(status('lloron'), 'lost');
+      assert.equal(canPlay('daily', status('daily')), false);
+      assert.equal(canPlay('lloron', status('lloron')), false);
+    });
+
+    await test(`[${game}] modos: una victoria de lloron no cuenta en las stats ni gasta el intento de daily`, async () => {
+      const ctx = await boot(manifest, {});
+      ctx.recorder.onBattleStarted({ date: DATE, mode: 'lloron' });
+      ctx.recorder.onRecorded({ date: DATE, mode: 'lloron', won: true, end: 'battle' });
+      await ctx.recorder.idle();
+      const s = daily.loadStats();
+      assert.deepEqual([s.wins, s.losses, s.lastPlayed, s.pending], [0, 0, null, null]);
+      assert.equal(status('lloron'), 'won');
+      assert.equal(status('daily'), 'free');
+      assert.equal(canPlay('daily', status('daily')), true);
+    });
+
+    await test(`[${game}] modos: abandonar lloron gasta su intento y no libera un segundo de lloron`, async () => {
+      const bag = memoryMirror();
+      const first = await boot(manifest, { diskMirror: bag.mirror });
+      first.recorder.onBattleStarted({ date: DATE, mode: 'lloron' });
+      await first.recorder.idle();
+      await flushHistory();
+      // Se cierra el launcher a media partida y se vuelve a abrir.
+      const second = await boot(manifest, { diskMirror: bag.mirror, emulator: null });
+      second.recorder.settleAbandoned('lloron');
+      const h = loadHistory();
+      assert.equal(h.days[dayKey(DATE, 'lloron')].end, 'abandoned');
+      assert.equal(h.days[dayKey(DATE, 'lloron')].result, 'lost');
+      assert.equal(h.pendings, undefined);
+      assert.equal(status('lloron', second.stats), 'lost');
+      assert.equal(canPlay('lloron', status('lloron', second.stats)), false);
+      // Un nuevo intento de lloron ese día no crea otro pendiente ni otro día.
+      second.recorder.onBattleStarted({ date: DATE, mode: 'lloron' });
+      second.recorder.onRecorded({ date: DATE, mode: 'lloron', won: true, end: 'battle' });
+      await second.recorder.idle();
+      assert.equal(loadHistory().days[dayKey(DATE, 'lloron')].result, 'lost');
+      assert.equal(loadHistory().pendings, undefined);
+      // El daily de ese día sigue libre.
+      assert.equal(status('daily', second.stats), 'free');
+    });
+
+    await test(`[${game}] modos: abandonar daily no toca el intento de lloron (y viceversa)`, async () => {
+      const bag = memoryMirror();
+      const first = await boot(manifest, { diskMirror: bag.mirror });
+      daily.markBattleStarted(first.stats, DATE);
+      first.recorder.onBattleStarted({ date: DATE, mode: 'lloron' });
+      await first.recorder.idle();
+      await flushHistory();
+      const second = await boot(manifest, { diskMirror: bag.mirror, emulator: null });
+      // boot() ya cierra el daily abandonado (settleAbandonedGame); el de lloron sigue en curso.
+      let h = loadHistory();
+      assert.equal(h.days[DATE].end, 'abandoned');
+      assert.equal(h.days[dayKey(DATE, 'lloron')], undefined);
+      assert.equal(h.pendings.lloron.date, DATE);
+      assert.equal(status('lloron', second.stats), 'inprogress');
+      assert.equal(canPlay('lloron', 'inprogress'), false, 'lloron en curso no se puede reabrir');
+      second.recorder.settleAbandoned('lloron');
+      h = loadHistory();
+      assert.equal(h.days[DATE].end, 'abandoned');
+      assert.equal(h.days[dayKey(DATE, 'lloron')].end, 'abandoned');
+      assert.equal(h.pendings, undefined);
+      assert.equal(second.stats.losses, 1, 'las stats cuentan una sola derrota (la de daily)');
+    });
+
+    await test(`[${game}] modos: salir de lloron a medias («left») lo da por perdido y no toca las stats`, async () => {
+      const ctx = await boot(manifest, {});
+      ctx.recorder.onBattleStarted({ date: DATE, mode: 'lloron' });
+      ctx.recorder.onRecorded({ date: DATE, mode: 'lloron', won: false, end: 'left' });
+      await ctx.recorder.idle();
+      assert.equal(loadHistory().days[dayKey(DATE, 'lloron')].end, 'left');
+      assert.equal(status('lloron'), 'lost');
+      assert.equal(daily.loadStats().losses, 0);
+    });
+
+    await test(`[${game}] modos: el equipo de lloron se lee y se guarda en su día, no en el de daily`, async () => {
+      const ctx = await boot(manifest, {});
+      ctx.recorder.onBattleStarted({ date: DATE, mode: 'lloron' });
+      await ctx.recorder.idle();
+      ctx.recorder.onRecorded({ date: DATE, mode: 'lloron', won: true, end: 'battle' });
+      await ctx.recorder.idle();
+      const h = loadHistory();
+      assert.deepEqual(h.days[dayKey(DATE, 'lloron')].team, TEAM);
+      assert.equal(h.days[DATE], undefined);
+    });
+  }
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

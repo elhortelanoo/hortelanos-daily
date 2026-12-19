@@ -147,4 +147,4 @@ Al fusionarla se publica la web, y después **una versión nueva del launcher**.
 | 3 | Hortelano (PR) | `apiUrl` nueva, web y launcher nuevo |
 | 4 | Unai | borrar el reenvío y, un mes después, la base antigua |
 
-> Fuera de este documento: el autoactualizador del launcher y su clave de firma. Ver `docs/TRASPASO-LAUNCHER.md`.
+> Fuera de este documento: el autoactualizador del launcher y su clave de firma. Ver `docs/TRASPASO-LAUNCHER.md` (PR #14).

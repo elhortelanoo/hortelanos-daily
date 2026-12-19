@@ -165,6 +165,26 @@ function optionalInt(value, [min, max]) {
   return Number.isInteger(n) && n >= min && n <= max ? n : null;
 }
 
+/**
+ * Optional rival variant of the day (POST /win `rival_variant`), stored in daily_wins and never
+ * returned by any endpoint. Only the ids listed here are kept; anything else becomes NULL and the
+ * win is still accepted. On a Daily Cintia event day it is always NULL, whatever the client sends:
+ * the event is decided by the seed (isSpecialDay) and its badge needs nothing from the client, so
+ * the stored data can never tell an event day apart from a win without the field.
+ */
+const RIVAL_VARIANTS = {
+  dailycintia: ['dp', 'pt', 'new'],
+  dailysteven: ['aura', 'blasco'],
+};
+
+function optionalRivalVariant(gameId, playDate, value) {
+  if (typeof value !== 'string') return null;
+  const allowed = RIVAL_VARIANTS[gameId];
+  if (!allowed || isSpecialDay(gameId, playDate)) return null;
+  const id = value.trim().toLowerCase();
+  return allowed.includes(id) ? id : null;
+}
+
 /** Board orders: by time of the win (default) or by fewest turns (wins without data go last). */
 const SORTS = {
   time: 'won_at ASC',
@@ -505,6 +525,7 @@ async function handleWin(request, env, ctx) {
     return json({ error: 'invalid_game' }, 400, { 'cache-control': 'no-store' });
   }
   const team = parseTeam(gameId, body.team);
+  const rivalVariant = optionalRivalVariant(gameId, playDate, body.rival_variant);
   if (!isAllowedPlayDate(playDate)) {
     return json({ error: 'invalid_date' }, 400, { 'cache-control': 'no-store' });
   }
@@ -531,13 +552,14 @@ async function handleWin(request, env, ctx) {
     if (existingDevice) {
       // Idempotent: same device already submitted — return the board. Metrics are only filled
       // in where still empty (first values win): a retry can complete a win, never rewrite it.
-      if (turns !== null || aliveCount !== null) {
+      if (turns !== null || aliveCount !== null || rivalVariant !== null) {
         await env.DB.prepare(
           `UPDATE daily_wins
-           SET turns = COALESCE(turns, ?1), alive_count = COALESCE(alive_count, ?2)
+           SET turns = COALESCE(turns, ?1), alive_count = COALESCE(alive_count, ?2),
+               rival_variant = COALESCE(rival_variant, ?4)
            WHERE id = ?3`,
         )
-          .bind(turns, aliveCount, existingDevice.id)
+          .bind(turns, aliveCount, existingDevice.id, rivalVariant)
           .run();
       }
       const entries = await listEntries(env.DB, gameId, playDate);
@@ -589,9 +611,9 @@ async function handleWin(request, env, ctx) {
 
     const insertWin = env.DB.prepare(
       `INSERT INTO daily_wins
-        (id, game_id, play_date, seed, instagram, device_id, won_at, alive_count, turns)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
-    ).bind(id, gameId, playDate, seed, instagram, deviceId, wonAt, aliveCount, turns);
+        (id, game_id, play_date, seed, instagram, device_id, won_at, alive_count, turns, rival_variant)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
+    ).bind(id, gameId, playDate, seed, instagram, deviceId, wonAt, aliveCount, turns, rivalVariant);
 
     // A win on an event day (decided by the seed, never by the client) = event cleared.
     const eventCleared = isSpecialDay(gameId, playDate);

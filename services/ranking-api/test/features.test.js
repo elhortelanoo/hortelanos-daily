@@ -241,3 +241,111 @@ test('4.5: one vote per registered device, only while the poll is open', async (
     close();
   }
 });
+
+test('4.6: rival_variant is optional, checked per ROM, never overwritten, hidden on event days and never returned', async () => {
+  const clock = freezeClock('2027-02-10T10:00:00Z');
+  const { call, query, close } = createHarness();
+  const bodies = [];
+  const post = async (path, body) => {
+    const result = await call(path, body);
+    bodies.push(result[1]);
+    return result;
+  };
+  const win = (game, prefix, date, device, instagram, extra = {}) => ({
+    game_id: game,
+    play_date: date,
+    seed: dailySeedFor(prefix, date),
+    device_id: device,
+    instagram,
+    ...extra,
+  });
+  const stored = () => Object.fromEntries(
+    query('SELECT instagram, rival_variant FROM daily_wins ORDER BY instagram').map((r) => [r.instagram, r.rival_variant]),
+  );
+  try {
+    const date = '2027-02-10';
+    const steven = (device, ig, extra) => win('dailysteven', 'dailysteven:', date, device, ig, extra);
+    const cintia = (device, ig, extra) => win('dailycintia', 'dailycintia:', date, device, ig, extra);
+
+    // Valid ids are kept (case and spaces forgiven); anything else is NULL and the win still counts.
+    for (const [body, label] of [
+      [steven('device-rv-0001', 'rv.steven', { rival_variant: 'aura' }), 'steven aura'],
+      [steven('device-rv-0002', 'rv.blasco', { rival_variant: ' BLASCO ' }), 'steven blasco'],
+      [cintia('device-rv-0003', 'rv.cintia', { rival_variant: 'pt' }), 'cintia pt'],
+      [cintia('device-rv-0004', 'rv.wrong', { rival_variant: 'aura' }), 'a Steven id on Cintia'],
+      [cintia('device-rv-0005', 'rv.secret', { rival_variant: 'ev' }), 'ev is never stored'],
+      [cintia('device-rv-0006', 'rv.number', { rival_variant: 7 }), 'not a string'],
+      [cintia('device-rv-0007', 'rv.none'), 'missing'],
+      [goldWin(date, 'device-rv-0008', 'rv.gold', { rival_variant: 'dp' }), 'Gold has no variants'],
+      [win('dailyred', 'dailyred:', date, 'device-rv-0009', 'rv.red', { rival_variant: 'new' }), 'Red has no variants'],
+    ]) {
+      assert.equal((await post('/win', body))[0], 201, label);
+    }
+
+    // A retry fills an empty variant in, but never rewrites one already stored.
+    assert.equal((await post('/win', cintia('device-rv-0007', 'rv.none', { rival_variant: 'new' })))[0], 200);
+    assert.equal((await post('/win', cintia('device-rv-0003', 'rv.cintia', { rival_variant: 'dp' })))[0], 200);
+    assert.equal((await post('/win', steven('device-rv-0001', 'rv.steven', { rival_variant: 'blasco' })))[0], 200);
+
+    assert.deepEqual(stored(), {
+      'rv.blasco': 'blasco',
+      'rv.cintia': 'pt',
+      'rv.gold': null,
+      'rv.none': 'new',
+      'rv.number': null,
+      'rv.red': null,
+      'rv.secret': null,
+      'rv.steven': 'aura',
+      'rv.wrong': null,
+    });
+
+    for (const path of [
+      `/ranking?game=dailycintia&date=${date}`,
+      `/ranking?game=dailysteven&date=${date}&sort=turns`,
+      '/player/rv.cintia?game=dailycintia',
+      `/stats/today?date=${date}`,
+    ]) {
+      const [status, body] = await call(path);
+      assert.equal(status, 200, path);
+      bodies.push(body);
+    }
+
+    // Daily Cintia event day (2027-01-01): nothing is stored, whatever the client says, and the
+    // badge still comes from the seed alone.
+    clock.set('2027-01-01T12:00:00Z');
+    const eventDay = '2027-01-01';
+    const ev = (device, ig, variant) => win('dailycintia', 'dailycintia:', eventDay, device, ig, { rival_variant: variant });
+    const [evStatus, evBody] = await post('/win', ev('device-ev-0001', 'ev.one', 'ev'));
+    assert.equal(evStatus, 201);
+    assert.equal(evBody.event_cleared, true);
+    assert.equal((await post('/win', ev('device-ev-0002', 'ev.two', 'dp')))[0], 201);
+    assert.equal((await post('/win', ev('device-ev-0001', 'ev.one', 'pt')))[0], 200, 'a retry cannot fill it in either');
+    assert.deepEqual(
+      query(`SELECT rival_variant FROM daily_wins WHERE play_date = '${eventDay}'`),
+      [{ rival_variant: null }, { rival_variant: null }],
+    );
+
+    // No public answer carries the field or its ids.
+    for (const path of [
+      `/ranking?game=dailycintia&date=${eventDay}`,
+      '/ranking/all',
+      '/ranking/all?game=dailycintia',
+      '/ranking/all?game=dailycintia&sort=turns',
+      '/player/ev.one',
+      `/stats/today?date=${eventDay}`,
+      '/stats/pokemon?game=dailycintia',
+    ]) {
+      const [status, body] = await call(path);
+      assert.equal(status, 200, path);
+      bodies.push(body);
+    }
+    const [, player] = await call('/player/ev.one');
+    assert.deepEqual(player.badges, ['cintia-event']);
+    const all = JSON.stringify(bodies);
+    assert.ok(!all.includes('rival_variant'), 'the field is never returned');
+    for (const id of ['ev', 'dp', 'pt', 'new', 'aura', 'blasco']) assert.ok(!all.includes(`"${id}"`), id);
+  } finally {
+    clock.restore();
+    close();
+  }
+});

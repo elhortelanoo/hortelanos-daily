@@ -44,6 +44,14 @@ Las tres migraciones solo **añaden** tablas e índices: no tocan las que ya exi
 - `GET /ranking?...&sort=turns`: ordena por menos turnos, con las victorias sin datos al final y el empate resuelto por hora. Cualquier `sort` que no sea `time` ni `turns` responde `400 invalid_sort`. Sin `sort`, todo queda como hasta ahora.
 - `GET /ranking/all?game=<id>&sort=turns`: mejor marca de cada @ (`best_turns`, `best_play_date`). Solo cuentan las victorias con turnos.
 
+### 4.6 Variante del rival (migración 0010)
+
+- `POST /win` acepta `rival_variant` (string), **opcional**: la variante del rival de ese día. Valores válidos: Daily Steven `aura` o `blasco`; Daily Cintia `dp`, `pt` o `new`. Daily Gold y Daily Red no tienen variante.
+- Se compara sin mayúsculas ni espacios. Cualquier otro valor, o uno que no sea string, se guarda como `NULL` y la victoria **se acepta igual**.
+- En los días de evento de Daily Cintia (los decide la seed, `isSpecialDay`) se guarda siempre `NULL`, mande lo que mande el cliente. La insignia sigue saliendo solo de la seed.
+- Mismo criterio que `turns` en los reenvíos: `COALESCE`, así que se completa si estaba vacía y nunca se sobrescribe.
+- **Ninguna respuesta la devuelve** (ni `/win`, ni los rankings, ni los perfiles, ni las estadísticas). Solo se guarda en `daily_wins.rival_variant`.
+
 ### 4.3 Recuperar el @ en otro PC
 
 Como pide el MD, con un código de traspaso de un solo uso. Los detalles:
@@ -103,7 +111,8 @@ Todo es opcional y compatible hacia atrás. Un launcher que no envíe nada nuevo
   "device_id": "…",
   "turns": 37,
   "alive_count": 4,
-  "team": [6, 3, 9, 150, 25, 1]
+  "team": [6, 3, 9, 150, 25, 1],
+  "rival_variant": "aura"
 }
 ```
 
@@ -264,7 +273,7 @@ Guarda el fichero fuera del repo, porque contiene `device_id`. Apunta también e
 
 ```sh
 npm test                       # en verde antes de subir nada
-npm run db:migrate:remote      # aplica 0001…0009 las que falten, en orden
+npm run db:migrate:remote      # aplica 0001…0010 las que falten, en orden
 npm run deploy
 npx wrangler deployments list --name hortelanos-daily-ranking   # anota el id de versión NUEVA
 ```
@@ -272,6 +281,8 @@ npx wrangler deployments list --name hortelanos-daily-ranking   # anota el id de
 **Primero migrar y después desplegar.** Comprobado qué pasa al revés:
 - El Worker nuevo sin la 0009: los GET, `POST /win` y `POST /identity` siguen funcionando; `transfer/claim` y `POST /vote` dan `503 db_unavailable` hasta que se aplique. El límite de cambios tras un traspaso (A1) no se aplica mientras falte (falla en abierto, sin romper nada).
 - El Worker antiguo con la 0009 ya aplicada: no se rompe. Solo añade índices y columnas que admiten `NULL`; los votos que meta el Worker antiguo quedan con `instagram` a `NULL` y el índice único los ignora.
+
+La 0010 (`rival_variant`) es más estricta: el Worker nuevo escribe esa columna en cada `POST /win`, así que **sin la 0010 las victorias dan `503`**. Primero `db:migrate:remote` y luego `deploy`, siempre. El Worker antiguo con la 0010 aplicada no se rompe (es una columna que admite `NULL`). Para volver atrás no hace falta deshacerla.
 
 Coste de la 0009 al aplicarla: crea 6 índices y recorre una vez `daily_wins`, `identity_transfers` y `votes`. Cuenta como filas leídas y escritas del día; con los volúmenes actuales queda muy por debajo del límite.
 

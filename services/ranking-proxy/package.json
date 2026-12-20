@@ -1,0 +1,14 @@
+{
+  "name": "hortelanos-daily-ranking-proxy",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Forwards the old ranking URL to the ranking Worker on the new Cloudflare account",
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "wrangler": "^4.40.0"
+  }
+}

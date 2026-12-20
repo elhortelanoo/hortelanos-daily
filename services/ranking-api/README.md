@@ -217,3 +217,8 @@ El cliente no manda nada extra, no hay nada que falsificar aparte de la propia v
 3. Aplica la migración y despliega: `npm run db:migrate:remote && npm run deploy`.
 
 Sin `EVENT_WEBHOOK` todo funciona igual, solo que sin aviso. El mensaje incluye `@`, día y hora.
+
+### Traspaso a otra cuenta de Cloudflare
+
+Ver [`docs/TRASPASO-CLOUDFLARE.md`](../../docs/TRASPASO-CLOUDFLARE.md). Comandos: `npm run traspaso:export`, `npm run traspaso:import -- <fichero>` y `npm run traspaso:counts`.
+El secreto opcional `PROXY_SECRET` solo sirve mientras la URL antigua sea un reenvío (`services/ranking-proxy`): con él, el límite por IP usa la IP del jugador que manda el reenvío (`src/client-ip.js`). Sin él, nada cambia.

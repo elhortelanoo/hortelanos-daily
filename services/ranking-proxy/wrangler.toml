@@ -1,0 +1,13 @@
+# Forwarding Worker: goes on the OLD Cloudflare account (Unai's), with the SAME name as the
+# old ranking Worker, so it takes over the old URL. See docs/TRASPASO-CLOUDFLARE.md.
+name = "hortelanos-daily-ranking"
+main = "src/index.js"
+compatibility_date = "2025-11-01"
+workers_dev = true
+preview_urls = false
+
+[vars]
+# The ranking Worker on the NEW account. Fill in before deploying.
+TARGET = "https://hortelanos-daily-ranking.CAMBIAR.workers.dev"
+
+# PROXY_SECRET: `npx wrangler secret put PROXY_SECRET` (same value as on the new Worker).

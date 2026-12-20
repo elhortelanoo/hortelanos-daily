@@ -18,8 +18,8 @@ export const STEVEN_SPRITE_ROM_SHA256 = new Set([
   '131961127d0a9963d831b9dd1fd6eb26056fecd7365548d2d8798d1a9799b929', // dailycintia content-v0.1.3
   '27cc28a775eefd7ead2a8d6b0611f461051aeb00edb4df9d40536e16b4ba78c3', // dailycintia content-v0.1.4
   '44b081f8bdb86f3c519b0c2a2950d60ea5ae3c25e54d88a686c98d68fd0f4a6b', // dailycintia content-v0.1.5
-  '2caf0a79f9d7634dbe5f1600eb3970f185d7076f8cd963c3454d94d145702fce', // dailycintia content-v0.1.6
-  '112ba8e7e7b8859417f71dd06fabf4751d7851f794305df61103fa8d17c8fb6d', // content-v0.1.13
+  '52ad79a2f9a482fe0c0973b53a2e5ee361bff06b8c7bbf8dd066443372b45791', // dailycintia content-v0.1.6
+  'd61fae98567480abcd073e15cb863817ff07986b413513359c50aed6376bb3a4', // content-v0.1.13
 ]);
 
 // Canonical keys by ID from the expansion's include/constants/species.h.

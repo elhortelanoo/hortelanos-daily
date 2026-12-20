@@ -1,7 +1,11 @@
 {
   "id": "dailysteven",
   "name": "Daily Steven",
-  "contentVersion": "0.1.12",
+  "contentVersion": "0.1.13",
+  "modes": [
+    "daily",
+    "lloron"
+  ],
   "protocolId": "dailymax-conf-v1+status-v1",
   "rom": {
     "path": "rom/dailymaximo.gba.gz",

@@ -1,7 +1,11 @@
 {
   "id": "dailycintia",
   "name": "Daily Cintia",
-  "contentVersion": "0.1.4",
+  "contentVersion": "0.1.6",
+  "modes": [
+    "daily",
+    "lloron"
+  ],
   "protocolId": "dailymax-conf-v1+status-v1",
   "rom": {
     "path": "rom/dailymaximo.gba.gz",

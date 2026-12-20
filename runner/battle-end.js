@@ -50,6 +50,10 @@ export const BATTLE_RESULTS_BY_ROM = {
   '27cc28a775eefd7ead2a8d6b0611f461051aeb00edb4df9d40536e16b4ba78c3': 0x0300252c,
   // Daily Cintia 0.1.5
   '44b081f8bdb86f3c519b0c2a2950d60ea5ae3c25e54d88a686c98d68fd0f4a6b': 0x0300252c,
+  // Daily Steven 0.1.13 (modo llorón)
+  '112ba8e7e7b8859417f71dd06fabf4751d7851f794305df61103fa8d17c8fb6d': 0x0300252c,
+  // Daily Cintia 0.1.6 (modo llorón)
+  '2caf0a79f9d7634dbe5f1600eb3970f185d7076f8cd963c3454d94d145702fce': 0x0300252c,
 };
 
 /**

@@ -90,7 +90,10 @@ for (const manifest of games) {
   const { setPending, recordDay, emptyHistory, abandonPending } = await import('../runner/history.js');
 
   await test('con modesFor = [daily] la interfaz no cambia: ningún selector, ni con ?modes= fuera de desarrollo', () => {
-    for (const manifest of games) {
+    // Solo los juegos que no declaran modos (Red y Gold; Steven y Cintia los declaran desde sus packs con lloron).
+    const soloDaily = games.filter((g) => !g.modes);
+    assert.ok(soloDaily.length > 0, 'tiene que haber algún juego sin modos');
+    for (const manifest of soloDaily) {
       assert.deepEqual(modesFor(manifest), ['daily'], manifest.id);
       assert.deepEqual(resolveModes(manifest, { search: '', hostname: 'localhost' }), ['daily']);
       assert.equal(modePickerView({ modes: resolveModes(manifest), selected: 'daily' }), null);
@@ -103,7 +106,7 @@ for (const manifest of games) {
   });
 
   await test('?modes=lloron solo en desarrollo (localhost / 127.0.0.1) trata el juego como ["daily","lloron"]', () => {
-    const m = games[0];
+    const m = { ...games.find((g) => !g.modes) };
     for (const hostname of ['localhost', '127.0.0.1']) {
       assert.deepEqual(resolveModes(m, { search: '?game=x&modes=lloron', hostname }), ['daily', 'lloron']);
       assert.deepEqual(resolveModes(m, { search: '?modes=daily,lloron', hostname }), ['daily', 'lloron']);

@@ -416,8 +416,6 @@ const cardTrigger = createCardTrigger({
 });
 
 let winSubmitPending = null;
-/** Grabador del historial (se crea en boot); lo usa publishWinIfNeeded para turnos, vivos y equipo. */
-let historyRecorder = null;
 
 /** Publish win to shared ranking (UI lives in the launcher only). */
 async function publishWinIfNeeded(date, won) {

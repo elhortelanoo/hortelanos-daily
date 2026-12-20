@@ -7,6 +7,7 @@
 // Solo lectura: no guarda nada ni cambia lo que se lee.
 
 import { BATTLE_RESULTS_BY_ROM, battleEndLayout } from './battle-end.js';
+import { daysOf } from './history.js';
 import { RIVAL_VARIANTS_BY_ROM, rivalLayout, supportsRivalVariants } from './rival-variant.js';
 
 /** Cómo se actualiza: en la web se recarga la página; en la app de escritorio, el launcher. */
@@ -69,7 +70,7 @@ export function coverageWarnings(games, { web = false } = {}) {
   const noTurns = [];
   const noRival = [];
   for (const g of games) {
-    const days = g.history?.days ?? {};
+    const days = daysOf(g.history); // solo el daily
     const rom = latestRom(days);
     if (!rom) continue;
     const withRom = Object.values(days).filter((d) => d?.rom === rom);

@@ -1,6 +1,6 @@
 // Historial por día de cada daily: lógica pura, sin localStorage ni disco.
 // Esquema (v2), una clave por juego:
-//   { v: 2, game: "<manifest.id>", days: { "YYYY-MM-DD": Day }, pending }
+//   { v: 2, game: "<manifest.id>", days: { "YYYY-MM-DD": Day }, pending, pendings? }
 //   Day = { result: "won"|"lost", end: "battle"|"left"|"abandoned"|"migrated"|null,
 //           at: <ms epoch>|null  (cuándo empezó el combate; si no se sabe, cuándo se registró),
 //           content: "<contentVersion>"|null, rom: "<sha256 de la ROM>"|null,
@@ -21,10 +21,20 @@
 //     salen de gPlayerParty con la suma de control comprobada.
 //     legacy = { name, icon, item, moves } solo en días migrados de v1: los nombres e icono que
 //     se guardaron entonces, para no perder nada; no se escribe en días nuevos.
-//   pending = { date, at, content, rom, team, teamSource } | null
+//   Modo (mode): cada Day y el pending llevan mode "daily" | "lloron" (runner/game-mode.js). Sin el
+//     campo se lee como "daily". Un día es único por (fecha, modo): la clave de `days` es la fecha
+//     para daily (como siempre) y "YYYY-MM-DD#lloron" para lloron. Quien solo quiere el daily de
+//     siempre (stats, rachas, Pleno, Pokédex, Hall of Fame, logros, ranking) usa dailyOnly(history).
+//   pending = { date, mode, at, content, rom, team, teamSource } | null
+//     Hay un hueco por modo, para que daily y lloron puedan estar en curso a la vez sin pisarse:
+//     `pending` es el de daily (como siempre) y `pendings` = { lloron: Pending } el de los demás
+//     modos (solo existe si hay alguno). Un pending guardado con mode lloron en `pending` (ramas
+//     de desarrollo) se mueve a `pendings`; sin mode, es daily.
 //     combate empezado sin resultado; guarda el equipo leído al empezar para que
 //     salir a medias o abandonar la partida también deje equipo.
 // v1 (nombres guardados junto a los ids) se migra a v2 al leer. Ver docs/PLAN-HISTORIAL.md.
+
+import { MODE_DAILY, MODE_LLORON, normalizeMode } from './game-mode.js';
 
 export const HISTORY_VERSION = 2;
 
@@ -63,6 +73,66 @@ export function isValidDate(date) {
   if (typeof date !== 'string' || !DATE_RE.test(date)) return false;
   const d = new Date(`${date}T12:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === date;
+}
+
+/** Clave de `days` para una fecha y un modo: la fecha sola para daily, "fecha#modo" para los demás. */
+export function dayKey(date, mode = MODE_DAILY) {
+  const m = normalizeMode(mode);
+  return m === MODE_DAILY ? date : `${date}#${m}`;
+}
+
+/** { date, mode } de una clave de `days`, o null si no es una clave válida. */
+export function parseDayKey(key) {
+  if (typeof key !== 'string') return null;
+  const [date, suffix, ...rest] = key.split('#');
+  if (rest.length || !isValidDate(date)) return null;
+  if (suffix === undefined) return { date, mode: MODE_DAILY };
+  return suffix === MODE_LLORON ? { date, mode: MODE_LLORON } : null;
+}
+
+/** Días de un modo, por fecha: { "YYYY-MM-DD": Day }. Es lo que ven las estadísticas (daily por defecto). */
+export function daysOf(history, mode = MODE_DAILY) {
+  const out = {};
+  for (const [key, day] of Object.entries(history?.days ?? {})) {
+    const parsed = parseDayKey(key);
+    if (parsed && parsed.mode === mode) out[parsed.date] = day;
+  }
+  return out;
+}
+
+/**
+ * Historial como lo ve el daily de siempre: solo los días mode "daily" y el pendiente si es daily.
+ * Si ya no hay nada de otro modo devuelve el mismo objeto.
+ */
+export function dailyOnly(history) {
+  if (!history || typeof history !== 'object') return history;
+  const keys = Object.keys(history.days ?? {});
+  const daily = daysOf(history, MODE_DAILY);
+  if (Object.keys(daily).length === keys.length && !history.pendings) return history;
+  const { pendings, ...rest } = history;
+  return { ...rest, days: daily };
+}
+
+/** Pendiente de un modo (daily por defecto) o null. */
+export function pendingOf(history, mode = MODE_DAILY) {
+  const m = normalizeMode(mode);
+  return (m === MODE_DAILY ? history?.pending : history?.pendings?.[m]) ?? null;
+}
+
+/** Día de una fecha y un modo (daily por defecto) o undefined. */
+export function dayOf(history, date, mode = MODE_DAILY) {
+  return history?.days?.[dayKey(date, mode)];
+}
+
+// Copia del historial con el pendiente de ese modo cambiado (null lo vacía). `pendings` solo existe si hay alguno.
+function withPending(history, mode, pending) {
+  const m = normalizeMode(mode);
+  if (m === MODE_DAILY) return { ...history, pending };
+  const pendings = { ...(history.pendings ?? {}) };
+  if (pending) pendings[m] = pending;
+  else delete pendings[m];
+  const { pendings: _old, ...rest } = history;
+  return Object.keys(pendings).length ? { ...rest, pendings } : rest;
 }
 
 export function emptyHistory(game) {
@@ -171,6 +241,7 @@ export function normalizeDay(raw) {
   const at = normalizeAt(raw.at);
   const team = normalizeTeam(raw.team);
   return {
+    mode: normalizeMode(raw.mode),
     result: raw.result,
     end: ENDS.has(raw.end) ? raw.end : null,
     at,
@@ -238,6 +309,7 @@ export function normalizePending(raw) {
   const team = normalizeTeam(raw.team);
   return {
     date: raw.date,
+    mode: normalizeMode(raw.mode),
     at,
     content: typeof raw.content === 'string' && raw.content ? raw.content : null,
     rom: normalizeRom(raw.rom),
@@ -247,18 +319,21 @@ export function normalizePending(raw) {
   };
 }
 
-function latestDay(history) {
-  const dates = Object.keys(history.days).sort();
+function latestDay(history, mode = MODE_DAILY) {
+  const dates = Object.keys(daysOf(history, mode)).sort();
   return dates[dates.length - 1] ?? null;
 }
 
 // Un pendiente de una fecha igual o anterior a un día ya registrado ya no sirve.
 function withoutStalePending(history) {
-  const { pending } = history;
-  if (!pending) return history;
-  const latest = latestDay(history);
-  if (latest && pending.date <= latest) return { ...history, pending: null };
-  return history;
+  let out = history;
+  for (const mode of [MODE_DAILY, MODE_LLORON]) {
+    const pending = pendingOf(out, mode);
+    if (!pending) continue;
+    const latest = latestDay(out, mode);
+    if (latest && pending.date <= latest) out = withPending(out, mode, null);
+  }
+  return out;
 }
 
 /**
@@ -280,49 +355,62 @@ export function normalizeHistory(raw, game) {
   const fromV1 = raw.v === 1;
   const upgrade = (entry) => (fromV1 && entry && typeof entry === 'object' ? { ...entry, team: teamFromV1(entry.team) } : entry);
   const days = raw.days && typeof raw.days === 'object' && !Array.isArray(raw.days) ? raw.days : {};
-  for (const date of Object.keys(days).sort()) {
-    if (!isValidDate(date)) continue;
-    const day = normalizeDay(upgrade(days[date]));
-    if (day) out.days[date] = day;
+  for (const key of Object.keys(days).sort()) {
+    const parsed = parseDayKey(key);
+    if (!parsed) continue;
+    const day = normalizeDay(upgrade(days[key]));
+    // El modo lo manda la clave: así no puede haber dos entradas del mismo (fecha, modo).
+    if (day) out.days[key] = { ...day, mode: parsed.mode };
   }
-  out.pending = normalizePending(upgrade(raw.pending));
-  return withoutStalePending(out);
+  // Un hueco por modo. Un `pending` con mode lloron (formato de desarrollo) pasa a `pendings`.
+  const rawPendings = raw.pendings && typeof raw.pendings === 'object' && !Array.isArray(raw.pendings) ? raw.pendings : {};
+  const legacy = normalizePending(upgrade(raw.pending));
+  let result = out;
+  if (legacy) result = withPending(result, legacy.mode, legacy);
+  for (const mode of [MODE_LLORON]) {
+    const p = normalizePending(rawPendings[mode] && typeof rawPendings[mode] === 'object' ? { ...rawPendings[mode], mode } : null);
+    if (p) result = withPending(result, mode, p);
+  }
+  return withoutStalePending(result);
 }
 
 /**
- * Añade un día. Si la fecha ya existe no cambia nada (un solo intento por día):
- * devuelve { history, added: false } con el mismo objeto.
+ * Añade un día. Si esa fecha ya existe en ese modo (`entry.mode`, daily por defecto) no cambia
+ * nada (un solo intento por día y modo): devuelve { history, added: false } con el mismo objeto.
  */
 export function addDay(history, date, entry) {
   if (!isValidDate(date)) throw new HistoryError('bad-date', `Fecha no válida: ${date}`);
-  if (history.days[date]) return { history, added: false };
+  const key = dayKey(date, entry?.mode);
+  if (history.days[key]) return { history, added: false };
   const day = normalizeDay(entry);
   if (!day) throw new HistoryError('bad-day', `Día no válido para ${date}.`);
-  return { history: { ...history, days: { ...history.days, [date]: day } }, added: true };
+  return { history: { ...history, days: { ...history.days, [key]: day } }, added: true };
 }
 
 /**
  * Completa el equipo de un día que no lo tenía. No sustituye un equipo ya guardado.
  * `rom` es la ROM de la que se leyó (el equipo y sus ids son de esa compilación).
  */
-export function completeTeam(history, date, team, teamSource, rom = null) {
-  const day = history.days[date];
+export function completeTeam(history, date, team, teamSource, rom = null, mode = MODE_DAILY) {
+  const key = dayKey(date, mode);
+  const day = history.days[key];
   const clean = normalizeTeam(team);
   if (!day || day.team || !clean || !TEAM_SOURCES.has(teamSource)) return { history, changed: false };
   const next = { ...day, team: clean, teamSource, rom: normalizeRom(rom) ?? day.rom };
-  return { history: { ...history, days: { ...history.days, [date]: next } }, changed: true };
+  return { history: { ...history, days: { ...history.days, [key]: next } }, changed: true };
 }
 
 /**
  * Añade el final del combate (turnos y PS) a un día ganado que no lo tenía. No sustituye uno
  * ya guardado. Los PS solo se aceptan si el día tiene equipo con el mismo número de Pokémon.
  */
-export function completeFinal(history, date, final) {
-  const day = history.days[date];
+export function completeFinal(history, date, final, mode = MODE_DAILY) {
+  const key = dayKey(date, mode);
+  const day = history.days[key];
   if (!day || day.result !== 'won' || day.final) return { history, changed: false };
   const clean = normalizeFinal(final, day.team ? day.team.length : 0);
   if (!clean) return { history, changed: false };
-  return { history: { ...history, days: { ...history.days, [date]: { ...day, final: clean } } }, changed: true };
+  return { history: { ...history, days: { ...history.days, [key]: { ...day, final: clean } } }, changed: true };
 }
 
 // El primer intento manda. Un `at` desconocido (null, días migrados) pierde frente a uno conocido.
@@ -414,8 +502,10 @@ export function mergeHistory(a, b, { pending = 'ours' } = {}) {
     }
   }
   const sorted = Object.fromEntries(Object.keys(days).sort().map((d) => [d, days[d]]));
-  const keptPending = pending === 'newest' ? newestPending(a.pending, b.pending) : (a.pending ?? null);
-  return withoutStalePending({ v: HISTORY_VERSION, game: a.game, days: sorted, pending: keptPending });
+  const keep = (mode) => (pending === 'newest' ? newestPending(pendingOf(a, mode), pendingOf(b, mode)) : pendingOf(a, mode));
+  let merged = { v: HISTORY_VERSION, game: a.game, days: sorted, pending: keep(MODE_DAILY) };
+  merged = withPending(merged, MODE_LLORON, keep(MODE_LLORON));
+  return withoutStalePending(merged);
 }
 
 /**
@@ -424,47 +514,51 @@ export function mergeHistory(a, b, { pending = 'ours' } = {}) {
  * esa fecha no lo sustituye: solo completa el equipo si le faltaba.
  */
 export function setPending(history, date, {
-  at = null, content = null, rom = null, team = null, teamSource = null,
+  at = null, content = null, rom = null, team = null, teamSource = null, mode = MODE_DAILY,
 } = {}) {
   if (!isValidDate(date)) throw new HistoryError('bad-date', `Fecha no válida: ${date}`);
-  const latest = latestDay(history);
+  const m = normalizeMode(mode);
+  const latest = latestDay(history, m);
   if (latest && date <= latest) return { history, changed: false };
-  const current = history.pending;
+  const current = pendingOf(history, m);
   if (current && current.date > date) return { history, changed: false };
-  if (current && current.date === date) return completePendingTeam(history, date, team, teamSource, rom);
-  const next = normalizePending({ date, at, content, rom, team, teamSource });
+  if (current && current.date === date) return completePendingTeam(history, date, team, teamSource, rom, m);
+  const next = normalizePending({ date, at, content, rom, team, teamSource, mode: m });
   if (!next) throw new HistoryError('bad-pending', `Pendiente no válido para ${date}.`);
-  return { history: { ...history, pending: next }, changed: true };
+  return { history: withPending(history, m, next), changed: true };
 }
 
 /**
  * Variante del rival leída de la RAM: completa el pendiente de esa fecha o, si ya hay resultado,
  * el día. Nunca sustituye una ya guardada.
  */
-export function completeRival(history, date, rival, rom = null) {
+export function completeRival(history, date, rival, rom = null, mode = MODE_DAILY) {
+  const m = normalizeMode(mode);
+  const key = dayKey(date, m);
   const clean = normalizeRival(rival);
   if (!clean) return { history, changed: false };
   // El id solo se entiende con la ROM de la que se leyó: si el destino no la sabía, se apunta.
   const withRom = (target) => ({ ...target, rival: clean, rom: target.rom ?? normalizeRom(rom) });
-  const current = history.pending;
-  if (current && current.date === date && !history.days[date]) {
+  const current = pendingOf(history, m);
+  if (current && current.date === date && !history.days[key]) {
     if (current.rival) return { history, changed: false };
-    return { history: { ...history, pending: withRom(current) }, changed: true };
+    return { history: withPending(history, m, withRom(current)), changed: true };
   }
-  const day = history.days[date];
+  const day = history.days[key];
   if (!day || day.rival) return { history, changed: false };
-  return { history: { ...history, days: { ...history.days, [date]: withRom(day) } }, changed: true };
+  return { history: { ...history, days: { ...history.days, [key]: withRom(day) } }, changed: true };
 }
 
 /** Completa el equipo del pendiente de esa fecha si le faltaba (lectura que llega tarde). */
-export function completePendingTeam(history, date, team, teamSource, rom = null) {
-  const current = history.pending;
+export function completePendingTeam(history, date, team, teamSource, rom = null, mode = MODE_DAILY) {
+  const m = normalizeMode(mode);
+  const current = pendingOf(history, m);
   const clean = normalizeTeam(team);
   if (!current || current.date !== date || current.team || !clean || !TEAM_SOURCES.has(teamSource)) {
     return { history, changed: false };
   }
   const next = { ...current, team: clean, teamSource, rom: normalizeRom(rom) ?? current.rom };
-  return { history: { ...history, pending: next }, changed: true };
+  return { history: withPending(history, m, next), changed: true };
 }
 
 /**
@@ -473,9 +567,12 @@ export function completePendingTeam(history, date, team, teamSource, rom = null)
  * Devuelve { history, added, changed }: `added` si se creó el día, `changed` si cambió algo.
  */
 export function recordDay(history, date, entry) {
-  const pending = history.pending?.date === date ? history.pending : null;
+  const mode = normalizeMode(entry?.mode);
+  const slot = pendingOf(history, mode);
+  const pending = slot?.date === date ? slot : null;
   const merged = {
     ...entry,
+    mode,
     // «Cuenta el primer intento»: la hora es la de empezar el combate, no la de registrar el
     // resultado (una partida abandonada se registra al volver a abrir, quizá días después).
     at: pending?.at ?? entry?.at ?? null,
@@ -491,13 +588,26 @@ export function recordDay(history, date, entry) {
 }
 
 /**
+ * Cierra como derrota abandonada el pendiente de ese modo (partida que se dejó a medias).
+ * Un pendiente de otro modo no se toca: abandonar lloron no cierra el pendiente de daily.
+ */
+export function abandonPending(history, mode = MODE_DAILY) {
+  const m = normalizeMode(mode);
+  const pending = pendingOf(history, m);
+  if (!pending) return { history, added: false, changed: false };
+  const key = dayKey(pending.date, m);
+  if (history.days[key]) return { history: withPending(history, m, null), added: false, changed: true };
+  return recordDay(history, pending.date, { mode: m, result: 'lost', end: 'abandoned', at: pending.at });
+}
+
+/**
  * Primera vez: crea la única entrada que se puede saber a partir de stats (el último día).
  * Solo si el historial está vacío. `at` queda en null porque stats no guarda la hora.
  */
 export function migrateFromStats(history, stats, {
   content = null, rom = null, team = null, teamSource = null,
 } = {}) {
-  if (Object.keys(history.days).length > 0) return { history, added: false };
+  if (Object.keys(daysOf(history)).length > 0) return { history, added: false };
   if (!isValidDate(stats?.lastPlayed) || !RESULTS.has(stats?.lastResult)) return { history, added: false };
   return addDay(history, stats.lastPlayed, {
     result: stats.lastResult,
@@ -512,6 +622,6 @@ export function migrateFromStats(history, stats, {
 
 /** Primer día del historial (para decir «desde …» en la interfaz) o null. */
 export function historySince(history) {
-  const dates = Object.keys(history.days).sort();
+  const dates = Object.keys(daysOf(history)).sort();
   return dates[0] ?? null;
 }

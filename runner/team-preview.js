@@ -4,7 +4,7 @@
 import { BASE_STAT_TOTALS, NUM_SPECIES, SPECIES_NAMES } from './team-preview-data.js';
 
 const PARTY_SIZE = 6;
-const MIN_TEAM_BASE_STAT_TOTAL = 2850;
+const MIN_TEAM_BASE_STAT_TOTAL = { dailyred: 2700, dailygold: 2850 };
 const LEGENDARY_TEAM_ODDS = 8;
 const MAX_SPECIES_ATTEMPTS = 1000;
 const MAX_TEAM_ATTEMPTS = 1000;
@@ -55,7 +55,7 @@ function pickSpecies(rng, taken, takenCount) {
   return 1; // Bulbasaur fallback, same as the ROM
 }
 
-function pickTeamSpecies(seed) {
+function pickTeamSpecies(seed, minTotal) {
   const rng = { state: seed >>> 0 };
   const species = new Array(PARTY_SIZE);
   const best = new Array(PARTY_SIZE);
@@ -73,7 +73,7 @@ function pickTeamSpecies(seed) {
       if (i >= first) species[i] = pickSpecies(rng, species, i);
       total += BASE_STAT_TOTALS[species[i]] || 0;
     }
-    if (total >= MIN_TEAM_BASE_STAT_TOTAL) break;
+    if (total >= minTotal) break;
     if (total > bestTotal) {
       bestTotal = total;
       for (let i = 0; i < PARTY_SIZE; i++) best[i] = species[i];
@@ -111,11 +111,13 @@ export function formatSpeciesName(idOrKey) {
 }
 
 // Returns [{ id, name, legendary }, ...] for the six Pokemon of `seed`.
-export function previewTeamForSeed(seed) {
+export function previewTeamForSeed(seed, gameId) {
+  const minTotal = MIN_TEAM_BASE_STAT_TOTAL[gameId];
+  if (minTotal === undefined) throw new Error(`Juego sin vista previa de equipo: ${gameId}`);
   if (!Number.isInteger(seed) || seed < 1 || seed > 0xFFFFFFFF) {
     throw new Error('Semilla de equipo no válida');
   }
-  return pickTeamSpecies(seed).map((id) => ({
+  return pickTeamSpecies(seed, minTotal).map((id) => ({
     id,
     name: formatSpeciesName(id),
     legendary: LEGENDARY_SET.has(id),

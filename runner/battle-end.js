@@ -48,6 +48,8 @@ export const BATTLE_RESULTS_BY_ROM = {
   'd408efbfa90fd68a34fdfec50340f053c80b4b6b028e59baecb3e7149b6dfde8': 0x0300252c,
   // Daily Cintia 0.1.4
   '27cc28a775eefd7ead2a8d6b0611f461051aeb00edb4df9d40536e16b4ba78c3': 0x0300252c,
+  // Daily Cintia 0.1.5
+  '44b081f8bdb86f3c519b0c2a2950d60ea5ae3c25e54d88a686c98d68fd0f4a6b': 0x0300252c,
 };
 
 /**

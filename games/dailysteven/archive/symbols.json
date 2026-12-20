@@ -1,9 +1,9 @@
 {
   "format": "steven-expansion-v1",
-  "romSha256": "d408efbfa90fd68a34fdfec50340f053c80b4b6b028e59baecb3e7149b6dfde8",
-  "gPlayerParty": 33760612,
-  "gPlayerPartyCount": 33760596,
-  "gDailyMaxArchive": 33557256,
+  "romSha256": "d61fae98567480abcd073e15cb863817ff07986b413513359c50aed6376bb3a4",
+  "gPlayerParty": 33760616,
+  "gPlayerPartyCount": 33760600,
+  "gDailyMaxArchive": 33557260,
   "charmap": {
     "0": " ",
     "1": "À",

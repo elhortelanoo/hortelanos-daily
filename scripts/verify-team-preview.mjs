@@ -125,7 +125,7 @@ const pageCode = (game, dates) => `(async () => {
   const rows = [];
   for (const date of ${JSON.stringify(dates)}) {
     const seed = dailySeed(date);
-    const preview = previewTeamForSeed(seed).map((m) => m.id);
+    const preview = previewTeamForSeed(seed, '${game}').map((m) => m.id);
     try {
       const party = await loadArchiveParty(seed);
       rows.push({ date, seed, preview, rom: party.map((m) => m.species), names: party.map((m) => m.name) });

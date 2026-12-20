@@ -199,8 +199,8 @@ export function cardDate(date) {
 }
 
 /** Nombre del archivo PNG. */
-export function cardFileName(gameId, date) {
-  return `hortelanos-daily-${gameId}-${date}.png`;
+export function cardFileName(gameId, date, mode = 'daily') {
+  return `hortelanos-daily-${gameId}-${date}${mode === 'lloron' ? '-lloron' : ''}.png`;
 }
 
 /**
@@ -209,7 +209,11 @@ export function cardFileName(gameId, date) {
  */
 export function cardModel(entry, { game, instagram = null }) {
   if (!entry?.team?.length) return null;
-  const banner = Number.isInteger(entry.dayNumber) && entry.dayNumber > 0 ? `DÍA ${entry.dayNumber}` : 'VICTORIA';
+  const lloron = entry.mode === 'lloron';
+  // Modo llorón: el cartel lo dice. La tarjeta de daily no cambia.
+  const banner = lloron
+    ? 'MODO LLORÓN'
+    : (Number.isInteger(entry.dayNumber) && entry.dayNumber > 0 ? `DÍA ${entry.dayNumber}` : 'VICTORIA');
   return {
     gameId: game.id,
     title: (game.name || game.id).toUpperCase(),
@@ -238,7 +242,7 @@ export function cardModel(entry, { game, instagram = null }) {
     rivalStamp: entry.rival?.parts?.length && entry.rival.onCard === true && rivalSealFits(banner)
       ? { view: entry.rival, ...RIVAL_SEAL, seed: Number(entry.date.replaceAll('-', '')) ^ 0x5eed }
       : null,
-    filename: cardFileName(game.id, entry.date),
+    filename: cardFileName(game.id, entry.date, lloron ? 'lloron' : 'daily'),
   };
 }
 

@@ -24,6 +24,7 @@ const {
   completePendingTeam,
   recordDay,
 } = await import('../runner/history.js');
+const { settleAbandonedGame } = await import('../runner/daily.js');
 const { previewTeamForSeed } = await import('../runner/team-preview.js');
 const { configureDaily, dailySeed } = await import('../runner/daily.js');
 
@@ -54,7 +55,7 @@ function sampleTeam(manifest, date) {
   if (manifest.protocolId === 'dailyred-conf-v2+status-v1') {
     configureDaily({ statsKey: manifest.client.statsKey, seedPrefix: manifest.client.seedPrefix });
     // Datos parciales a propósito: nivel y "sin objeto" conocidos, movimientos no leídos.
-    const team = previewTeamForSeed(dailySeed(date)).map((m) => ({
+    const team = previewTeamForSeed(dailySeed(date), manifest.id).map((m) => ({
       id: m.id, level: 100, item: false, moves: null, personality: null, otId: null, shiny: null,
     }));
     return { team, teamSource: 'preview' };
@@ -538,6 +539,467 @@ for (const manifest of manifests) {
     const h = normalizeHistory({ v: 2, game, days: {}, pending: { date, at: 'x', team, teamSource } }, game);
     assert.equal(h.pending.at, null);
     assert.deepEqual(h.pending.team, team);
+  });
+}
+
+// ---- Modo de la room (daily | lloron): protocolo ----
+{
+  const { getProtocolAdapter } = await import('../runner/protocols/index.js');
+  const fakeRom = (magic) => {
+    const rom = new Uint8Array(128).fill(0xEE);
+    rom.set(new TextEncoder().encode(magic), 16);
+    return { rom, offset: 16 + magic.length };
+  };
+  for (const manifest of manifests) {
+    const protocol = getProtocolAdapter(manifest.protocolId);
+    const { rom, offset } = fakeRom(manifest.rom.configMagic);
+    const modeByte = (opts) => protocol.injectConfig(rom, { seed: 77, ...opts })[offset + 9];
+
+    await test(`[${manifest.id}] injectConfig: modo por defecto = daily (padding[0] = 0)`, () => {
+      assert.equal(modeByte({}), 0);
+      assert.equal(modeByte({ daily: true, wins: 3, battles: 4 }), 0);
+    });
+
+    await test(`[${manifest.id}] injectConfig: lloron = 1; valores desconocidos = daily`, () => {
+      assert.equal(modeByte({ mode: 'lloron' }), 1);
+      assert.equal(modeByte({ mode: 'daily' }), 0);
+      for (const odd of ['otro', 2, null, undefined, '']) assert.equal(modeByte({ mode: odd }), 0, String(odd));
+    });
+
+    await test(`[${manifest.id}] injectConfig: el modo no cambia el resto de la configuración`, () => {
+      const base = protocol.injectConfig(rom, { seed: 77, wins: 5, battles: 9, daily: true });
+      const withMode = protocol.injectConfig(rom, { seed: 77, wins: 5, battles: 9, daily: true, mode: 'lloron' });
+      const diff = [];
+      for (let i = 0; i < base.length; i++) if (base[i] !== withMode[i]) diff.push(i);
+      assert.deepEqual(diff, [offset + 9]);
+      assert.equal(base[offset + 8], 1);
+    });
+  }
+}
+
+// ---- Modo de la room (daily | lloron): manifiesto ----
+{
+  const { modesFor } = await import('../runner/game-mode.js');
+
+  await test('modesFor: sin el campo "modes", solo existe daily (los cuatro manifiestos actuales)', () => {
+    for (const manifest of manifests) assert.deepEqual(modesFor(manifest), ['daily'], manifest.id);
+    assert.deepEqual(modesFor({}), ['daily']);
+    assert.deepEqual(modesFor(null), ['daily']);
+  });
+
+  await test('modesFor: con "modes" devuelve los modos conocidos, daily primero y sin repetir', () => {
+    assert.deepEqual(modesFor({ modes: ['daily', 'lloron'] }), ['daily', 'lloron']);
+    assert.deepEqual(modesFor({ modes: ['lloron'] }), ['daily', 'lloron']);
+    assert.deepEqual(modesFor({ modes: ['lloron', 'lloron', 'daily'] }), ['daily', 'lloron']);
+    assert.deepEqual(modesFor({ modes: ['daily', 'otro'] }), ['daily']);
+  });
+
+  await test('modesFor: un campo mal formado se trata como si no estuviera', () => {
+    for (const bad of ['lloron', 7, {}, null, []]) assert.deepEqual(modesFor({ modes: bad }), ['daily'], JSON.stringify(bad));
+  });
+}
+
+// ---- Modo de la room (daily | lloron): historial ----
+{
+  const { dayKey, parseDayKey, daysOf, dailyOnly, abandonPending, pendingOf, completeRival } = await import('../runner/history.js');
+  const { settleAbandonedGame } = await import('../runner/daily.js');
+  const g = 'dailyred';
+  const d1 = '2026-12-10';
+  const mon = (id) => ({ id, level: 50, item: false, moves: null, personality: null, otId: null, shiny: null });
+  const teamA = [mon(25), mon(6)];
+  const teamB = [mon(129)];
+
+  await test('modo: una entrada sin mode se lee como daily, y la normalizada lo lleva', () => {
+    const raw = { v: 2, game: g, days: { [d1]: { result: 'won', end: 'battle', at: 5 } }, pending: null };
+    const h = normalizeHistory(raw, g);
+    assert.equal(h.days[d1].mode, 'daily');
+    assert.deepEqual(Object.keys(daysOf(h)), [d1]);
+    assert.deepEqual(daysOf(h, 'lloron'), {});
+    const withPending = normalizeHistory({ v: 2, game: g, days: {}, pending: { date: '2026-12-11', at: 1 } }, g);
+    assert.equal(withPending.pending.mode, 'daily');
+  });
+
+  await test('modo: la clave de days es la fecha para daily y fecha#lloron para lloron', () => {
+    assert.equal(dayKey(d1), d1);
+    assert.equal(dayKey(d1, 'daily'), d1);
+    assert.equal(dayKey(d1, 'lloron'), `${d1}#lloron`);
+    assert.equal(dayKey(d1, 'cualquiera'), d1);
+    assert.deepEqual(parseDayKey(`${d1}#lloron`), { date: d1, mode: 'lloron' });
+    assert.deepEqual(parseDayKey(d1), { date: d1, mode: 'daily' });
+    for (const bad of [`${d1}#daily`, `${d1}#otro`, `${d1}#lloron#x`, '2026-02-30#lloron', 5, null]) {
+      assert.equal(parseDayKey(bad), null, String(bad));
+    }
+  });
+
+  await test('modo: dos entradas el mismo día con modos distintos no se pisan', () => {
+    let h = recordDay(emptyHistory(g), d1, day({ result: 'won', at: 10, team: teamA, teamSource: 'rom' })).history;
+    const r = recordDay(h, d1, day({ mode: 'lloron', result: 'lost', at: 20, team: teamB, teamSource: 'rom' }));
+    assert.equal(r.added, true);
+    h = r.history;
+    assert.equal(h.days[d1].result, 'won');
+    assert.equal(h.days[d1].mode, 'daily');
+    assert.equal(h.days[`${d1}#lloron`].result, 'lost');
+    assert.equal(h.days[`${d1}#lloron`].mode, 'lloron');
+    assert.deepEqual(h.days[d1].team, teamA);
+    // Una segunda entrada del mismo (fecha, modo) sí es la misma: no cambia nada.
+    assert.equal(addDay(h, d1, day({ mode: 'lloron', result: 'won' })).added, false);
+    assert.equal(addDay(h, d1, day({ result: 'lost' })).added, false);
+    // Sobrevive a guardar y leer.
+    const back = normalizeHistory(JSON.parse(JSON.stringify(h)), g);
+    assert.deepEqual(back, h);
+  });
+
+  await test('modo: el modo de un día lo manda su clave al leer (no puede haber dos del mismo modo)', () => {
+    const raw = { v: 2, game: g, days: {
+      [d1]: { result: 'won', mode: 'lloron', at: 1 },
+      [`${d1}#lloron`]: { result: 'lost', mode: 'daily', at: 2 },
+      [`${d1}#otro`]: { result: 'lost', at: 3 },
+    }, pending: null };
+    const h = normalizeHistory(raw, g);
+    assert.deepEqual(Object.keys(h.days).sort(), [d1, `${d1}#lloron`]);
+    assert.equal(h.days[d1].mode, 'daily');
+    assert.equal(h.days[`${d1}#lloron`].mode, 'lloron');
+  });
+
+  await test('modo: cada modo tiene su pendiente (daily en pending, lloron en pendings) y el resultado usa el suyo', () => {
+    let h = setPending(emptyHistory(g), d1, { at: 1, team: teamB, teamSource: 'rom', mode: 'lloron' }).history;
+    assert.equal(h.pending, null, 'el hueco de daily sigue libre');
+    assert.equal(h.pendings.lloron.mode, 'lloron');
+    assert.equal(pendingOf(h, 'lloron').date, d1);
+    assert.equal(pendingOf(h, 'daily'), null);
+    // Un resultado daily de esa fecha no se lleva el equipo del pendiente de lloron.
+    const daily = recordDay(h, d1, day({ at: 9 })).history;
+    assert.equal(daily.days[d1].team, null);
+    assert.equal(daily.pendings.lloron.date, d1, 'el pendiente de lloron sigue');
+    // El de lloron sí, y cierra solo el suyo.
+    const lloron = recordDay(h, d1, day({ mode: 'lloron', at: 9 })).history;
+    assert.deepEqual(lloron.days[`${d1}#lloron`].team, teamB);
+    assert.equal(lloron.days[`${d1}#lloron`].at, 1);
+    assert.equal(lloron.pendings, undefined);
+  });
+
+  await test('modo: daily y lloron pueden estar en curso a la vez sin pisarse', () => {
+    let h = setPending(emptyHistory(g), d1, { at: 1, team: teamA, teamSource: 'rom' }).history;
+    const r = setPending(h, d1, { at: 2, team: teamB, teamSource: 'rom', mode: 'lloron' });
+    assert.equal(r.changed, true);
+    h = r.history;
+    assert.equal(h.pending.at, 1);
+    assert.deepEqual(h.pending.team, teamA);
+    assert.equal(h.pendings.lloron.at, 2);
+    assert.deepEqual(h.pendings.lloron.team, teamB);
+    // Completar el equipo o el rival de uno no toca el otro.
+    const noTeam = setPending(emptyHistory(g), d1, { at: 1, mode: 'lloron' }).history;
+    const both = setPending(noTeam, d1, { at: 2 }).history;
+    const withTeam = completePendingTeam(both, d1, teamB, 'rom', null, 'lloron').history;
+    assert.deepEqual(withTeam.pendings.lloron.team, teamB);
+    assert.equal(withTeam.pending.team, null);
+    assert.deepEqual(completeRival(withTeam, d1, { v: 'a' }, null, 'daily').history.pendings.lloron.rival ?? null, null);
+    // Se guarda y se lee tal cual.
+    assert.deepEqual(normalizeHistory(JSON.parse(JSON.stringify(h)), g), h);
+  });
+
+  await test('modo: un día cerrado en un modo no invalida el pendiente del otro', () => {
+    const closedDaily = recordDay(emptyHistory(g), '2026-12-12', day({ at: 1 })).history;
+    // lloron no tiene días: su pendiente anterior a ese día daily sigue siendo válido.
+    const h = setPending(closedDaily, d1, { at: 5, mode: 'lloron' }).history;
+    assert.equal(h.pendings.lloron.date, d1);
+    assert.equal(normalizeHistory(JSON.parse(JSON.stringify(h)), g).pendings.lloron.date, d1);
+    // Y al revés: un día de lloron no borra el pendiente de daily.
+    const closedLloron = recordDay(emptyHistory(g), '2026-12-12', day({ mode: 'lloron', at: 1 })).history;
+    assert.equal(setPending(closedLloron, d1, { at: 5 }).history.pending.date, d1);
+  });
+
+  await test('modo: un pending viejo sin mode es daily; uno con mode lloron (formato de desarrollo) pasa a pendings', () => {
+    const old = normalizeHistory({ v: 2, game: g, days: {}, pending: { date: d1, at: 1 } }, g);
+    assert.equal(old.pending.mode, 'daily');
+    assert.equal(old.pendings, undefined);
+    const dev = normalizeHistory({ v: 2, game: g, days: {}, pending: { date: d1, at: 1, mode: 'lloron' } }, g);
+    assert.equal(dev.pending, null);
+    assert.equal(dev.pendings.lloron.date, d1);
+    const both = normalizeHistory({ v: 2, game: g, days: {}, pending: { date: d1, at: 1 }, pendings: { lloron: { date: d1, at: 2 }, otro: { date: d1, at: 3 } } }, g);
+    assert.equal(both.pending.mode, 'daily');
+    assert.equal(both.pendings.lloron.mode, 'lloron');
+    assert.deepEqual(Object.keys(both.pendings), ['lloron']);
+    assert.equal(emptyHistory(g).pendings, undefined, 'un historial vacío no cambia de forma');
+  });
+
+  await test('modo: un intento por modo y día: abandonar lloron lo gasta, y no libera otro de lloron', () => {
+    let h = setPending(emptyHistory(g), d1, { at: 1, mode: 'lloron', team: teamB, teamSource: 'rom' }).history;
+    h = abandonPending(h, 'lloron').history;
+    assert.equal(h.days[`${d1}#lloron`].result, 'lost');
+    assert.equal(h.days[`${d1}#lloron`].end, 'abandoned');
+    assert.equal(h.pendings, undefined);
+    // Un segundo intento de lloron ese día no cambia nada (el día ya existe) ...
+    assert.equal(addDay(h, d1, day({ mode: 'lloron', result: 'won', at: 99 })).added, false);
+    assert.equal(recordDay(h, d1, day({ mode: 'lloron', result: 'won', at: 99 })).added, false);
+    // ... ni vuelve a crearse un pendiente de ese día.
+    const again = setPending(h, d1, { at: 100, mode: 'lloron' });
+    assert.equal(again.changed, false);
+    assert.equal(again.history.pendings, undefined);
+    // El daily de ese mismo día sigue libre.
+    assert.equal(h.days[d1], undefined);
+    assert.equal(setPending(h, d1, { at: 100 }).changed, true);
+  });
+
+  await test('modo: abandonar daily no toca el intento de lloron (ni el pendiente ni el día)', () => {
+    let h = setPending(emptyHistory(g), d1, { at: 1, team: teamA, teamSource: 'rom' }).history;
+    h = setPending(h, d1, { at: 2, mode: 'lloron', team: teamB, teamSource: 'rom' }).history;
+    const closed = abandonPending(h, 'daily');
+    assert.equal(closed.history.days[d1].end, 'abandoned');
+    assert.equal(closed.history.pending, null);
+    assert.equal(closed.history.pendings.lloron.at, 2, 'el pendiente de lloron sigue');
+    assert.equal(closed.history.days[`${d1}#lloron`], undefined);
+    // Y con un día de lloron ya jugado, abandonar daily no lo modifica.
+    const played = recordDay(setPending(emptyHistory(g), d1, { at: 1 }).history, d1, day({ mode: 'lloron', result: 'won', at: 7 })).history;
+    const after = abandonPending(played, 'daily').history;
+    assert.equal(after.days[`${d1}#lloron`].result, 'won');
+  });
+
+  await test('modo: abandonar lloron no cierra el pendiente de daily (y al revés)', () => {
+    const daily = setPending(emptyHistory(g), d1, { at: 1, team: teamA, teamSource: 'rom' }).history;
+    const same = abandonPending(daily, 'lloron');
+    assert.equal(same.changed, false);
+    assert.equal(same.history, daily);
+    assert.equal(same.history.pending.date, d1);
+
+    const lloron = setPending(emptyHistory(g), d1, { at: 1, mode: 'lloron', team: teamB, teamSource: 'rom' }).history;
+    const closedWrong = abandonPending(lloron, 'daily');
+    assert.equal(closedWrong.history, lloron);
+    assert.deepEqual(Object.keys(closedWrong.history.days), []);
+
+    const closed = abandonPending(lloron, 'lloron');
+    assert.equal(closed.added, true);
+    assert.equal(closed.history.pending, null);
+    assert.equal(closed.history.days[`${d1}#lloron`].end, 'abandoned');
+    assert.equal(closed.history.days[`${d1}#lloron`].result, 'lost');
+    assert.deepEqual(closed.history.days[`${d1}#lloron`].team, teamB);
+    assert.equal(closed.history.days[d1], undefined, 'no crea nada en daily');
+  });
+
+  await test('modo: settleAbandonedGame de otro modo no toca las stats (que son del daily)', () => {
+    const stats = { wins: 2, losses: 1, winStreak: 1, dayStreak: 2, lastPlayed: '2026-12-09', lastResult: 'won', pending: d1 };
+    const before = JSON.stringify(stats);
+    assert.equal(settleAbandonedGame(stats, 'lloron').pending, d1);
+    assert.equal(JSON.stringify(stats), before);
+  });
+
+  await test('modo: la fusión entre dos PCs une daily y lloron por separado', () => {
+    const pc1 = recordDay(emptyHistory(g), d1, day({ at: 100, team: teamA, teamSource: 'rom' })).history;
+    const pc1b = recordDay(pc1, d1, day({ mode: 'lloron', result: 'lost', at: 300 })).history;
+    const pc2 = recordDay(emptyHistory(g), d1, day({ result: 'lost', at: 50 })).history; // primer intento daily
+    const pc2b = recordDay(pc2, d1, day({ mode: 'lloron', result: 'won', at: 400, team: teamB, teamSource: 'rom' })).history;
+    for (const merged of [mergeHistory(pc1b, pc2b), mergeHistory(pc2b, pc1b)]) {
+      assert.equal(merged.days[d1].result, 'lost', 'daily: manda el primer intento (at 50)');
+      assert.equal(merged.days[d1].at, 50);
+      assert.equal(merged.days[`${d1}#lloron`].result, 'lost', 'lloron: manda el primer intento (at 300)');
+      assert.equal(merged.days[`${d1}#lloron`].at, 300);
+      assert.deepEqual(Object.keys(merged.days).sort(), [d1, `${d1}#lloron`]);
+      assert.equal(merged.days[`${d1}#lloron`].mode, 'lloron');
+    }
+  });
+
+  await test('modo: la fusión de pendientes se hace por modo', () => {
+    const a = setPending(setPending(emptyHistory(g), d1, { at: 1, mode: 'lloron' }).history, d1, { at: 1 }).history;
+    const b = setPending(emptyHistory(g), '2026-12-11', { at: 2, mode: 'lloron' }).history;
+    const m1 = mergeHistory(a, b, { pending: 'newest' });
+    assert.equal(m1.pending.date, d1, 'daily: solo lo tiene a');
+    assert.equal(m1.pendings.lloron.date, '2026-12-11', 'lloron: el más reciente');
+    const m2 = mergeHistory(a, b);
+    assert.equal(m2.pendings.lloron.date, d1, 'por defecto manda el primero');
+    assert.equal(mergeHistory(b, a, { pending: 'newest' }).pending.date, d1);
+  });
+
+  await test('modo: migrateFromStats solo mira los días daily', () => {
+    const onlyLloron = recordDay(emptyHistory(g), d1, day({ mode: 'lloron' })).history;
+    const r = migrateFromStats(onlyLloron, { lastPlayed: '2026-12-09', lastResult: 'won' });
+    assert.equal(r.added, true);
+    assert.equal(r.history.days['2026-12-09'].mode, 'daily');
+  });
+
+  await test('modo: dailyOnly deja solo lo daily y no copia si no hace falta', () => {
+    const h = recordDay(recordDay(emptyHistory(g), d1, day({ at: 1 })).history, d1, day({ mode: 'lloron', at: 2 })).history;
+    const only = dailyOnly(h);
+    assert.deepEqual(Object.keys(only.days), [d1]);
+    const plain = recordDay(emptyHistory(g), d1, day({ at: 1 })).history;
+    assert.equal(dailyOnly(plain), plain);
+    const withLloronPending = setPending(plain, '2026-12-11', { at: 1, mode: 'lloron' }).history;
+    assert.equal(dailyOnly(withLloronPending).pendings, undefined);
+    assert.equal(dailyOnly(withLloronPending).pending, null);
+  });
+}
+
+// ---- Modo de la room (daily | lloron): las estadísticas solo cuentan daily ----
+{
+  const { dexFor, streaksFor, withPendingDay } = await import('../runner/daily-dex.js');
+  const { hallOfFame } = await import('../runner/hall-of-fame.js');
+  const { achievementsFor } = await import('../runner/achievements.js');
+  const { coverageWarnings } = await import('../runner/rom-coverage.js');
+  const { mergeImportedHistory } = await import('../runner/progress-transfer.js');
+  const { historySince } = await import('../runner/history.js');
+  const manifest = manifests.find((m) => m.id === 'dailyred');
+  const g = 'dailyred';
+  const mon = (id) => ({ id, level: 50, item: false, moves: [33], personality: 1, otId: 2, shiny: false });
+  const entry = (extra) => ({ end: 'battle', content: '0.1.0', teamSource: 'rom', ...extra });
+  const dates = ['2026-12-01', '2026-12-02', '2026-12-03'];
+
+  // daily: gana el 1 y el 2, pierde el 3. lloron: gana los tres días y juega otro día suelto (el 9).
+  let daily = emptyHistory(g);
+  dates.forEach((d, i) => {
+    daily = recordDay(daily, d, entry({ result: i < 2 ? 'won' : 'lost', at: 1000 + i, team: [mon(25 + i)], dayNumber: i + 1 })).history;
+  });
+  let both = daily;
+  for (const [i, d] of [...dates, '2026-12-09'].entries()) {
+    both = recordDay(both, d, entry({ mode: 'lloron', result: 'won', at: 5000 + i, team: [mon(100 + i)], dayNumber: 50 + i, streak: 30 })).history;
+  }
+  const stats = { wins: 2, losses: 1, winStreak: 0, dayStreak: 3, lastPlayed: '2026-12-03', lastResult: 'lost', pending: null };
+
+  await test('modo: streaksFor ignora lloron', () => {
+    assert.deepEqual(streaksFor(both, '2026-12-04'), streaksFor(daily, '2026-12-04'));
+  });
+
+  await test('modo: la Pokédex (dexFor) ignora lloron', () => {
+    const a = dexFor(both, manifest);
+    const b = dexFor(daily, manifest);
+    assert.deepEqual(a, b);
+    assert.equal(a.daysWithTeam, 3);
+    assert.equal(a.entries.some((e) => e.id >= 100), false);
+  });
+
+  await test('modo: el Hall of Fame ignora lloron', () => {
+    const a = hallOfFame(both, manifest, stats);
+    const b = hallOfFame(daily, manifest, stats);
+    assert.deepEqual(a, b);
+    assert.deepEqual(a.entries.map((e) => e.date).sort(), ['2026-12-01', '2026-12-02']);
+  });
+
+  await test('modo: los logros ignoran lloron', () => {
+    const games = [{ id: g, name: manifest.name, boss: 'RED', manifest }];
+    const today = '2026-12-10';
+    assert.deepEqual(achievementsFor(games, { [g]: both }, { today }), achievementsFor(games, { [g]: daily }, { today }));
+  });
+
+  await test('modo: withPendingDay ignora un pendiente de lloron', () => {
+    const withLloronPending = setPending(daily, '2026-12-04', { at: 1, mode: 'lloron' }).history;
+    const s = { ...stats, pending: '2026-12-04' };
+    const r = withPendingDay(withLloronPending, s);
+    assert.equal(r.provisional, null);
+    assert.equal(r.stats, s);
+    const dailyPending = setPending(daily, '2026-12-04', { at: 1 }).history;
+    assert.equal(withPendingDay(dailyPending, s).provisional, '2026-12-04');
+  });
+
+  await test('modo: historySince y los avisos de cobertura de ROM solo miran daily', () => {
+    let onlyLloron = recordDay(emptyHistory(g), '2026-11-01', entry({ mode: 'lloron', result: 'won', at: 1 })).history;
+    assert.equal(historySince(onlyLloron), null);
+    onlyLloron = recordDay(onlyLloron, '2026-12-01', entry({ result: 'won', at: 2 })).history;
+    assert.equal(historySince(onlyLloron), '2026-12-01');
+    assert.deepEqual(coverageWarnings([{ name: 'Red', history: both }]), coverageWarnings([{ name: 'Red', history: daily }]));
+  });
+
+  await test('modo: abandonar lloron no registra nada en las stats ni avisa al historial (y al ranking no llega nada)', () => {
+    // Stats, historial y ranking cuelgan de recordResult/onRecorded, que son del daily.
+    const seen = [];
+    configureDaily({ statsKey: 'test:modo:stats', seedPrefix: 'dailyred:', onRecorded: (e) => seen.push(e) });
+    const base = { wins: 0, losses: 0, winStreak: 0, dayStreak: 0, lastPlayed: null, lastResult: null, pending: '2026-12-01' };
+    const s = { ...base };
+    settleAbandonedGame(s, 'lloron');
+    assert.deepEqual(s, base);
+    assert.deepEqual(seen, []);
+    settleAbandonedGame(s, 'daily');
+    assert.equal(s.losses, 1);
+    assert.equal(seen.length, 1);
+  });
+
+  await test('modo: importar fusiona lloron por separado y sin tocar el informe de daily', () => {
+    const local = daily;
+    const incoming = recordDay(emptyHistory(g), '2026-12-02', entry({ mode: 'lloron', result: 'lost', at: 9 })).history;
+    const plain = mergeImportedHistory(local, emptyHistory(g), '2026-12-10');
+    const withExtra = mergeImportedHistory(local, incoming, '2026-12-10');
+    assert.deepEqual(withExtra.report, plain.report);
+    assert.deepEqual(Object.keys(withExtra.history.days), [...dates, '2026-12-02#lloron'].sort());
+    assert.equal(withExtra.history.days['2026-12-02'].result, 'won', 'el daily del mismo día no cambia');
+    // Un día de lloron posterior a hoy se ignora, como los de daily.
+    const future = recordDay(emptyHistory(g), '2027-01-01', entry({ mode: 'lloron', result: 'won', at: 3 })).history;
+    assert.deepEqual(Object.keys(mergeImportedHistory(local, future, '2026-12-10').history.days), dates);
+  });
+}
+
+// ---- Modo de la room (daily | lloron): historiales viejos (sin mode) ----
+{
+  const { planGameImport, mergeImportedHistory } = await import('../runner/progress-transfer.js');
+  const g = 'dailygold';
+  const TODAY = '2026-12-10';
+  const mon = (id) => ({ id, level: 50, item: false, moves: [33], personality: 1, otId: 2, shiny: false });
+  // Archivos tal como los escribía el launcher anterior: ni días ni pendiente llevan mode.
+  const oldDay = (result, at, id) => ({ result, end: 'battle', at, content: '0.1.0', rom: 'a'.repeat(64), team: [mon(id)], teamSource: 'rom' });
+  const oldFile = {
+    v: 2, game: g,
+    days: { '2026-12-01': oldDay('won', 1000, 25), '2026-12-02': oldDay('lost', 2000, 26) },
+    pending: { date: '2026-12-03', at: 3000, content: '0.1.0', rom: 'a'.repeat(64), team: [mon(27)], teamSource: 'rom' },
+  };
+  const withMode = JSON.parse(JSON.stringify(oldFile));
+  for (const d of Object.values(withMode.days)) d.mode = 'daily';
+  withMode.pending.mode = 'daily';
+  const localRaw = { v: 2, game: g, days: { '2026-12-02': oldDay('won', 5000, 30), '2026-12-05': oldDay('won', 6000, 31) }, pending: null };
+
+  await test('modo: importar un historial viejo (sin mode) da lo mismo que uno que ya lo lleva', () => {
+    const run = (file) => planGameImport({
+      gameId: g,
+      local: { stats: null, history: normalizeHistory(localRaw, g), blocked: null },
+      incoming: { stats: null, history: file },
+      today: TODAY,
+    });
+    const a = run(oldFile);
+    const b = run(withMode);
+    assert.equal(a.ok, true);
+    assert.deepEqual(a.history.after, b.history.after);
+    assert.deepEqual(a.history.added, ['2026-12-01', '2026-12-03']);
+    assert.deepEqual(a.history.conflicts.map((c) => [c.date, c.winner]), [['2026-12-02', 'file']]);
+    assert.deepEqual(a.history.abandoned, [{ date: '2026-12-03', side: 'file' }]);
+    assert.deepEqual(a.warnings, b.warnings);
+    assert.deepEqual(Object.keys(a.history.after.days), ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-05']);
+    for (const d of Object.values(a.history.after.days)) assert.equal(d.mode, 'daily');
+  });
+
+  await test('modo: un historial viejo normalizado y vuelto a guardar no cambia salvo por el mode', () => {
+    const h = normalizeHistory(oldFile, g);
+    const back = JSON.parse(JSON.stringify(h));
+    assert.deepEqual(Object.keys(back.days), Object.keys(oldFile.days));
+    for (const [date, d] of Object.entries(oldFile.days)) {
+      const { mode, ...rest } = back.days[date];
+      assert.equal(mode, 'daily');
+      // Todo lo que traía el día viejo sigue igual (el normalizador solo añade campos vacíos).
+      for (const key of Object.keys(d)) assert.deepEqual(rest[key], d[key], `${date}.${key}`);
+    }
+    assert.equal(back.pending.mode, 'daily');
+    assert.equal(normalizeHistory(back, g).days['2026-12-01'].mode, 'daily');
+    assert.deepEqual(normalizeHistory(back, g), h, 'estable al releerlo');
+  });
+
+  await test('modo: v1 sigue migrando a v2 (con mode daily) y mezclar con un v2 viejo funciona', () => {
+    const v1 = { v: 1, game: g, days: { '2026-12-01': { result: 'won', end: 'battle', at: 1, content: '0.1.0', teamSource: 'rom', team: [{ id: 9, name: 'Blastoise', icon: 9, level: 50, item: false, moves: null }] } }, pending: null };
+    const h = normalizeHistory(v1, g);
+    assert.equal(h.v, 2);
+    assert.equal(h.days['2026-12-01'].mode, 'daily');
+    assert.equal(h.days['2026-12-01'].team[0].legacy.name, 'Blastoise');
+    const merged = mergeImportedHistory(h, normalizeHistory(oldFile, g), TODAY);
+    assert.equal(merged.history.days['2026-12-01'].at, 1, 'gana el primer intento');
+    assert.deepEqual(Object.keys(merged.history.days), ['2026-12-01', '2026-12-02', '2026-12-03']);
+  });
+}
+
+// ---- Un pending por modo: importar ----
+{
+  const { mergeImportedHistory } = await import('../runner/progress-transfer.js');
+  const g = 'dailyred';
+  await test('modo: importar conserva el pendiente de lloron de este PC y el de daily sigue su lógica', () => {
+    const local = setPending(setPending(emptyHistory(g), '2026-12-10', { at: 1, mode: 'lloron' }).history, '2026-12-10', { at: 2 }).history;
+    const { history, report } = mergeImportedHistory(local, emptyHistory(g), '2026-12-10');
+    assert.equal(history.pendings.lloron.at, 1);
+    assert.equal(history.pending.at, 2, 'el de hoy en este PC se queda');
+    assert.deepEqual(report.abandoned, []);
+    const plain = mergeImportedHistory(setPending(emptyHistory(g), '2026-12-10', { at: 2 }).history, emptyHistory(g), '2026-12-10');
+    assert.equal(plain.history.pendings, undefined, 'sin lloron, la forma no cambia');
   });
 }
 

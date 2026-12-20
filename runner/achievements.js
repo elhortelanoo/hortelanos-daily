@@ -21,6 +21,7 @@
 import { variantInfo, visibleVariantIds } from './rival-variant.js';
 import { rivalStampView } from './rival-stamp.js';
 import { dexFor, streaksFor } from './daily-dex.js';
+import { dailyOnly } from './history.js';
 import { teamView } from './history-view.js';
 // Umbrales de los logros que dependen del tamaño del pool de equipos (especies distintas, victorias
 // con la misma especie), calibrados con el tamaño de los pools de hoy (unas 400-500 especies por daily).
@@ -174,7 +175,7 @@ function perfectWeekDate(ctx, g) {
  */
 export function buildContext(games, histories, { today = localToday() } = {}) {
   const perGame = games.map((g) => {
-    const history = histories?.[g.id] ?? null;
+    const history = dailyOnly(histories?.[g.id] ?? null); // los logros solo cuentan el daily
     const days = history?.days ?? {};
     const dates = Object.keys(days).sort();
     const wonDates = dates.filter((d) => days[d].result === 'won');

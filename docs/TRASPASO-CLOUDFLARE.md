@@ -132,7 +132,7 @@ Al fusionarla se publica la web, y después **una versión nueva del launcher**.
 5. **Las copias contienen `device_id`**: guardarlas fuera del repo y no compartirlas por canales públicos.
 6. **Los secretos, solo con `wrangler secret put`**, nunca en `wrangler.toml` ni en commits. Si algún día se despliega desde GitHub Actions, hay que crear un API token con permisos mínimos (Workers Scripts: Edit y D1: Edit en su cuenta) y guardarlo como secreto del repo.
 7. **Administración:** liberar un @ (`npm run admin:release-handle`) y las encuestas (`npm run admin:poll-*` con `--remote`) usan su sesión de wrangler. Detalles en `services/ranking-api/README.md`.
-8. **Si cambia la ROM de Cintia** (`DAILYMAX_SPECIAL_ODDS`), hay que cambiar `CINTIA_SPECIAL_ODDS` en `services/ranking-api/src/seed.js`.
+8. **Si cambia la ROM de Cintia** (si cambia la probabilidad del evento raro), hay que cambiar `CINTIA_SPECIAL_ODDS` en `services/ranking-api/src/seed.js`.
 9. **Recomendado a medio plazo:** un dominio propio en Cloudflare (por ejemplo `api.<dominio>`) como *Custom Domain* del Worker. Así la URL deja de depender de la cuenta, y otro cambio de dueño no obligaría a sacar un launcher nuevo ni a mantener un reenvío.
 
 ## 6. Resumen de tareas

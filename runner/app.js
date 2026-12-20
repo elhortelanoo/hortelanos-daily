@@ -9,6 +9,9 @@ import { registerServiceWorker } from '../shared/sw-register.js';
 import { OFFLINE_NOTE, showOfflineNote } from './offline-note.js';
 import { downloadedKey, formatMegabytes, measureDownload, needsDownloadNote } from './download-size.js';
 import { getProtocolAdapter } from './protocols/index.js';
+import { DEFAULT_MODE, MODE_DAILY, MODE_LLORON, modeMatches, resolveModes } from './game-mode.js';
+import { STATUS, attemptStatus, canPlay, canPublishToRanking, offersArchive } from './mode-state.js';
+import { modePickerView } from './mode-picker.js';
 import { checkGameCompat, getLauncherVersion } from './compat.js';
 import {
   configureDaily, today, addDays, dailySeed, msUntilTomorrow, loadStats, hydrateStatsFromDisk,
@@ -42,6 +45,7 @@ const ui = {
   play: $('play'),
   downloadNote: $('download-note'),
   offlineNote: $('offline-note'),
+  modePicker: $('mode-picker'),
   retry: $('retry'),
   sound: $('sound'),
   soundControl: document.querySelector('.sound-control'),
@@ -106,6 +110,14 @@ let readGame = null;
 let pollTimer = null;
 let runDate = null;
 let battleSeen = false;
+let runMode = DEFAULT_MODE; // modo que se pidió a la ROM en esta partida
+let modeWarned = false;
+let modes = [MODE_DAILY]; // modos que ofrece esta room (resolveModes); con uno solo no se muestra nada
+let selectedMode = MODE_DAILY;
+let otherModeStarted = false; // en modos distintos de daily: el combate ya se avisó al historial
+let otherModeRecorded = false;
+let historyRecorder = null;
+let archiveAvailable = false; // el pack tiene archivo de días pasados (initArchive)
 let simulating = false; // victoria simulada (dev/simulate.js): no publicar en el ranking
 let volume = 25;
 let lastVolume = DEFAULT_VOLUME; // último volumen con sonido (para reactivarlo tras silenciar)
@@ -214,6 +226,74 @@ function stopEmulator() {
   volumeGains.length = 0;
 }
 
+function resultOf(status) {
+  return status === STATUS.WON || status === STATUS.LOST ? status : null;
+}
+
+// Historial normalizado para leer estados; null si aún no está listo.
+function readHistory() {
+  try { return loadHistory(); } catch { return null; }
+}
+
+function statusFor(mode, date) {
+  return attemptStatus({ mode, date, stats, history: mode === MODE_DAILY ? null : readHistory() });
+}
+
+function selectMode(mode) {
+  if (starting || !modes.includes(mode) || mode === selectedMode) return;
+  selectedMode = mode;
+  renderTitle();
+  applyArchiveVisibility();
+}
+
+// El archivo de días pasados y la práctica son solo del daily: con otro modo elegido no se ofrecen.
+function applyArchiveVisibility() {
+  if (!ui.archive) return;
+  const mode = practiceSeed ? MODE_DAILY : selectedMode;
+  const show = archiveAvailable && offersArchive(mode);
+  const was = !ui.archive.hidden;
+  ui.archive.hidden = !show;
+  if (show && !was) {
+    syncArchiveDateBounds();
+    showArchivePreview();
+  }
+}
+
+// Elegir modo: solo si la room tiene más de uno (y no en una práctica). Con uno solo no se pinta nada.
+function renderModePicker() {
+  const view = practiceSeed ? null : modePickerView({
+    modes,
+    selected: selectedMode,
+    statuses: Object.fromEntries(modes.map((m) => [m, statusFor(m, titleDate)])),
+  });
+  ui.modePicker.hidden = !view;
+  if (!view) {
+    ui.modePicker.replaceChildren();
+    return;
+  }
+  ui.modePicker.replaceChildren(...view.map((opt) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'mode-option';
+    button.dataset.mode = opt.mode;
+    button.dataset.state = opt.state;
+    button.setAttribute('role', 'radio');
+    button.setAttribute('aria-checked', String(opt.selected));
+    const name = document.createElement('span');
+    name.className = 'mode-name';
+    name.textContent = opt.label;
+    const state = document.createElement('span');
+    state.className = 'mode-state';
+    state.textContent = opt.stateText;
+    const blurb = document.createElement('span');
+    blurb.className = 'mode-blurb';
+    blurb.textContent = opt.blurb;
+    button.append(name, state, blurb);
+    button.addEventListener('click', (event) => { event.preventDefault(); button.blur(); selectMode(opt.mode); });
+    return button;
+  }));
+}
+
 function renderTitle() {
   titleDate = today();
   const { winStreak, dayStreak } = currentStreaks(stats, titleDate);
@@ -223,14 +303,19 @@ function renderTitle() {
   ui.dayStreak.textContent = dayStreak;
 
   const boss = manifest.client.bossLabel;
-  const result = practiceSeed ? null : resultFor(stats, titleDate);
-  ui.play.hidden = Boolean(result);
-  ui.played.hidden = !result;
+  const mode = practiceSeed ? MODE_DAILY : selectedMode; // la práctica es siempre daily
+  const status = practiceSeed ? STATUS.FREE : statusFor(mode, titleDate);
+  // Daily: las stats de siempre. Otros modos: su intento del historial.
+  const result = practiceSeed ? null : (mode === MODE_DAILY ? resultFor(stats, titleDate) : resultOf(status));
+  renderModePicker();
+  ui.play.hidden = Boolean(result) || !canPlay(mode, status);
+  ui.played.hidden = !ui.play.hidden;
   ui.practiceNote.hidden = !practiceSeed;
-  if (result) {
-    ui.playedResult.textContent = result === 'won'
-      ? `¡Hoy has derrotado a ${boss}!`
-      : `${boss} ha ganado hoy.`;
+  if (!ui.played.hidden) {
+    const label = mode === MODE_DAILY ? '' : ' en modo llorón';
+    if (!result) ui.playedResult.textContent = `Tu intento${label} está en curso.`;
+    else if (mode === MODE_DAILY) ui.playedResult.textContent = result === 'won' ? `¡Hoy has derrotado a ${boss}!` : `${boss} ha ganado hoy.`;
+    else ui.playedResult.textContent = result === 'won' ? `¡Hoy has derrotado a ${boss}${label}!` : `${boss} ha ganado hoy${label}.`;
   }
   // Tarjeta para compartir: solo si hoy es una victoria con equipo guardado.
   ui.shareCard.hidden = !(result === 'won' && todayCardEntry());
@@ -286,18 +371,18 @@ async function showDownloadNote() {
 let cardCanvas = null;
 let cardFile = null;
 
-function todayCardEntry() {
+function todayCardEntry(mode = practiceSeed ? MODE_DAILY : selectedMode) {
   if (practiceSeed || !manifest) return null;
   try {
-    const hof = hallOfFame(loadHistory(), manifest, stats);
+    const hof = hallOfFame(loadHistory(), manifest, stats, { mode });
     return hof.entries.find((e) => e.date === titleDate && e.team) ?? null;
   } catch {
     return null;
   }
 }
 
-async function openShareCard() {
-  const entry = todayCardEntry();
+async function openShareCard(mode) {
+  const entry = todayCardEntry(mode);
   if (!entry) return;
   const model = cardModel(entry, {
     game: { id: manifest.id, name: manifest.name, boss: manifest.client.bossLabel },
@@ -323,8 +408,9 @@ async function openShareCard() {
 }
 
 const cardTrigger = createCardTrigger({
-  open: () => { void openShareCard(); },
-  hasEntry: () => Boolean(todayCardEntry()),
+  // La tarjeta que se abre sola es siempre la del daily (la de lloron solo con su botón).
+  open: () => { void openShareCard(MODE_DAILY); },
+  hasEntry: () => Boolean(todayCardEntry(MODE_DAILY)),
   isTitle: () => app.dataset.state === 'title',
   refresh: () => renderTitle(),
 });
@@ -333,7 +419,8 @@ let winSubmitPending = null;
 
 /** Publish win to shared ranking (UI lives in the launcher only). */
 async function publishWinIfNeeded(date, won) {
-  if (!won || practiceSeed || !gameId || simulating) return;
+  // El ranking solo recibe victorias del daily: lloron nunca (ni /win ni nada del ranking-api).
+  if (!canPublishToRanking({ won, mode: runMode, practice: Boolean(practiceSeed), simulating }) || !gameId) return;
   if (isExpansionGame(gameId)) {
     if (date !== today() || (loadInstagramDeclined() && !loadInstagram())) return;
   }
@@ -343,11 +430,19 @@ async function publishWinIfNeeded(date, won) {
   try {
     const handle = await promptInstagramIfNeeded();
     if (!handle || (isExpansionGame(gameId) && date !== today())) return;
+    // Turnos, vivos y equipo (opcionales): si algo falla, la victoria se envía igualmente sin ellos.
+    let extra = {};
+    try {
+      extra = (await historyRecorder?.winData(date)) ?? {};
+    } catch { extra = {}; }
     await submitWin({
       gameId,
       playDate: date,
       seed: dailySeed(date),
       instagram: handle,
+      turns: extra.turns,
+      aliveCount: extra.aliveCount,
+      team: extra.team,
     });
   } catch (err) {
     console.warn('ranking submit failed', err);
@@ -395,7 +490,8 @@ async function startRun() {
     try { localStorage.setItem(downloadedKey(gameId), manifest.rom.path); } catch { /* sin almacenamiento */ }
     runDate = today();
     stats = loadStats();
-    if (!practiceSeed && resultFor(stats, runDate)) {
+    runMode = practiceSeed ? MODE_DAILY : selectedMode;
+    if (!practiceSeed && !canPlay(runMode, statusFor(runMode, runDate))) {
       renderTitle();
       setState('title');
       return;
@@ -408,6 +504,7 @@ async function startRun() {
         wins: stats.wins,
         battles: stats.wins + stats.losses,
         daily: true,
+        mode: runMode,
       });
 
     ui.loadingText.textContent = 'Iniciando el emulador';
@@ -442,6 +539,9 @@ async function startRun() {
 
     readGame = protocol.createGameLink(emu, seed);
     battleSeen = false;
+    modeWarned = false;
+    otherModeStarted = false;
+    otherModeRecorded = false;
     pollTimer = setInterval(watchGame, 500);
     setState('playing');
     applyVolume();
@@ -508,6 +608,20 @@ function watchGame() {
     }
     return;
   }
+  // La ROM escribe el modo que ha usado. Si no es el que se pidió, el resultado no vale para
+  // este historial ni para las stats: se avisa una vez y no se registra nada.
+  if (!modeMatches(runMode, status.mode)) {
+    if (!modeWarned) {
+      modeWarned = true;
+      console.warn(`La ROM ha usado otro modo (${status.mode}) que el pedido (${runMode}); el resultado no se registra.`);
+    }
+    if (status.phase === PHASE.FINISHED) endDailyGame(1000);
+    return;
+  }
+  if (runMode !== MODE_DAILY) {
+    watchOtherMode(status);
+    return;
+  }
   if (status.phase >= PHASE.BATTLE) {
     battleSeen = true;
     markBattleStarted(stats, runDate);
@@ -525,6 +639,29 @@ function watchGame() {
       cardTrigger.dailyWon(runDate);
       publishWinIfNeeded(runDate, true);
     }
+  }
+  if (status.phase === PHASE.FINISHED) endDailyGame(1000);
+}
+
+// Modos distintos de daily (lloron): solo el historial. No tocan stats, rachas ni ranking.
+function watchOtherMode(status) {
+  if (status.phase >= PHASE.BATTLE) {
+    battleSeen = true;
+    if (!otherModeStarted) {
+      otherModeStarted = true;
+      historyRecorder?.onBattleStarted({ date: runDate, mode: runMode });
+    }
+  } else if (battleSeen && status.result === RESULT.NONE) {
+    if (!otherModeRecorded) {
+      otherModeRecorded = true;
+      historyRecorder?.onRecorded({ date: runDate, mode: runMode, won: false, end: 'left' });
+    }
+    endDailyGame(0);
+    return;
+  }
+  if (status.result !== RESULT.NONE && !otherModeRecorded) {
+    otherModeRecorded = true;
+    historyRecorder?.onRecorded({ date: runDate, mode: runMode, won: status.result === RESULT.WON, end: 'battle' });
   }
   if (status.phase === PHASE.FINISHED) endDailyGame(1000);
 }
@@ -641,7 +778,7 @@ function renderArchiveTeam(party) {
   const isSteven = isExpansionGame(gameId);
   const legendaryIds = new Set(isSteven
     ? []
-    : previewTeamForSeed(archiveSeed).filter((m) => m.legendary).map((m) => m.id));
+    : previewTeamForSeed(archiveSeed, gameId).filter((m) => m.legendary).map((m) => m.id));
   ui.archiveTeam.hidden = false;
   ui.archiveTeam.replaceChildren(...party.map((mon) => {
     const li = document.createElement('li');
@@ -728,7 +865,7 @@ async function showArchivePreview() {
       ui.archiveStatus.textContent = `No se pudo recuperar el equipo. ${err?.message || err}`;
       return;
     }
-    const speciesOnly = previewTeamForSeed(archiveSeed).map((m) => ({
+    const speciesOnly = previewTeamForSeed(archiveSeed, gameId).map((m) => ({
       species: m.id,
       name: m.name,
       level: 100,
@@ -751,7 +888,7 @@ async function showArchivePreview() {
 }
 
 function fightArchiveTeam() {
-  if (!archiveSeed || starting) return;
+  if (!archiveSeed || starting || !offersArchive(selectedMode)) return;
   practiceSeed = archiveSeed;
   const url = new URL(location.href);
   url.searchParams.set('seed', String(practiceSeed));
@@ -793,13 +930,15 @@ async function initArchive() {
       romFileName: `${manifest.id}.gba`,
       cacheKey: `hortelano:${gameId}:archive-party-v2`,
     });
-    ui.archive.hidden = false;
+    archiveAvailable = true;
+    ui.archive.hidden = !offersArchive(selectedMode);
     syncArchiveDateBounds();
     ui.archiveDate.addEventListener('change', () => { showArchivePreview(); });
     onClick(ui.archivePreview, () => { showArchivePreview(); });
     onClick(ui.archiveFight, fightArchiveTeam);
     showArchivePreview();
   } catch {
+    archiveAvailable = false;
     ui.archive.hidden = true;
   }
 }
@@ -1043,10 +1182,21 @@ async function boot() {
   PHASE = protocol.PHASE;
   RESULT = protocol.RESULT;
   practiceSeed = protocol.parseSeed(params.get('seed'));
+  // Modos de la room: solo los que declara el manifiesto (más ?modes=lloron en desarrollo).
+  // El menú abre la room sin ese parámetro: en desarrollo se recuerda durante la sesión de la pestaña.
+  let modesSearch = location.search;
+  if (['127.0.0.1', 'localhost'].includes(location.hostname)) {
+    try {
+      if (params.has('modes')) sessionStorage.setItem('dev-modes', params.get('modes'));
+      else if (sessionStorage.getItem('dev-modes')) modesSearch = `?modes=${encodeURIComponent(sessionStorage.getItem('dev-modes'))}`;
+    } catch { /* sin sessionStorage: solo vale el parámetro de la URL */ }
+  }
+  modes = resolveModes(manifest, { search: modesSearch, hostname: location.hostname });
+  selectedMode = MODE_DAILY;
 
   const diskMirror = await createStatsDiskMirror(manifest.client.statsKey);
   // Historial por día: misma clave base que stats (hortelano:<juego>:history) y mismo espejo.
-  const history = createHistoryRecorder({
+  const history = historyRecorder = createHistoryRecorder({
     manifest,
     getEmulator: () => emu,
     seedFor: (date) => dailySeed(date),
@@ -1059,6 +1209,7 @@ async function boot() {
     diskMirror: await createStatsDiskMirror(historyKeyFor(manifest)),
     onTeamSaved: ({ date }) => { if (date === titleDate) cardTrigger.teamSaved(date); },
   });
+  historyRecorder = history;
   configureDaily({
     statsKey: manifest.client.statsKey,
     seedPrefix: manifest.client.seedPrefix,
@@ -1075,6 +1226,8 @@ async function boot() {
   // que se leyó al empezar el combate.
   await history.ready(loadedStats);
   stats = settleAbandonedGame(loadedStats);
+  // Una partida de lloron dejada a medias también gasta el intento de ese modo ese día.
+  history.settleAbandoned(MODE_LLORON);
 
   ui.gameTitle.textContent = manifest.name;
   document.title = `${manifest.name} · Hortelano's Daily`;

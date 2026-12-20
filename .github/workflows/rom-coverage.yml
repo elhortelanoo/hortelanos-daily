@@ -1,0 +1,72 @@
+name: rom-coverage
+
+# Avisa si el último pack publicado de algún juego trae una ROM que el launcher no conoce
+# (turnos / variante del rival). Ver scripts/check-rom-coverage.mjs y docs/CONTENT_RELEASES.md.
+on:
+  schedule:
+    # Cada día a las 07:17 UTC (08:17 o 09:17 en Madrid, según horario de verano).
+    - cron: '17 7 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - runner/battle-end.js
+      - runner/rival-variant.js
+      - catalog/**
+      - scripts/check-rom-coverage.mjs
+      - .github/workflows/rom-coverage.yml
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      GH_TOKEN: ${{ github.token }}
+      LABEL: rom-no-cubierta
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Comprobar ROM de los últimos packs
+        id: check
+        run: |
+          set +e
+          npm run --silent check:roms 2>&1 | tee rom-coverage.log
+          echo "code=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+      # Solo en la ejecución programada: abre (o comenta en) una issue si falla, y la cierra si vuelve a ir bien.
+      - name: Abrir o actualizar la issue
+        if: github.event_name == 'schedule' && steps.check.outputs.code != '0'
+        run: |
+          gh label create "$LABEL" --color D93F0B --description "Un pack publicado trae una ROM que el launcher no conoce" 2>/dev/null || true
+          {
+            echo "La comprobación diaria de ROM ha fallado ($(date -u +%F)). Ejecución: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo
+            echo '```'
+            cat rom-coverage.log
+            echo '```'
+            echo
+            echo "Qué hacer: docs/CONTENT_RELEASES.md (turnos y variante del rival con cada pack nuevo)."
+          } > body.md
+          n=$(gh issue list --label "$LABEL" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$n" ]; then
+            gh issue comment "$n" --body-file body.md
+          else
+            gh issue create --title "ROM no cubierta en un pack publicado" --label "$LABEL" --body-file body.md
+          fi
+      - name: Cerrar la issue si ya está todo bien
+        if: github.event_name == 'schedule' && steps.check.outputs.code == '0'
+        run: |
+          for n in $(gh issue list --label "$LABEL" --state open --json number --jq '.[].number'); do
+            gh issue close "$n" --comment "La comprobación diaria vuelve a pasar: el launcher conoce la ROM de todos los packs."
+          done
+      - name: Fallar si la comprobación falló
+        if: steps.check.outputs.code != '0'
+        run: exit 1

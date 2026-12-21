@@ -6,7 +6,7 @@ Un pack v2 es el mismo zip de siempre, con `game.manifest.json` en la raíz, y *
 - Casos de prueba: [`tests/fixtures/pack-v2/`](../tests/fixtures/pack-v2/), uno por cada pack actual. Los valida `npm run test:pack-v2` (incluido en `test:web`).
 - Protocolos y offsets de la ROM: [PROTOCOL.md](PROTOCOL.md).
 
-Este bloque solo define el contrato. **El lanzador todavía no lee los campos nuevos**: sigue usando las tablas por SHA hasta que llegue el lector v2.
+El lanzador ya los lee (bloque 6.2, `runner/pack-v2.js`). Con un manifiesto sin `manifestVersion` (todos los packs actuales) no cambia nada: todo sale de las tablas legadas.
 
 ## Para qué sirve
 
@@ -48,7 +48,7 @@ Cada variante describe un equipo posible del rival, para que el historial sepa c
 
 ## Qué tabla del lanzador sustituye cada campo
 
-Rutas de la rama `web`. Mientras no llegue el lector v2, las tablas siguen mandando.
+Rutas de la rama `web`. El lector v2 mira primero la columna de la derecha; las tablas solo se usan si el pack no la trae.
 
 | Hoy en el lanzador | En v2 sale de |
 |---|---|
@@ -60,7 +60,7 @@ Rutas de la rama `web`. Mientras no llegue el lector v2, las tablas siguen manda
 | `ROOM_BY_GAME`/`HOF_ROOMS`, `TRAINER_PICS`/`STAMP_PICS` | `ui.*` y `rival.variants[].stamp` |
 | `MIN_TEAM_BASE_STAT_TOTAL` (`runner/team-preview.js`) | nada: el archivo usa la ROM. `rules.minBst` solo informa |
 
-Las tablas por SHA no se borran: el historial de días pasados las necesita. Se congelan.
+Las tablas por SHA no se borran: el historial de días pasados las necesita. Están congeladas en `runner/legacy/` (ver «Tablas legadas»).
 
 ## Distribución
 
@@ -96,3 +96,35 @@ npm run test:pack-v2
 ```
 
 Hay que hacerlo cuando cambia la versión de un pack en `games/`, o una fila de las tablas por SHA. El test avisa de qué caso ya no coincide con su pack real.
+
+## Cómo lo lee el lanzador (bloque 6.2)
+
+- `runner/pack-v2.js`: funciones sobre el manifiesto (`isPackV2`, `isExpansionPack`, `packTurnOffset`, `packOpponentParties`, `packRivalVariants`, `packSpriteSet`) y un registro de los packs v2 cargados, por juego y por SHA de la ROM.
+- `runner/pack-loader.js`: al abrir un juego v2 (y el Hall of Fame para los v2 del catálogo) lee `archive/symbols.json`, `archive/names-es.json` y las imágenes de `ui`, y los registra. Cada pieza falla por separado y sin lanzar. Con un pack v1 no hace nada.
+- **Orden para resolver un día pasado:** 1) la referencia `pack` que guarda el día; 2) las tablas legadas por `rom`; 3) los datos del pack actual del juego.
+- **Familia:** `engine.family === "hol-expansion"` sustituye a `EXPANSION_GAMES`. Un v1 usa la lista legada.
+- **Rival y turnos:** `battle.opponentParties` y `rival.variants` mandan sobre `symbols.rivalVariants` y sobre la tabla; `symbols.gBattleResults` y `battle.turnCountOffset`, sobre la tabla y el offset de la familia.
+- **Sprites:** `archive.spriteSet` elige el conjunto. Un conjunto que el lanzador no conoce no da sprites (nunca se usa otro).
+- **Imágenes:** `ui.bossImage`, `ui.hofRoom` (el lanzador lee sus dimensiones del PNG) y `stamp.image` se resuelven dentro de la carpeta del pack; una ruta que salga de ella se ignora (nunca medio sello).
+
+### `archive/names-es.json`
+
+Un objeto `{ species, moves, items, fallback? }`, cada uno un mapa `id → nombre` (la forma de una entrada de `EXPANSION_NAMES_ES`, sin `game`, `content` ni `romSha256`). `fallback` lleva el texto en inglés de lo que la ROM no traduce.
+
+### Referencia `pack` en el historial
+
+Cada día y pendiente de un pack v2 guarda `pack: { game, contentVersion, spriteSet, namesHash }`. `namesHash` es el **SHA-256 completo (64 hex, minúsculas) de los bytes de `names-es.json`**. Con un pack v1 no se guarda la clave y el historial queda byte a byte como antes.
+
+### Caché de nombres
+
+Cada tabla instalada se guarda por su hash (`runner/names-cache.js`): en memoria y en localStorage (`hortelano:names:<hash>`, máximo 12). Si un día referencia un hash que falta, `prefetchNames` lo busca en `names/<hash>.json` junto al pack y solo lo acepta si los bytes dan ese hash. `publish-pack.mjs` (bloque 6.3) debe dejar ahí las versiones anteriores en la web. La copia en `app_data/names/<hash>.json` del escritorio es del bloque 6.3.
+
+## Tablas legadas
+
+`runner/legacy/` reúne las tablas por SHA y las listas de juegos: `battle-results.js`, `rival-variants.js`, `names-es-data.js`, `names-same-text.js`, `sprite-roms.js` y `games.js`. Están **congeladas**: `npm run test:legacy-frozen` fija el contenido de cada exportación y falla si cambia una fila, aparece un archivo nuevo o hay un SHA de ROM escrito a mano fuera de esa carpeta. Un pack nuevo no se añade ahí.
+
+## Pruebas del lector
+
+- `npm run test:pack-v2-reader`: los casos de `tests/fixtures/pack-v2/` y un pack inventado con una ROM que ninguna tabla conoce.
+- `npm run test:history-legacy`: historiales reales anonimizados (`tests/fixtures/history-real/`) y lo que el lanzador muestra de ellos (`expected-view.json`, generado con el código de la 3.1.3). Lo que se ve de un historial antiguo no puede cambiar.
+- `SIN_CASOS_V2=1 npm run test:web`: la suite sin los casos de prueba v2.

@@ -18,6 +18,9 @@ import { rivalStampView } from '../runner/rival-stamp.js';
 import { today, currentStreaks } from '../runner/daily.js';
 import { spindaPixels } from '../runner/sprite-variant.js';
 import { createProgressStore, gamesFromCatalog } from './progress-store.js';
+import { isPackV2 } from '../runner/pack-v2.js';
+import { loadPackV2 } from '../runner/pack-loader.js';
+import { prefetchNames } from '../runner/names-cache.js';
 
 const $ = (id) => document.getElementById(id);
 const runnerBase = new URL('../runner/', import.meta.url);
@@ -575,6 +578,27 @@ function render() {
   else renderList(game, hof);
 }
 
+// Esta página no es la del juego: su registro de packs v2 (imagen del jefe, sala, nombres, sellos)
+// está vacío hasta que se cargan. Solo los packs v2 con manifiesto en el catálogo; con packs v1 no
+// hace nada y todo sale de las tablas legadas. Nunca lanza.
+async function loadV2Packs(catalog) {
+  try {
+    await Promise.all(catalog.filter((g) => g.manifest && isPackV2(g.manifest) && g.packPath)
+      .map((g) => loadPackV2({ manifest: g.manifest, packBase: new URL(`../${g.packPath}/`, import.meta.url).href })));
+  } catch (err) { console.warn('Packs v2 del Hall of Fame', err); }
+}
+
+// Nombres de las versiones con las que se jugaron días de packs v2 y que esta página aún no tiene.
+async function prefetchV2Names(catalog, data) {
+  try {
+    for (const g of catalog) {
+      if (!g.manifest || !isPackV2(g.manifest) || !g.packPath) continue;
+      const hashes = Object.values(data[g.manifest.id]?.history?.days ?? {}).map((d) => d.pack?.namesHash).filter(Boolean);
+      if (hashes.length) await prefetchNames(hashes, { baseUrl: new URL(`../${g.packPath}/`, import.meta.url).href });
+    }
+  } catch { /* se verán con las tablas legadas o con «#id» */ }
+}
+
 async function open() {
   const catalog = getCatalog();
   const keys = gamesFromCatalog(catalog);
@@ -582,6 +606,7 @@ async function open() {
     .map((g) => ({ id: g.manifest.id, name: g.name || g.manifest.name, boss: g.boss, manifest: g.manifest }));
   ui.list.replaceChildren(el('p', 'hof-empty', 'Cargando…'));
   if (!ui.modal.open) ui.modal.showModal();
+  await loadV2Packs(catalog);
   try {
     const progress = await store();
     const all = await progress.readAll(keys);
@@ -591,6 +616,7 @@ async function open() {
       diskError: all[g.id]?.diskError ?? null,
       blocked: all[g.id]?.blocked ?? null,
     }]));
+    await prefetchV2Names(catalog, state.data);
   } catch (err) {
     ui.list.replaceChildren(el('p', 'hof-empty', `No se pudo leer el historial: ${errorText(err)}`));
     return;

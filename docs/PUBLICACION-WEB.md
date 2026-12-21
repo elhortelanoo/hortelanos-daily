@@ -75,8 +75,8 @@ Texto del plan tal como se aprobó:
   release no borrador de su repo, descargar el zip y el SHA256SUMS, comprobar
   el hash, descomprimir en games/<id>/.
 - Comprobaciones automáticas: la ROM (su SHA-256) debe estar en
-  BATTLE_RESULTS_BY_ROM y RIVAL_VARIANTS_BY_ROM (runner/battle-end.js,
-  runner/rival-variant.js) y tener nombres; compat.minLauncherVersion menor o
+  BATTLE_RESULTS_BY_ROM y RIVAL_VARIANTS_BY_ROM (runner/legacy/battle-results.js,
+  runner/legacy/rival-variants.js, congeladas; un pack v2 trae lo suyo) y tener nombres; compat.minLauncherVersion menor o
   igual que la versión de la web; pasar npm test y verify-protocol.sh.
 - Si falta una ROM en las tablas, la acción se detiene y dice qué falta.
 - Resultado: abre un pull request hacia web con el resumen. Nunca publica

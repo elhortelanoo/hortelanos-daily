@@ -18,6 +18,12 @@ import { rivalLayout } from '../runner/rival-variant.js';
 import { RIVAL_VARIANTS_BY_ROM } from '../runner/legacy/rival-variants.js';
 import { SPECIES_MAX } from '../services/ranking-api/src/seed.js';
 
+// SIN_CASOS_V2=1: la suite sin los casos de prueba v2 (ver test-pack-v2-reader.mjs).
+if (process.env.SIN_CASOS_V2) {
+  console.log('Sin casos de prueba v2 (SIN_CASOS_V2=1): no se validan los manifiestos de tests/fixtures/pack-v2/.');
+  process.exit(0);
+}
+
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const readJson = (p) => JSON.parse(readFileSync(join(ROOT, p), 'utf8'));
 const clone = (v) => JSON.parse(JSON.stringify(v));

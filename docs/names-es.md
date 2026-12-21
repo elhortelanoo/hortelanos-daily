@@ -1,6 +1,6 @@
 # Nombres en español de España (especies, objetos y movimientos)
 
-El historial guarda solo ids (esquema v2). Para mostrar un equipo, el nombre de cada especie, objeto y movimiento se calcula desde el id con una tabla estática del repo, [names-es-data.js](../runner/names-es-data.js). No se consulta nada en tiempo de ejecución. La función es `monNamesEs(mon, namesTableFor({ reader, game, content, romSha256 }))` de [names-es.js](../runner/names-es.js); `teamView(day, manifest)` de [history-view.js](../runner/history-view.js) la usa con el `rom` y el `content` del día, y añade el sprite. El lector es el de `teamReaderFor(manifest)`, así que un daily nuevo de una de estas dos familias entra sin código.
+El historial guarda solo ids (esquema v2). Para mostrar un equipo, el nombre de cada especie, objeto y movimiento se calcula desde el id con una tabla estática del repo, [names-es-data.js](../runner/legacy/names-es-data.js) (congelada: una tabla legada, solo para los packs v1 y los días ya guardados). Un pack v2 trae la suya en `archive/names-es.json` ([PACK-V2.md](PACK-V2.md)) y el lanzador la lee primero. La función es `monNamesEs(mon, namesTableFor({ reader, game, content, romSha256 }))` de [names-es.js](../runner/names-es.js); `teamView(day, manifest)` de [history-view.js](../runner/history-view.js) la usa con el `rom` y el `content` del día, y añade el sprite. El lector es el de `teamReaderFor(manifest)`, así que un daily nuevo de una de estas dos familias entra sin código.
 
 | Tabla | Fuente | Packs | Ids |
 |---|---|---|---|
@@ -66,5 +66,5 @@ Los nombres que en España son iguales que en inglés (`SURF`, `AMNESIA`, `TRANS
 1. Leer un equipo real del pack (como en el paso 4 del plan) y guardarlo en `scripts/names-es-known/<juego>-<versión>.json`.
 2. `python -I scripts/extract-expansion-names.py <rom.gba.gz> <archive/symbols.json> scripts/names-es-known/<juego>-<versión>.json <include/constants de la expansión del pack> <tabla.json>`
 3. `node scripts/gen-names-es.mjs --acimut <árbol de Acimut/pokefirered en el commit de arriba> --expansion <juego>=<versión>=<tabla.json> … --report <informe.json>`, con todas las ROM a la vez.
-4. `python -I scripts/verify-names-es.py runner/names-es-data.js <charmap.txt de pokefirered ES> gen3=<rom de Red> gen3=<rom de Gold> expansion=<rom de Steven> expansion=<rom de Cintia>`
+4. `python -I scripts/verify-names-es.py runner/legacy/names-es-data.js <charmap.txt de pokefirered ES> gen3=<rom de Red> gen3=<rom de Gold> expansion=<rom de Steven> expansion=<rom de Cintia>`
 5. `npm test`; `test-names-es.mjs` lleva fijados los SHA-256 de los packs.

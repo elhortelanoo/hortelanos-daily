@@ -85,7 +85,7 @@ function variantSealDay(g) {
   let fallback = null;
   for (const date of g.dates) {
     const d = g.days[date];
-    const visible = visibleVariantIds(d.rom);
+    const visible = visibleVariantIds(d.rom, g.id);
     if (visible.length === 0) continue;
     fallback = { rom: d.rom, rival: { v: visible[0] } }; // el día más reciente con ROM conocida
     if (d.result === 'won' && visible.includes(d.rival?.v)) latest = { rom: d.rom, rival: { v: d.rival.v } };

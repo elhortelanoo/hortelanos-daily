@@ -202,7 +202,7 @@ function main() {
     `export const EXPANSION_NAMES_ES = ${JSON.stringify(data.expansion)};`,
     '',
   ].join('\n');
-  writeFileSync(new URL('../runner/names-es-data.js', import.meta.url), js);
+  writeFileSync(new URL('../runner/legacy/names-es-data.js', import.meta.url), js);
   const [reportPath] = get('--report');
   if (reportPath) writeFileSync(reportPath, JSON.stringify(report, null, 1));
   const counts = (t) => Object.fromEntries(['species', 'moves', 'items'].map((k) => [k, Object.keys(t[k]).length]));

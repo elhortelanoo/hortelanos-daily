@@ -15,7 +15,7 @@
 
 import pfrVariants from './sprites/front/pokefirered-037335f/variants.js';
 import expVariants from './sprites/front/expansion-8fb02c6/variants.js';
-import { frontSpritePath, FRONT_SPRITE_SETS } from './front-sprites.js';
+import { frontSpritePath, spriteSetFor } from './front-sprites.js';
 
 const SHINY_ODDS = 8;
 const UNOWN = 201;
@@ -59,8 +59,8 @@ export function isFemale(genderRatio, personality) {
  * `spinda`: { personality, shiny } cuando hay que dibujar las manchas (spindaPixels); `path`
  * es entonces el sprite sin manchas, para cuando no se pueda dibujar.
  */
-export function frontSpriteFor(reader, mon) {
-  const set = FRONT_SPRITE_SETS[reader];
+export function frontSpriteFor(reader, mon, spriteSet = null) {
+  const set = spriteSetFor(reader, spriteSet);
   const conf = VARIANTS[reader];
   if (!set || !conf || !mon || !Number.isInteger(mon.id)) return null;
   const unknown = [];
@@ -76,7 +76,7 @@ export function frontSpriteFor(reader, mon) {
     return { path: `${base}/unown${shiny ? '-shiny' : ''}/${letter}.png`, shiny, female: null, letter, spinda: null, unknown };
   }
 
-  const normal = frontSpritePath(reader, mon.id);
+  const normal = frontSpritePath(reader, mon.id, spriteSet);
   if (!normal) return null;
 
   let female = null;

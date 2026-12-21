@@ -1,0 +1,607 @@
+{
+  "days": {
+    "2026-12-13": {
+      "at": null,
+      "content": null,
+      "end": "migrated",
+      "result": "lost",
+      "rom": null,
+      "team": null,
+      "teamSource": null
+    },
+    "2026-12-14": {
+      "at": 1797249660000,
+      "content": "0.1.3",
+      "dayNumber": 7,
+      "end": "abandoned",
+      "result": "lost",
+      "rival": {
+        "v": "new"
+      },
+      "rom": "131961127d0a9963d831b9dd1fd6eb26056fecd7365548d2d8798d1a9799b929",
+      "streak": 6,
+      "team": [
+        {
+          "id": 115,
+          "item": 465,
+          "level": 100,
+          "moves": [
+            15,
+            374,
+            332,
+            247
+          ],
+          "otId": 4017375411,
+          "personality": 266013429,
+          "shiny": false
+        },
+        {
+          "id": 20,
+          "item": 477,
+          "level": 100,
+          "moves": [
+            70,
+            44,
+            351,
+            363
+          ],
+          "otId": 4017375411,
+          "personality": 1116886187,
+          "shiny": false
+        },
+        {
+          "id": 375,
+          "item": 462,
+          "level": 100,
+          "moves": [
+            418,
+            207,
+            97,
+            240
+          ],
+          "otId": 4017375411,
+          "personality": 153631728,
+          "shiny": false
+        },
+        {
+          "id": 459,
+          "item": 576,
+          "level": 100,
+          "moves": [
+            452,
+            247,
+            216,
+            113
+          ],
+          "otId": 4017375411,
+          "personality": 2247067864,
+          "shiny": false
+        },
+        {
+          "id": 31,
+          "item": 442,
+          "level": 100,
+          "moves": [
+            421,
+            58,
+            203,
+            231
+          ],
+          "otId": 4017375411,
+          "personality": 1088209726,
+          "shiny": false
+        },
+        {
+          "id": 59,
+          "item": 576,
+          "level": 100,
+          "moves": [
+            216,
+            431,
+            332,
+            445
+          ],
+          "otId": 4017375411,
+          "personality": 2683955475,
+          "shiny": false
+        }
+      ],
+      "teamSource": "rom"
+    },
+    "2026-12-15": {
+      "at": 1797336120000,
+      "content": "0.1.3",
+      "dayNumber": 8,
+      "end": "abandoned",
+      "result": "lost",
+      "rival": {
+        "v": "new"
+      },
+      "rom": "131961127d0a9963d831b9dd1fd6eb26056fecd7365548d2d8798d1a9799b929",
+      "streak": 7,
+      "team": [
+        {
+          "id": 276,
+          "item": 459,
+          "level": 100,
+          "moves": [
+            365,
+            164,
+            116,
+            156
+          ],
+          "otId": 2764610800,
+          "personality": 937084917,
+          "shiny": false
+        },
+        {
+          "id": 451,
+          "item": 569,
+          "level": 100,
+          "moves": [
+            249,
+            237,
+            40,
+            398
+          ],
+          "otId": 2764610800,
+          "personality": 1178890678,
+          "shiny": false
+        },
+        {
+          "id": 376,
+          "item": 444,
+          "level": 100,
+          "moves": [
+            309,
+            113,
+            89,
+            92
+          ],
+          "otId": 2764610800,
+          "personality": 2297422330,
+          "shiny": false
+        },
+        {
+          "id": 248,
+          "item": 462,
+          "level": 100,
+          "moves": [
+            424,
+            182,
+            231,
+            374
+          ],
+          "otId": 2764610800,
+          "personality": 4114168424,
+          "shiny": false
+        },
+        {
+          "id": 467,
+          "item": 481,
+          "level": 100,
+          "moves": [
+            43,
+            436,
+            83,
+            269
+          ],
+          "otId": 2764610800,
+          "personality": 2836849730,
+          "shiny": false
+        },
+        {
+          "id": 334,
+          "item": 465,
+          "level": 100,
+          "moves": [
+            332,
+            126,
+            218,
+            225
+          ],
+          "otId": 2764610800,
+          "personality": 2318038967,
+          "shiny": false
+        }
+      ],
+      "teamSource": "rom"
+    },
+    "2026-12-17": {
+      "at": 1797508980000,
+      "content": "0.1.4",
+      "dayNumber": 9,
+      "end": "battle",
+      "result": "lost",
+      "rom": "27cc28a775eefd7ead2a8d6b0611f461051aeb00edb4df9d40536e16b4ba78c3",
+      "streak": 1,
+      "team": [
+        {
+          "id": 149,
+          "item": 481,
+          "level": 100,
+          "moves": [
+            401,
+            157,
+            249,
+            351
+          ],
+          "otId": 3545513481,
+          "personality": 2631829805,
+          "shiny": false
+        },
+        {
+          "id": 125,
+          "item": 474,
+          "level": 100,
+          "moves": [
+            182,
+            87,
+            451,
+            164
+          ],
+          "otId": 3545513481,
+          "personality": 2774980912,
+          "shiny": false
+        },
+        {
+          "id": 237,
+          "item": 492,
+          "level": 100,
+          "moves": [
+            116,
+            164,
+            290,
+            167
+          ],
+          "otId": 3545513481,
+          "personality": 1867088189,
+          "shiny": false
+        },
+        {
+          "id": 335,
+          "item": 444,
+          "level": 100,
+          "moves": [
+            363,
+            168,
+            231,
+            240
+          ],
+          "otId": 3545513481,
+          "personality": 1662147910,
+          "shiny": false
+        },
+        {
+          "id": 464,
+          "item": 469,
+          "level": 100,
+          "moves": [
+            406,
+            168,
+            91,
+            57
+          ],
+          "otId": 3545513481,
+          "personality": 2352013384,
+          "shiny": false
+        },
+        {
+          "id": 169,
+          "item": 443,
+          "level": 100,
+          "moves": [
+            241,
+            48,
+            207,
+            332
+          ],
+          "otId": 3545513481,
+          "personality": 3858739709,
+          "shiny": false
+        }
+      ],
+      "teamSource": "rom"
+    },
+    "2026-12-18": {
+      "at": 1797595440000,
+      "content": "0.1.4",
+      "dayNumber": 10,
+      "end": "battle",
+      "result": "lost",
+      "rival": {
+        "v": "pt"
+      },
+      "rom": "27cc28a775eefd7ead2a8d6b0611f461051aeb00edb4df9d40536e16b4ba78c3",
+      "streak": 2,
+      "team": [
+        {
+          "id": 120,
+          "item": 473,
+          "level": 100,
+          "moves": [
+            55,
+            61,
+            148,
+            352
+          ],
+          "otId": 1311081066,
+          "personality": 2148050697,
+          "shiny": false
+        },
+        {
+          "id": 445,
+          "item": 471,
+          "level": 100,
+          "moves": [
+            290,
+            92,
+            104,
+            36
+          ],
+          "otId": 1311081066,
+          "personality": 477602393,
+          "shiny": false
+        },
+        {
+          "id": 377,
+          "item": 459,
+          "level": 100,
+          "moves": [
+            201,
+            359,
+            23,
+            216
+          ],
+          "otId": 1311081066,
+          "personality": 3277202682,
+          "shiny": false
+        },
+        {
+          "id": 342,
+          "item": 481,
+          "level": 100,
+          "moves": [
+            12,
+            240,
+            213,
+            242
+          ],
+          "otId": 1311081066,
+          "personality": 4009032592,
+          "shiny": false
+        },
+        {
+          "id": 34,
+          "item": 437,
+          "level": 100,
+          "moves": [
+            249,
+            53,
+            444,
+            58
+          ],
+          "otId": 1311081066,
+          "personality": 969285120,
+          "shiny": false
+        },
+        {
+          "id": 469,
+          "item": 492,
+          "level": 100,
+          "moves": [
+            247,
+            197,
+            445,
+            237
+          ],
+          "otId": 1311081066,
+          "personality": 1169702340,
+          "shiny": false
+        }
+      ],
+      "teamSource": "rom"
+    },
+    "2026-12-19": {
+      "at": 1797681900000,
+      "content": "0.1.4",
+      "dayNumber": 11,
+      "end": "battle",
+      "result": "lost",
+      "rival": {
+        "v": "new"
+      },
+      "rom": "27cc28a775eefd7ead2a8d6b0611f461051aeb00edb4df9d40536e16b4ba78c3",
+      "streak": 3,
+      "team": [
+        {
+          "id": 372,
+          "item": 469,
+          "level": 100,
+          "moves": [
+            317,
+            92,
+            263,
+            421
+          ],
+          "otId": 3191559171,
+          "personality": 800385881,
+          "shiny": false
+        },
+        {
+          "id": 289,
+          "item": 475,
+          "level": 100,
+          "moves": [
+            290,
+            59,
+            281,
+            218
+          ],
+          "otId": 3191559171,
+          "personality": 3331213224,
+          "shiny": false
+        },
+        {
+          "id": 182,
+          "item": 522,
+          "level": 100,
+          "moves": [
+            104,
+            188,
+            374,
+            218
+          ],
+          "otId": 3191559171,
+          "personality": 2040312617,
+          "shiny": false
+        },
+        {
+          "id": 287,
+          "item": 469,
+          "level": 100,
+          "moves": [
+            351,
+            58,
+            343,
+            164
+          ],
+          "otId": 3191559171,
+          "personality": 4163994175,
+          "shiny": false
+        },
+        {
+          "id": 64,
+          "item": 459,
+          "level": 100,
+          "moves": [
+            263,
+            241,
+            100,
+            219
+          ],
+          "otId": 3191559171,
+          "personality": 2452970656,
+          "shiny": false
+        },
+        {
+          "id": 128,
+          "item": 481,
+          "level": 100,
+          "moves": [
+            237,
+            352,
+            33,
+            58
+          ],
+          "otId": 3191559171,
+          "personality": 299988216,
+          "shiny": false
+        }
+      ],
+      "teamSource": "rom"
+    },
+    "2026-12-20": {
+      "at": 1797768360000,
+      "content": "0.1.4",
+      "dayNumber": 12,
+      "end": "abandoned",
+      "result": "lost",
+      "rival": {
+        "v": "pt"
+      },
+      "rom": "27cc28a775eefd7ead2a8d6b0611f461051aeb00edb4df9d40536e16b4ba78c3",
+      "streak": 4,
+      "team": [
+        {
+          "id": 229,
+          "item": 522,
+          "level": 100,
+          "moves": [
+            214,
+            126,
+            316,
+            168
+          ],
+          "otId": 821369841,
+          "personality": 3043884064,
+          "shiny": false
+        },
+        {
+          "id": 71,
+          "item": 473,
+          "level": 100,
+          "moves": [
+            188,
+            230,
+            202,
+            148
+          ],
+          "otId": 821369841,
+          "personality": 3066682082,
+          "shiny": false
+        },
+        {
+          "id": 187,
+          "item": 569,
+          "level": 100,
+          "moves": [
+            39,
+            290,
+            92,
+            14
+          ],
+          "otId": 821369841,
+          "personality": 3116649353,
+          "shiny": false
+        },
+        {
+          "id": 476,
+          "item": 464,
+          "level": 100,
+          "moves": [
+            216,
+            237,
+            317,
+            393
+          ],
+          "otId": 821369841,
+          "personality": 1256388852,
+          "shiny": false
+        },
+        {
+          "id": 450,
+          "item": 444,
+          "level": 100,
+          "moves": [
+            70,
+            36,
+            216,
+            207
+          ],
+          "otId": 821369841,
+          "personality": 3307362841,
+          "shiny": false
+        },
+        {
+          "id": 323,
+          "item": 442,
+          "level": 100,
+          "moves": [
+            45,
+            290,
+            126,
+            104
+          ],
+          "otId": 821369841,
+          "personality": 2957683711,
+          "shiny": false
+        }
+      ],
+      "teamSource": "rom"
+    }
+  },
+  "game": "dailycintia",
+  "pending": null,
+  "v": 2
+}

@@ -1,33 +1,45 @@
 // Nombres en español de España de especies, objetos y movimientos, calculados desde los ids
-// guardados en el historial. Igual en los cuatro dailies: la tabla se elige por el lector del
-// equipo (history-team.js) y, en la expansión, por la ROM exacta.
-// - "gen3-party" (Red, Gold): tabla oficial de Rojo Fuego ES-ES (ids de Rojo Fuego).
-// - "steven-archive" (Steven, Cintia): tabla sacada de la propia ROM, por SHA-256 de la ROM o,
-//   mientras el historial no lo guarde (paso 8), por juego y versión del pack.
+// guardados en el historial. La tabla se elige, por orden:
+//   1. un pack v2: el `archive/names-es.json` de la versión con la que se jugó el día (el día
+//      guarda `pack.namesHash`; la caché de names guarda cada tabla por ese hash) o el del pack v2
+//      con la misma ROM (`day.rom`);
+//   2. las tablas legadas (runner/legacy/names-es-data.js), congeladas:
+//      - "gen3-party" (Red, Gold): tabla oficial de Rojo Fuego ES-ES (ids de Rojo Fuego).
+//      - "steven-archive" (Steven, Cintia): tabla sacada de la propia ROM, por SHA-256 de la ROM o,
+//        mientras el historial no lo guarde (paso 8), por juego y versión del pack;
+//   3. el `names-es.json` del pack v2 actual del juego.
 // Si un id no está en la tabla se usa el nombre guardado; si tampoco hay, null. No se inventa.
 // Ver docs/names-es.md.
 
-import { EXPANSION_NAMES_ES, GEN3_NAMES_ES } from './names-es-data.js';
+import { EXPANSION_NAMES_ES, GEN3_NAMES_ES } from './legacy/names-es-data.js';
+import { SAME_TEXT_AS } from './legacy/names-same-text.js';
+import { packForGame, packForRom } from './pack-v2.js';
+import { knownNames } from './names-cache.js';
 
-// ROMs con el mismo texto que otra ya tabulada (el pack solo cambió gráficos).
-const SAME_TEXT_AS = {
-  '27cc28a775eefd7ead2a8d6b0611f461051aeb00edb4df9d40536e16b4ba78c3': '131961127d0a9963d831b9dd1fd6eb26056fecd7365548d2d8798d1a9799b929', // Cintia 0.1.4
-  '44b081f8bdb86f3c519b0c2a2950d60ea5ae3c25e54d88a686c98d68fd0f4a6b': '131961127d0a9963d831b9dd1fd6eb26056fecd7365548d2d8798d1a9799b929', // Cintia 0.1.5
-  'd408efbfa90fd68a34fdfec50340f053c80b4b6b028e59baecb3e7149b6dfde8': 'e17e37919fbd9b613b49e024ab4cac2aa62ac44ab2b6ca8bf3473c447d939ab5', // Steven 0.1.12
-  '52ad79a2f9a482fe0c0973b53a2e5ee361bff06b8c7bbf8dd066443372b45791': '131961127d0a9963d831b9dd1fd6eb26056fecd7365548d2d8798d1a9799b929', // Cintia 0.1.6 (modo llorón: mismo texto)
-  'd61fae98567480abcd073e15cb863817ff07986b413513359c50aed6376bb3a4': 'e17e37919fbd9b613b49e024ab4cac2aa62ac44ab2b6ca8bf3473c447d939ab5', // Steven 0.1.13 (modo llorón: mismo texto)
-};
+const isTable = (t) => Boolean(t) && typeof t === 'object' && t.species && t.moves && t.items;
 
-/** Tabla de nombres para un equipo, o null si no hay ninguna para esa ROM. */
-export function namesTableFor({ reader, game = null, content = null, romSha256 = null } = {}) {
+/**
+ * Tabla de nombres para un equipo, o null si no hay ninguna para esa ROM.
+ * `pack`: la referencia que guardó el día (`day.pack`, solo en días de un pack v2).
+ */
+export function namesTableFor({ reader, game = null, content = null, romSha256 = null, pack = null } = {}) {
+  // 1. Pack v2: la tabla de esa versión (por hash) o la del pack v2 con esa ROM.
+  const v2 = knownNames(pack?.namesHash) ?? packForRom(romSha256)?.names ?? null;
+  if (isTable(v2)) return v2;
+  // 2. Tablas legadas.
   if (reader === 'gen3-party') return GEN3_NAMES_ES;
   if (reader !== 'steven-archive') return null;
+  let legacy = null;
   if (romSha256) {
     const known = SAME_TEXT_AS[romSha256] ?? romSha256;
-    return EXPANSION_NAMES_ES.find((t) => t.romSha256 === known) ?? null;
+    legacy = EXPANSION_NAMES_ES.find((t) => t.romSha256 === known) ?? null;
+  } else if (game && content) {
+    legacy = EXPANSION_NAMES_ES.find((t) => t.game === game && t.content === content) ?? null;
   }
-  if (game && content) return EXPANSION_NAMES_ES.find((t) => t.game === game && t.content === content) ?? null;
-  return null;
+  if (legacy) return legacy;
+  // 3. Pack v2 actual del juego.
+  const current = packForGame(game)?.names ?? null;
+  return isTable(current) ? current : null;
 }
 
 function lookup(table, kind, id) {

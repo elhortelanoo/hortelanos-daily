@@ -11,6 +11,7 @@ on:
     paths:
       - runner/battle-end.js
       - runner/rival-variant.js
+      - runner/legacy/**
       - catalog/**
       - scripts/check-rom-coverage.mjs
       - .github/workflows/rom-coverage.yml

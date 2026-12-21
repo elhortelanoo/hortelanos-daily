@@ -155,6 +155,7 @@ function abandonedDay(pending) {
     team: pending.team,
     teamSource: pending.teamSource,
     rival: pending.rival,
+    pack: pending.pack,
   });
 }
 

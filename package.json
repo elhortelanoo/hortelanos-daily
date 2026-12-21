@@ -32,14 +32,17 @@
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
     "test:publish-pack": "node scripts/test-publish-pack.mjs",
     "test:pack-v2": "node scripts/test-pack-v2-schema.mjs",
+    "test:pack-v2-reader": "node scripts/test-pack-v2-reader.mjs",
+    "test:legacy-frozen": "node scripts/test-legacy-frozen.mjs",
+    "test:history-legacy": "node scripts/test-history-legacy.mjs",
     "test:sw-browser": "node scripts/test-sw-browser.mjs",
     "check:web-files": "node scripts/check-web-files.mjs",
     "updater:check": "node scripts/updater-owner.mjs check",
     "updater:set": "node scripts/updater-owner.mjs set",
     "test:updater-owner": "node scripts/test-updater-owner.mjs",
     "publish-pack": "node scripts/publish-pack.mjs",
-    "test:web": "npm run test:stats && npm run test:history && npm run test:protocols && npm run test:ranking-seed && npm run test:streaks && npm run test:countdown && npm run test:slow && npm run test:exit && npm run test:device && npm run test:pad && npm run test:sound && npm run test:install && npm run test:sw && npm run test:offline && npm run test:ranking-cache && npm run test:updater-owner && npm run test:publish-pack && npm run test:pack-v2 && npm run check:web-files",
-    "test": "npm run test:stats && npm run test:history && npm run test:protocols && npm run test:ranking-seed && npm run test:streaks && npm run test:countdown && npm run test:slow && npm run test:exit && npm run test:device && npm run test:pad && npm run test:sound && npm run test:install && npm run test:sw && npm run test:offline && npm run test:ranking-cache && npm run test:rust && npm run test:updater-owner && npm run test:publish-pack && npm run test:pack-v2 && npm run verify"
+    "test:web": "npm run test:stats && npm run test:history && npm run test:protocols && npm run test:ranking-seed && npm run test:streaks && npm run test:countdown && npm run test:slow && npm run test:exit && npm run test:device && npm run test:pad && npm run test:sound && npm run test:install && npm run test:sw && npm run test:offline && npm run test:ranking-cache && npm run test:updater-owner && npm run test:publish-pack && npm run test:pack-v2 && npm run test:pack-v2-reader && npm run test:legacy-frozen && npm run test:history-legacy && npm run check:web-files",
+    "test": "npm run test:stats && npm run test:history && npm run test:protocols && npm run test:ranking-seed && npm run test:streaks && npm run test:countdown && npm run test:slow && npm run test:exit && npm run test:device && npm run test:pad && npm run test:sound && npm run test:install && npm run test:sw && npm run test:offline && npm run test:ranking-cache && npm run test:rust && npm run test:updater-owner && npm run test:publish-pack && npm run test:pack-v2 && npm run test:pack-v2-reader && npm run test:legacy-frozen && npm run test:history-legacy && npm run verify"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.8.4"

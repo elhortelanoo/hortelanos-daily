@@ -49,18 +49,24 @@ Lo mismo con la imagen del jefe de la tarjeta (`runner/sprites/trainers/`): con 
 
 ## Nombres en español con cada pack nuevo
 
-Los nombres de especies, objetos y movimientos del historial salen de tablas estáticas (`runner/names-es-data.js`). Con cada pack nuevo de Steven o Cintia hay que extraer la tabla de su ROM, porque va por SHA-256 de la ROM. Con uno de Red o Gold, hay que comprobar con `scripts/verify-names-es.py` que la ROM sigue llevando las mismas tablas de Rojo Fuego ES-ES. Pasos en [names-es.md](names-es.md#repetir-con-un-pack-nuevo).
+> **Pack v2:** no hace falta nada de lo que sigue. El pack trae `archive/names-es.json` y el lanzador lo lee primero ([PACK-V2.md](PACK-V2.md)). Lo de abajo es para los packs v1 y las tablas legadas, que están **congeladas**.
+
+Los nombres de especies, objetos y movimientos del historial salen de tablas estáticas (`runner/legacy/names-es-data.js`). Con cada pack nuevo de Steven o Cintia hay que extraer la tabla de su ROM, porque va por SHA-256 de la ROM. Con uno de Red o Gold, hay que comprobar con `scripts/verify-names-es.py` que la ROM sigue llevando las mismas tablas de Rojo Fuego ES-ES. Pasos en [names-es.md](names-es.md#repetir-con-un-pack-nuevo).
 
 ## Turnos y PS finales con cada pack nuevo
 
-Al ganar, el historial guarda los turnos del combate y los PS de cada Pokémon (`runner/battle-end.js`). Los PS salen de `gPlayerParty`, que ya está en `archive/symbols.json`. Los turnos salen de `gBattleResults`, que **no** está en los símbolos de los packs actuales: el launcher lo busca en la tabla `BATTLE_RESULTS_BY_ROM`, por SHA-256 de la ROM. Con un pack nuevo (de cualquiera de los cuatro) la tabla no lo conoce y esos días se guardan **sin turnos** (los PS sí). Para recuperarlos hay dos caminos:
+> **Pack v2:** `archive/symbols.json` lleva siempre `gBattleResults` y el manifiesto `battle.turnCountOffset`. No se toca ninguna tabla ([PACK-V2.md](PACK-V2.md)). Lo de abajo es para los packs v1.
+
+Al ganar, el historial guarda los turnos del combate y los PS de cada Pokémon (`runner/battle-end.js`). Los PS salen de `gPlayerParty`, que ya está en `archive/symbols.json`. Los turnos salen de `gBattleResults`, que **no** está en los símbolos de los packs actuales: el launcher lo busca en la tabla `BATTLE_RESULTS_BY_ROM` (`runner/legacy/battle-results.js`, congelada), por SHA-256 de la ROM. Con un pack nuevo (de cualquiera de los cuatro) la tabla no lo conoce y esos días se guardan **sin turnos** (los PS sí). Para recuperarlos hay dos caminos:
 
 - **Mejor:** que el pack añada `gBattleResults` a su `archive/symbols.json` (sale del `.map` de la compilación). El launcher lo usa antes que la tabla, y así un daily nuevo funciona solo con su pack.
 - **Si no:** localizarlo en la ROM nueva viendo subir el contador turno a turno en un combate de práctica (procedimiento en `docs/PLAN-HISTORIAL.md`, sección 12) y añadir la entrada a la tabla.
 
 ## Variante del rival con cada pack nuevo (Daily Cintia y Daily Steven)
 
-El historial guarda qué equipo de CINTIA o qué compañero de STEVEN tocó cada día (`rival: { v }`), y la tarjeta y el Hall of Fame lo usarán como sello. Se reconoce por el **equipo entero** del rival leído de la RAM, comparado con una tabla por ROM en `runner/rival-variant.js` (`RIVAL_VARIANTS_BY_ROM`, clave: SHA-256 de `archive/symbols.json`).
+> **Pack v2:** las variantes van en `rival.variants` del manifiesto y los huecos de `gParties` en `battle.opponentParties`; no se añade nada a las tablas ([PACK-V2.md](PACK-V2.md)). Lo de abajo es para los packs v1 y la tabla `runner/legacy/rival-variants.js`, congelada.
+
+El historial guarda qué equipo de CINTIA o qué compañero de STEVEN tocó cada día (`rival: { v }`), y la tarjeta y el Hall of Fame lo usarán como sello. Se reconoce por el **equipo entero** del rival leído de la RAM, comparado con una tabla por ROM en `runner/legacy/rival-variants.js` (`RIVAL_VARIANTS_BY_ROM`, clave: SHA-256 de `archive/symbols.json`).
 
 - **Con cada pack nuevo de Cintia o Steven** (cambie o no `dailymax_rivals.party`), hay que añadir su entrada a la tabla con las especies de cada variante, o el pack puede traerlas en su `symbols.json` como `rivalVariants: [{ "id": "dp", "species": [442, …] }]`. Sin entrada, esos días se guardan sin variante (sin sello), y no se puede recuperar después. Para que la variante se **dibuje**, su entrada de `RIVAL_VARIANTS_BY_ROM` lleva además `stamp` (`{ species }` con el sprite frontal, o `{ trainers: [...] }` con imágenes de `runner/sprites/trainers/`); las variantes declaradas solo en `symbols.json` se guardan pero no se dibujan.
 - **Comprobarlo jugando** cada variante (práctica con `?seed=` de una fecha que la elija): el equipo leído debe coincidir con la tabla.

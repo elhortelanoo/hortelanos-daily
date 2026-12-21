@@ -132,7 +132,7 @@ await test('formato: 1080×1920 (9:16) por escala entera, paleta de colores GBA 
 });
 
 const font = await import('../runner/pixel-font.js');
-const namesData = await import('../runner/names-es-data.js');
+const namesData = await import('../runner/legacy/names-es-data.js');
 
 await test('fuente de píxeles: glifos de 9 filas del mismo ancho, y todos los nombres de especie de los cuatro juegos se pueden escribir', () => {
   for (const ch of ' ABCDEFGHIJKLMNÑOPQRSTUVWXYZÁÉÍÓÚÜ0123456789.,:\'!?¡¿-/_()+@#♀♂▸') {

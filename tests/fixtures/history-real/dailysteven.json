@@ -1,0 +1,16 @@
+{
+  "days": {
+    "2026-12-09": {
+      "at": null,
+      "content": null,
+      "end": "migrated",
+      "result": "lost",
+      "rom": null,
+      "team": null,
+      "teamSource": null
+    }
+  },
+  "game": "dailysteven",
+  "pending": null,
+  "v": 2
+}

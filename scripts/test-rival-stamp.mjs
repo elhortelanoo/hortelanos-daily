@@ -8,6 +8,7 @@ import { inflateSync } from 'node:zlib';
 
 const S = await import('../runner/rival-stamp.js');
 const V = await import('../runner/rival-variant.js');
+const { RIVAL_VARIANTS_BY_ROM } = await import('../runner/legacy/rival-variants.js');
 const C = await import('../runner/share-card.js');
 const { hallOfFame } = await import('../runner/hall-of-fame.js');
 const { HISTORY_VERSION } = await import('../runner/history.js');
@@ -120,7 +121,7 @@ await test('sin dato, sin sello: día sin rival, id desconocido, ROM sin tabla (
 });
 
 await test('nunca medio sello: si falta una imagen de un entrenador, no hay sello', () => {
-  const real = V.RIVAL_VARIANTS_BY_ROM[STEVEN][0];
+  const real = RIVAL_VARIANTS_BY_ROM[STEVEN][0];
   const saved = real.stamp;
   real.stamp = { trainers: ['steven', 'nadie'] };
   try { assert.equal(S.rivalStampView(dayWith(STEVEN, 'aura'), steven), null); } finally { real.stamp = saved; }

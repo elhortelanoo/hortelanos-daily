@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import { readStevenParty, STEVEN_ARCHIVE_FORMAT, verifyStevenArchive } from '../runner/steven-archive.js';
-import { STEVEN_SPRITE_ROM_SHA256, stevenArchiveIconId, stevenArchiveFrontPath } from '../runner/steven-archive-sprites.js';
+import { stevenArchiveIconId, stevenArchiveFrontPath } from '../runner/steven-archive-sprites.js';
+import { STEVEN_SPRITE_ROM_SHA256 } from '../runner/legacy/sprite-roms.js';
 
 const [referenceRom, ...otherRoms] = STEVEN_SPRITE_ROM_SHA256;
 const ids = Array.from({ length: 386 }, (_, i) => i + 1);

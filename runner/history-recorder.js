@@ -43,6 +43,8 @@ const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
  * @param {(date: string) => number} opts.seedFor  semilla del daily de esa fecha
  * @param {() => Promise<object|null>} opts.loadSymbols  símbolos de RAM del pack
  * @param {object|null} [opts.diskMirror]   espejo en disco (escritorio)
+ * @param {() => object|null} [opts.getPackRef]  referencia del pack v2 (packRef) para guardar en cada día;
+ *   null o ausente con un pack v1: no se guarda nada y el historial queda como siempre
  * @param {(e: {date: string}) => void} [opts.onTeamSaved]  se guardó el equipo de un día (puede llegar tarde)
  */
 function withTimeout(promise, ms) {
@@ -59,6 +61,7 @@ export function createHistoryRecorder({
   seedFor,
   loadSymbols,
   diskMirror = null,
+  getPackRef = null,
   readTeam = readTeamFromEmulator,
   snapshotMemory = snapshotFromEmulator,
   now = () => Date.now(),
@@ -72,6 +75,9 @@ export function createHistoryRecorder({
   let enabled = false;
   let symbolsPromise = null;
   const capturing = new Map();
+  const packOf = () => {
+    try { return getPackRef?.() ?? null; } catch { return null; }
+  };
 
   function symbols() {
     symbolsPromise ??= Promise.resolve()
@@ -79,7 +85,7 @@ export function createHistoryRecorder({
       .then((syms) => {
         // ROM que el launcher no conoce: se avisa en consola en vez de dejar turnos y rival en
         // null en silencio (rom-coverage.js; nunca lanza).
-        warnRomCoverage(reader, syms, manifest?.name || manifest?.id || '');
+        warnRomCoverage(reader, syms, manifest?.name || manifest?.id || '', undefined, manifest);
         return syms;
       })
       .catch((err) => {
@@ -109,7 +115,7 @@ export function createHistoryRecorder({
       }
       if (getEmulator() !== emu) return null; // cambió mientras se leía
       if (team) {
-        attachTeam(date, team, 'rom', syms.romSha256 ?? null, mode);
+        attachTeam(date, team, 'rom', syms.romSha256 ?? null, mode, packOf());
         try { onTeamSaved?.({ date }); } catch (err) { console.warn('Historial: aviso de equipo guardado', err); }
         return team;
       }
@@ -124,7 +130,7 @@ export function createHistoryRecorder({
     const emu = getEmulator();
     if (!emu) return null;
     const syms = await symbols();
-    const layout = battleEndLayout(reader, syms);
+    const layout = battleEndLayout(reader, syms, manifest);
     if (!layout || getEmulator() !== emu) return null;
     let mem;
     try {
@@ -154,7 +160,7 @@ export function createHistoryRecorder({
     const emu = getEmulator();
     if (!emu) return null;
     const syms = await symbols();
-    const layout = rivalLayout(reader, syms);
+    const layout = rivalLayout(reader, syms, manifest);
     if (!layout) return null;
     for (let attempt = 0; attempt <= retries; attempt++) {
       if (getEmulator() !== emu) return null;
@@ -167,7 +173,7 @@ export function createHistoryRecorder({
         console.warn('Historial: no se pudo leer el rival', err);
       }
       if (rival) {
-        attachRival(date, rival, syms?.romSha256 ?? null, mode);
+        attachRival(date, rival, syms?.romSha256 ?? null, mode, packOf());
         return rival;
       }
       if (attempt < retries) await sleep(retryMs);
@@ -230,7 +236,7 @@ export function createHistoryRecorder({
     onBattleStarted({ date, mode: rawMode }) {
       if (!enabled) return;
       const mode = normalizeMode(rawMode);
-      const { history } = startBattle(date, { at: now(), content, mode });
+      const { history } = startBattle(date, { at: now(), content, mode, pack: packOf() });
       captureTeam(date, mode);
       // Solo si este combate es el intento del día (hay pendiente suyo): si la fecha ya tiene un
       // día (p. ej. importado de otro PC), la variante de aquí no es la de ese intento.
@@ -240,7 +246,7 @@ export function createHistoryRecorder({
     onRecorded({ date, mode: rawMode, won, end, dayNumber, streak }) {
       if (!enabled) return;
       const mode = normalizeMode(rawMode);
-      const { history, added } = recordBattleResult(date, { mode, result: won ? 'won' : 'lost', end, at: now(), content, dayNumber, streak });
+      const { history, added } = recordBattleResult(date, { mode, result: won ? 'won' : 'lost', end, at: now(), content, dayNumber, streak, pack: packOf() });
       const saved = dayOf(history, date, mode);
       // Respaldo: si el día se quedó sin equipo y aún hay partida, leerlo ahora.
       if (!saved?.team && end !== 'abandoned') captureTeam(date, mode);

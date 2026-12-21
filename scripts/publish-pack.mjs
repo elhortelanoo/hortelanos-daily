@@ -143,19 +143,19 @@ export function checkPack({ catalogGame, launcher, currentVersion, tagVersion, m
   if (sha) {
     const inBattle = has(tables.battle) || Number.isInteger(symbols?.gBattleResults);
     if (!inBattle) {
-      errors.push(`Falta la ROM ${sha} en BATTLE_RESULTS_BY_ROM (runner/battle-end.js). Sin ella, el historial guarda los dias sin turnos. Anadela, o que el pack declare gBattleResults en archive/symbols.json (docs/CONTENT_RELEASES.md, "Turnos y PS finales").`);
+      errors.push(`Falta la ROM ${sha} en BATTLE_RESULTS_BY_ROM (runner/legacy/battle-results.js, congelada: un pack nuevo debe declarar gBattleResults en archive/symbols.json). Sin ella, el historial guarda los dias sin turnos. Anadela, o que el pack declare gBattleResults en archive/symbols.json (docs/CONTENT_RELEASES.md, "Turnos y PS finales").`);
     }
     if (expansion) {
       const inRival = has(tables.rival) || Array.isArray(symbols?.rivalVariants);
       if (!inRival) {
-        errors.push(`Falta la ROM ${sha} en RIVAL_VARIANTS_BY_ROM (runner/rival-variant.js), o rivalVariants en archive/symbols.json.`);
+        errors.push(`Falta la ROM ${sha} en RIVAL_VARIANTS_BY_ROM (runner/legacy/rival-variants.js, congelada: un pack nuevo declara rivalVariants), o rivalVariants en archive/symbols.json.`);
       }
       // Mismo criterio que el lanzador (namesTableFor): vale la tabla propia o un alias SAME_TEXT_AS.
       const named = typeof tables.hasNames === 'function'
         ? tables.hasNames(sha)
         : (tables.names ?? []).some((t) => t.romSha256 === sha);
       if (!named) {
-        errors.push(`Falta la tabla de nombres de la ROM ${sha} en runner/names-es-data.js (docs/names-es.md, "Repetir con un pack nuevo").`);
+        errors.push(`Falta la tabla de nombres de la ROM ${sha} en runner/legacy/names-es-data.js (docs/names-es.md, "Repetir con un pack nuevo").`);
       }
     } else {
       notes.push('Juego de la familia pokefirered (Red/Gold): sus nombres vienen de la tabla comun de Rojo Fuego ES-ES y no tiene variantes de rival, asi que RIVAL_VARIANTS_BY_ROM y la tabla de nombres por ROM no aplican. Con un pack nuevo hay que pasar scripts/verify-names-es.py.');
@@ -229,9 +229,9 @@ function loadPack(dir) {
 
 async function loadTables() {
   const [{ BATTLE_RESULTS_BY_ROM }, { RIVAL_VARIANTS_BY_ROM }, { EXPANSION_NAMES_ES }, { namesTableFor }] = await Promise.all([
-    import('../runner/battle-end.js'),
-    import('../runner/rival-variant.js'),
-    import('../runner/names-es-data.js'),
+    import('../runner/legacy/battle-results.js'),
+    import('../runner/legacy/rival-variants.js'),
+    import('../runner/legacy/names-es-data.js'),
     import('../runner/names-es.js'),
   ]);
   const hasNames = (romSha256) => Boolean(namesTableFor({ reader: 'steven-archive', romSha256 }));

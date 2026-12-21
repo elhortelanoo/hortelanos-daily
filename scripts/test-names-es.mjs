@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 
 const { namesTableFor, speciesNameEs, moveNameEs, itemNameEs, monNamesEs } = await import('../runner/names-es.js');
-const { GEN3_NAMES_ES, EXPANSION_NAMES_ES } = await import('../runner/names-es-data.js');
+const { GEN3_NAMES_ES, EXPANSION_NAMES_ES } = await import('../runner/legacy/names-es-data.js');
 const { teamReaderFor } = await import('../runner/history-team.js');
 const { SPECIES_NAMES, MOVE_NAMES } = await import('../runner/archive-data.js');
 

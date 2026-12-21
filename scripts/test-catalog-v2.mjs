@@ -17,7 +17,7 @@ test('el catalogo real NO esta activado: schemaVersion 1 y los packs vienen de l
   assert.equal(real.schemaVersion, 1);
   const repos = Object.fromEntries(real.games.map((g) => [g.id, g.content.repo]));
   assert.deepEqual(repos, {
-    dailygold: 'unaisdev/dailygold', dailyred: 'unaisdev/dailyred', dailysteven: 'unaisdev/dailysteven', dailycintia: 'elhortelanoo/dailycintia-content',
+    dailygold: 'elhortelanoo/dailygold', dailyred: 'elhortelanoo/dailyred', dailysteven: 'elhortelanoo/dailysteven', dailycintia: 'elhortelanoo/dailycintia-content',
   });
   assert.ok(real.games.every((g) => g.content.tagPrefix === 'content-v'), 'los lanzadores 3.1.x siguen leyendo content-v*');
   assert.ok(!JSON.stringify(real).includes('hortelanos-rooms'));

@@ -1,0 +1,112 @@
+{
+  "manifestVersion": 2,
+  "id": "dailycintia",
+  "name": "Daily Cintia",
+  "contentVersion": "0.1.6",
+  "modes": [
+    "daily",
+    "lloron"
+  ],
+  "protocolId": "dailymax-conf-v1+status-v1",
+  "rom": {
+    "path": "rom/dailymaximo.gba.gz",
+    "configMagic": "DAILYMAX-CONF-V1",
+    "statusMagic": "DAILYMAX-STATUS1",
+    "configLayout": "seed_u32,wins_u16,battles_u16,daily_u8",
+    "statusLayout": "magic16,seed_u32,phase_u8,result_u8"
+  },
+  "client": {
+    "statsKey": "hortelano:dailycintia:stats",
+    "seedPrefix": "dailycintia:",
+    "bossLabel": "CINTIA",
+    "titleAsset": "assets/maximo.png",
+    "mutedKey": "hortelano:dailycintia:muted"
+  },
+  "archive": {
+    "format": "steven-expansion-v1",
+    "symbols": "archive/symbols.json",
+    "names": "archive/names-es.json",
+    "spriteSet": "expansion-8fb02c6",
+    "speciesMax": 1572
+  },
+  "engine": {
+    "family": "hol-expansion",
+    "gen": 4,
+    "base": "8fb02c6f"
+  },
+  "battle": {
+    "turnCountOffset": 21,
+    "opponentParties": [
+      1,
+      3
+    ]
+  },
+  "rival": {
+    "variants": [
+      {
+        "id": "dp",
+        "label": "Equipo de Diamante y Perla",
+        "stamp": {
+          "species": 423
+        },
+        "species": [
+          442,
+          407,
+          423,
+          448,
+          350,
+          445
+        ]
+      },
+      {
+        "id": "pt",
+        "label": "Equipo de Platino",
+        "stamp": {
+          "species": 468
+        },
+        "species": [
+          442,
+          407,
+          448,
+          468,
+          350,
+          445
+        ]
+      },
+      {
+        "id": "new",
+        "label": "Equipo nuevo",
+        "stamp": {
+          "species": 474
+        },
+        "species": [
+          442,
+          474,
+          471,
+          468,
+          448,
+          445
+        ]
+      }
+    ]
+  },
+  "ui": {
+    "bossImage": "assets/boss.png",
+    "hofRoom": "assets/hof.png",
+    "accent": "#8fb8d8"
+  },
+  "rules": {
+    "minBst": {
+      "daily": 2700,
+      "lloron": 2800
+    },
+    "gen": 4,
+    "legendaryOdds": 8
+  },
+  "compat": {
+    "minLauncherVersion": "3.2.0",
+    "runnerAdapters": [
+      "dailymax-conf-v1+status-v1"
+    ]
+  }
+}

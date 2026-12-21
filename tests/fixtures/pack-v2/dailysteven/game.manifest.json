@@ -1,0 +1,103 @@
+{
+  "manifestVersion": 2,
+  "id": "dailysteven",
+  "name": "Daily Steven",
+  "contentVersion": "0.1.13",
+  "modes": [
+    "daily",
+    "lloron"
+  ],
+  "protocolId": "dailymax-conf-v1+status-v1",
+  "rom": {
+    "path": "rom/dailymaximo.gba.gz",
+    "configMagic": "DAILYMAX-CONF-V1",
+    "statusMagic": "DAILYMAX-STATUS1",
+    "configLayout": "seed_u32,wins_u16,battles_u16,daily_u8",
+    "statusLayout": "magic16,seed_u32,phase_u8,result_u8"
+  },
+  "client": {
+    "statsKey": "hortelano:dailysteven:stats",
+    "seedPrefix": "dailysteven:",
+    "bossLabel": "STEVEN",
+    "titleAsset": "assets/maximo.png",
+    "mutedKey": "hortelano:dailysteven:muted"
+  },
+  "archive": {
+    "format": "steven-expansion-v1",
+    "symbols": "archive/symbols.json",
+    "names": "archive/names-es.json",
+    "spriteSet": "expansion-8fb02c6",
+    "speciesMax": 1572
+  },
+  "engine": {
+    "family": "hol-expansion",
+    "gen": 3,
+    "base": "8fb02c6f"
+  },
+  "battle": {
+    "turnCountOffset": 21,
+    "opponentParties": [
+      1,
+      3
+    ]
+  },
+  "rival": {
+    "variants": [
+      {
+        "id": "aura",
+        "label": "Con AURA",
+        "stamp": {
+          "trainers": [
+            "steven",
+            "aura"
+          ]
+        },
+        "species": [
+          227,
+          346,
+          376,
+          257,
+          277,
+          373
+        ]
+      },
+      {
+        "id": "blasco",
+        "label": "Con BLASCO",
+        "stamp": {
+          "trainers": [
+            "steven",
+            "blasco"
+          ]
+        },
+        "species": [
+          227,
+          376,
+          306,
+          334,
+          282,
+          356
+        ]
+      }
+    ]
+  },
+  "ui": {
+    "bossImage": "assets/boss.png",
+    "hofRoom": "assets/hof.png",
+    "accent": "#8fb8d8"
+  },
+  "rules": {
+    "minBst": {
+      "daily": 2700,
+      "lloron": 2800
+    },
+    "gen": 3,
+    "legendaryOdds": 8
+  },
+  "compat": {
+    "minLauncherVersion": "3.2.0",
+    "runnerAdapters": [
+      "dailymax-conf-v1+status-v1"
+    ]
+  }
+}

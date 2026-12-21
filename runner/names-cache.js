@@ -9,8 +9,10 @@
 // - Si un día referencia un hash que no está (otro PC, historial importado), `prefetchNames` lo
 //   busca en `names/<hash>.json` junto al pack (en la web, publish-pack deja ahí las versiones
 //   anteriores) y solo lo acepta si los bytes dan ese hash.
-// - Escritorio: la copia en `app_data/names/<hash>.json` es del bloque 6.3 (necesita un comando de
-//   Rust). Hasta entonces la caché del escritorio es la de localStorage.
+// - Escritorio: además, cada tabla se copia en `app_data/names/<hash>.json` (comandos de Rust
+//   `save_names_table` / `load_names_table`, que comprueban el hash). `useNamesDisk` enchufa ese
+//   almacén; sin él (web, tests) la caché es la de memoria y localStorage. El disco no tiene el
+//   tope de MAX_STORED, y `prefetchNames` lo mira antes que la red.
 //
 // `knownNames` es síncrona (la usa namesTableFor, que pinta equipos al momento); `prefetchNames`
 // es la que espera a la red, y se llama antes de pintar el historial.
@@ -21,6 +23,17 @@ const MAX_STORED = 12;
 const SHA256_RE = /^[a-f0-9]{64}$/;
 
 const memory = new Map();
+
+/** @type {{ save: (hash: string, text: string) => Promise<unknown>, load: (hash: string) => Promise<string|null> } | null} */
+let disk = null;
+
+/** Enchufa el almacén en disco del escritorio (o lo quita con null). Lo usa shell/desktop.js. */
+export function useNamesDisk(store) {
+  disk = store && typeof store.save === 'function' && typeof store.load === 'function' ? store : null;
+}
+
+// Sin quitar la marca de orden de bytes: el hash es el de los bytes tal cual están en el archivo.
+const textOf = (bytes) => new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes);
 
 function storage() {
   try { return globalThis.localStorage ?? null; } catch { return null; }
@@ -47,10 +60,17 @@ function readIndex(store) {
   } catch { return []; }
 }
 
-/** Apunta una tabla (memoria y localStorage). No hace nada si el hash o la tabla no valen. */
-export function rememberNames(hash, table) {
+/**
+ * Apunta una tabla (memoria, localStorage y, en el escritorio, disco). No hace nada si el hash o la
+ * tabla no valen. `bytes` son los bytes del archivo (el hash lo es de ellos): con ellos se copia al
+ * disco; sin ellos (la tabla ya viene del disco) no se vuelve a escribir.
+ */
+export function rememberNames(hash, table, bytes = null) {
   if (!SHA256_RE.test(hash ?? '') || !isNamesTable(table)) return false;
   memory.set(hash, table);
+  if (disk && bytes) {
+    try { Promise.resolve(disk.save(hash, textOf(bytes))).catch(() => {}); } catch { /* sin disco: queda lo demás */ }
+  }
   const store = storage();
   if (!store) return true;
   try {
@@ -80,21 +100,31 @@ export function knownNames(hash) {
 }
 
 /**
- * Trae las tablas que faltan (por hash) de `<baseUrl>names/<hash>.json`. Solo guarda una si el
- * SHA-256 de sus bytes es el hash pedido. Nunca lanza. Devuelve los hashes que quedaron cargados.
+ * Trae las tablas que faltan (por hash): primero del disco del escritorio, luego de
+ * `<baseUrl>names/<hash>.json`. Solo guarda una si el SHA-256 de sus bytes es el hash pedido.
+ * Nunca lanza. Devuelve los hashes que quedaron cargados.
  */
 export async function prefetchNames(hashes, { baseUrl, fetchFn = globalThis.fetch } = {}) {
   const loaded = [];
   for (const hash of new Set(hashes ?? [])) {
     if (!SHA256_RE.test(hash ?? '')) continue;
     if (knownNames(hash)) { loaded.push(hash); continue; }
+    if (disk) {
+      try {
+        const text = await disk.load(hash);
+        if (typeof text === 'string') {
+          const bytes = new TextEncoder().encode(text);
+          if ((await sha256Hex(bytes)) === hash && rememberNames(hash, JSON.parse(text))) { loaded.push(hash); continue; }
+        }
+      } catch { /* sin copia en disco: se prueba la red */ }
+    }
     if (!baseUrl || !fetchFn) continue;
     try {
       const res = await fetchFn(new URL(`names/${hash}.json`, baseUrl));
       if (!res.ok) continue;
       const bytes = new Uint8Array(await res.arrayBuffer());
       if ((await sha256Hex(bytes)) !== hash) continue;
-      if (rememberNames(hash, JSON.parse(new TextDecoder().decode(bytes)))) loaded.push(hash);
+      if (rememberNames(hash, JSON.parse(new TextDecoder().decode(bytes)), bytes)) loaded.push(hash);
     } catch { /* sin red o archivo dañado: ese día se verá con las tablas legadas o con «#id» */ }
   }
   return loaded;
@@ -103,4 +133,5 @@ export async function prefetchNames(hashes, { baseUrl, fetchFn = globalThis.fetc
 /** Vacía la caché en memoria (tests). */
 export function forgetNames() {
   memory.clear();
+  disk = null;
 }

@@ -49,7 +49,7 @@ export async function loadPackV2({ manifest, packBase, fetchFn = globalThis.fetc
       if (!isNamesTable(table)) throw new Error('names-es.json no tiene species, moves e items');
       names = table;
       namesHash = await sha256Hex(bytes);
-      rememberNames(namesHash, table);
+      rememberNames(namesHash, table, bytes);
     } catch (err) { warn('sin nombres', err); names = null; namesHash = null; }
   }
 

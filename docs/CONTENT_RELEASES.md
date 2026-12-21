@@ -75,3 +75,13 @@ El historial guarda qué equipo de CINTIA o qué compañero de STEVEN tocó cada
 ## Comprobar que el launcher conoce la ROM de un pack
 
 Antes de publicar un pack nuevo, ejecuta `npm run check:roms -- --zip dist/content/<pack>.zip` (también sirve sin `--zip` para ver el último publicado de cada juego). Dice, por juego, si el launcher conoce la ROM (turnos y variante del rival) y, si no, qué tabla hay que tocar. Además, el workflow `rom-coverage` lo ejecuta cada día contra las releases publicadas y, si falla, abre una issue con la etiqueta `rom-no-cubierta` (y la cierra cuando vuelve a ir bien).
+
+## Packs v2 (`manifestVersion: 2`): publicar con `publish-pack`
+
+El flujo es el mismo (botón «Run workflow» de `publish-pack`, siempre pull request hacia `web`), con tres diferencias:
+
+- La release se busca por `content.tagPrefix` en `content.repo`: la versión más alta que no sea borrador y cuya etiqueta sea el prefijo seguido de x.y.z (con el catálogo v2, `<id>-v0.3.0` en `elhortelanoo/hortelanos-rooms`).
+- Un pack v2 no pasa por las tablas por SHA (están congeladas en `runner/legacy/`): `checkPack` comprueba el manifiesto contra `docs/pack-v2.schema.json`, los símbolos, los archivos que nombra, el conjunto de sprites y que el pack no exija un lanzador anterior a la 3.2.0 ni más nuevo que la web.
+- Al aplicar, las tablas de nombres de las versiones anteriores quedan en `games/<id>/names/<hash>.json` (ver `docs/PACK-V2.md`).
+
+El catálogo v2 está preparado pero **sin activar**: mientras no exista `hortelanos-rooms`, los packs siguen saliendo de los repos de `catalog/catalog.json`.

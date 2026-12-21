@@ -1,4 +1,5 @@
 mod error;
+mod names;
 mod packs;
 mod paths;
 mod portable;
@@ -114,6 +115,19 @@ fn save_player_stats(app: AppHandle, key: String, stats: Value) -> AppResult<()>
     stats::save(&app, &key, &stats)
 }
 
+/// Copia de una tabla de nombres de un pack v2 (`archive/names-es.json`) en `app_data/names/<hash>.json`.
+/// `hash` es el SHA-256 de los bytes de `text`. Devuelve si escribió el archivo.
+#[tauri::command]
+fn save_names_table(app: AppHandle, hash: String, text: String) -> AppResult<bool> {
+    names::save(&app, &hash, &text)
+}
+
+/// La tabla de nombres con ese hash, o `None` si no está o ya no da ese hash.
+#[tauri::command]
+fn load_names_table(app: AppHandle, hash: String) -> AppResult<Option<String>> {
+    names::load(&app, &hash)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -132,6 +146,8 @@ pub fn run() {
             open_external_url,
             load_player_stats,
             save_player_stats,
+            save_names_table,
+            load_names_table,
         ])
         .setup(|app| {
             let handle = app.handle().clone();

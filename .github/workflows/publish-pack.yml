@@ -1,6 +1,6 @@
 # Publicar un pack de contenido nuevo en la web: boton «Run workflow» con el parametro «juego».
 # NUNCA publica directamente: deja el resultado en una rama pack/<juego>-<version> y abre un pull request hacia `web`.
-# Pasos: lee la ultima release no borrador del repo del juego (catalog/catalog.json), baja el zip y SHA256SUMS,
+# Pasos: lee la release mas alta no borrador del repo del juego con su tagPrefix (catalog/catalog.json), baja el zip y SHA256SUMS,
 # comprueba el hash, descomprime en games/<id>/, comprueba el pack y pasa los tests. Si algo falla, se detiene y lo dice.
 # Con dry_run (marcado por defecto) solo descarga y comprueba, y deja el informe en la pagina de la ejecucion:
 # no toca games/, ni el catalogo, ni abre pull request.

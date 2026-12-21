@@ -1,0 +1,53 @@
+{
+  "manifestVersion": 2,
+  "id": "dailygold",
+  "name": "Daily Gold",
+  "contentVersion": "0.1.18",
+  "protocolId": "dailyred-conf-v2+status-v1",
+  "rom": {
+    "path": "rom/dailyred.gba.gz",
+    "configMagic": "DAILYRED-CONF-V2",
+    "statusMagic": "DAILYRED-STATUS1",
+    "configLayout": "seed_u32,wins_u16,battles_u16,daily_u8",
+    "statusLayout": "magic16,seed_u32,phase_u8,result_u8"
+  },
+  "client": {
+    "statsKey": "hortelano:dailygold:stats",
+    "seedPrefix": "dailyoro:",
+    "bossLabel": "GOLD",
+    "titleAsset": "assets/gold.png",
+    "mutedKey": "hortelano:dailygold:muted"
+  },
+  "archive": {
+    "symbols": "archive/symbols.json",
+    "names": "archive/names-es.json",
+    "spriteSet": "pokefirered-037335f",
+    "speciesMax": 411
+  },
+  "engine": {
+    "family": "pokefirered",
+    "gen": 3,
+    "base": "037335f"
+  },
+  "battle": {
+    "turnCountOffset": 19
+  },
+  "ui": {
+    "bossImage": "assets/boss.png",
+    "hofRoom": "assets/hof.png",
+    "accent": "#f0c050"
+  },
+  "rules": {
+    "minBst": {
+      "daily": 2850
+    },
+    "gen": 3,
+    "legendaryOdds": 8
+  },
+  "compat": {
+    "minLauncherVersion": "3.2.0",
+    "runnerAdapters": [
+      "dailyred-conf-v2+status-v1"
+    ]
+  }
+}

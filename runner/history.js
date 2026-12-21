@@ -4,6 +4,7 @@
 //   Day = { result: "won"|"lost", end: "battle"|"left"|"abandoned"|"migrated"|null,
 //           at: <ms epoch>|null  (cuándo empezó el combate; si no se sabe, cuándo se registró),
 //           content: "<contentVersion>"|null, rom: "<sha256 de la ROM>"|null,
+//           pack?: { game, contentVersion, spriteSet|null, namesHash|null }  (solo packs v2),
 //           team: [Mon]|null, teamSource: "preview"|"rom"|null,
 //           dayNumber?, streak?, final? }
 //     final (solo victorias) = { turns: int|null, hp: [{ hp, max }|null]|null }: turnos del
@@ -12,6 +13,10 @@
 //     dayNumber y streak (paso 10): número de combate del jugador en ese daily (victorias +
 //     derrotas de las stats) y racha de días tras registrar ese día. Se guardan al registrar
 //     el resultado; solo están si se supieron (los días anteriores no los tienen).
+//     pack (lector v2): de qué pack salen los ids del día. Solo lo guardan los packs v2; un día de un
+//     pack v1 no lo lleva. `namesHash` es el SHA-256 de su names-es.json (runner/names-cache.js) y
+//     `spriteSet` el conjunto de sprites. Para resolver un día: 1) esta referencia, 2) las tablas
+//     legadas por `rom`, 3) los datos del pack actual (runner/pack-v2.js).
 //   Mon = { id, level|null, item: <id>|false|null, moves: [<id>]|null,
 //           personality: u32|null, otId: u32|null, shiny: boolean|null, legacy? }
 //     shiny: el campo del bloque de archivo de Steven/Cintia; null en Red/Gold (se deriva de
@@ -25,7 +30,7 @@
 //     campo se lee como "daily". Un día es único por (fecha, modo): la clave de `days` es la fecha
 //     para daily (como siempre) y "YYYY-MM-DD#lloron" para lloron. Quien solo quiere el daily de
 //     siempre (stats, rachas, Pleno, Pokédex, Hall of Fame, logros, ranking) usa dailyOnly(history).
-//   pending = { date, mode, at, content, rom, team, teamSource } | null
+//   pending = { date, mode, at, content, rom, pack?, team, teamSource } | null
 //     Hay un hueco por modo, para que daily y lloron puedan estar en curso a la vez sin pisarse:
 //     `pending` es el de daily (como siempre) y `pendings` = { lloron: Pending } el de los demás
 //     modos (solo existe si hay alguno). Un pending guardado con mode lloron en `pending` (ramas
@@ -35,6 +40,7 @@
 // v1 (nombres guardados junto a los ids) se migra a v2 al leer. Ver docs/PLAN-HISTORIAL.md.
 
 import { MODE_DAILY, MODE_LLORON, normalizeMode } from './game-mode.js';
+import { normalizePackRef } from './pack-v2.js';
 
 export const HISTORY_VERSION = 2;
 
@@ -253,6 +259,7 @@ export function normalizeDay(raw) {
     ...(positiveInt(raw.streak) ? { streak: raw.streak } : {}),
     ...withFinal(raw, team),
     ...withRival(raw),
+    ...withPack(raw),
   };
 }
 
@@ -261,6 +268,18 @@ export function normalizeRival(raw) {
   if (!raw || typeof raw !== 'object' || typeof raw.v !== 'string') return null;
   return /^[a-z0-9][a-z0-9-]{0,23}$/.test(raw.v) ? { v: raw.v } : null;
 }
+
+// Referencia del pack (solo v2). Sin ella no se añade la clave: un historial de packs v1 queda igual.
+function withPack(raw) {
+  const pack = normalizePackRef(raw?.pack);
+  return pack ? { pack } : {};
+}
+
+// `pack` solo si hay referencia válida, para no escribir claves vacías en historiales de packs v1.
+const packEntry = (pack) => {
+  const clean = normalizePackRef(pack);
+  return clean ? { pack: clean } : {};
+};
 
 function withRival(raw) {
   const rival = normalizeRival(raw?.rival);
@@ -316,6 +335,7 @@ export function normalizePending(raw) {
     team,
     teamSource: team && TEAM_SOURCES.has(raw.teamSource) ? raw.teamSource : null,
     ...withRival(raw),
+    ...withPack(raw),
   };
 }
 
@@ -391,12 +411,12 @@ export function addDay(history, date, entry) {
  * Completa el equipo de un día que no lo tenía. No sustituye un equipo ya guardado.
  * `rom` es la ROM de la que se leyó (el equipo y sus ids son de esa compilación).
  */
-export function completeTeam(history, date, team, teamSource, rom = null, mode = MODE_DAILY) {
+export function completeTeam(history, date, team, teamSource, rom = null, mode = MODE_DAILY, pack = null) {
   const key = dayKey(date, mode);
   const day = history.days[key];
   const clean = normalizeTeam(team);
   if (!day || day.team || !clean || !TEAM_SOURCES.has(teamSource)) return { history, changed: false };
-  const next = { ...day, team: clean, teamSource, rom: normalizeRom(rom) ?? day.rom };
+  const next = { ...day, team: clean, teamSource, rom: normalizeRom(rom) ?? day.rom, ...(day.pack ? {} : packEntry(pack)) };
   return { history: { ...history, days: { ...history.days, [key]: next } }, changed: true };
 }
 
@@ -443,7 +463,10 @@ function newestPending(a, b) {
   if (!b) return a;
   if (b.date > a.date) return b;
   if (b.date === a.date && !a.team && b.team) return a.rival && !b.rival ? { ...b, rival: a.rival } : b;
-  if (b.date === a.date && !a.rival && b.rival) return { ...a, rival: b.rival, rom: a.rom ?? b.rom };
+  if (b.date === a.date && !a.rival && b.rival) {
+    const pack = a.pack ?? b.pack;
+    return { ...a, rival: b.rival, rom: a.rom ?? b.rom, ...(pack ? { pack } : {}) };
+  }
   return a;
 }
 
@@ -475,6 +498,8 @@ export function mergeHistory(a, b, { pending = 'ours' } = {}) {
         teamSource: loser.teamSource,
         content: winner.content ?? loser.content,
         rom: winner.rom ?? loser.rom,
+        // La referencia del pack va con el equipo (sus ids son de ese pack).
+        ...(winner.pack ?? loser.pack ? { pack: winner.pack ?? loser.pack } : {}),
         // El final va con el equipo: es del mismo intento. Si el ganador solo tenía turnos (sin
         // equipo no puede tener PS), manda el del otro, que trae los PS de ese equipo.
         ...(loser.final || winner.final ? { final: loser.final ?? winner.final } : {}),
@@ -514,7 +539,7 @@ export function mergeHistory(a, b, { pending = 'ours' } = {}) {
  * esa fecha no lo sustituye: solo completa el equipo si le faltaba.
  */
 export function setPending(history, date, {
-  at = null, content = null, rom = null, team = null, teamSource = null, mode = MODE_DAILY,
+  at = null, content = null, rom = null, team = null, teamSource = null, mode = MODE_DAILY, pack = null,
 } = {}) {
   if (!isValidDate(date)) throw new HistoryError('bad-date', `Fecha no válida: ${date}`);
   const m = normalizeMode(mode);
@@ -522,8 +547,8 @@ export function setPending(history, date, {
   if (latest && date <= latest) return { history, changed: false };
   const current = pendingOf(history, m);
   if (current && current.date > date) return { history, changed: false };
-  if (current && current.date === date) return completePendingTeam(history, date, team, teamSource, rom, m);
-  const next = normalizePending({ date, at, content, rom, team, teamSource, mode: m });
+  if (current && current.date === date) return completePendingTeam(history, date, team, teamSource, rom, m, pack);
+  const next = normalizePending({ date, at, content, rom, team, teamSource, mode: m, pack });
   if (!next) throw new HistoryError('bad-pending', `Pendiente no válido para ${date}.`);
   return { history: withPending(history, m, next), changed: true };
 }
@@ -532,13 +557,13 @@ export function setPending(history, date, {
  * Variante del rival leída de la RAM: completa el pendiente de esa fecha o, si ya hay resultado,
  * el día. Nunca sustituye una ya guardada.
  */
-export function completeRival(history, date, rival, rom = null, mode = MODE_DAILY) {
+export function completeRival(history, date, rival, rom = null, mode = MODE_DAILY, pack = null) {
   const m = normalizeMode(mode);
   const key = dayKey(date, m);
   const clean = normalizeRival(rival);
   if (!clean) return { history, changed: false };
   // El id solo se entiende con la ROM de la que se leyó: si el destino no la sabía, se apunta.
-  const withRom = (target) => ({ ...target, rival: clean, rom: target.rom ?? normalizeRom(rom) });
+  const withRom = (target) => ({ ...target, rival: clean, rom: target.rom ?? normalizeRom(rom), ...(target.pack ? {} : packEntry(pack)) });
   const current = pendingOf(history, m);
   if (current && current.date === date && !history.days[key]) {
     if (current.rival) return { history, changed: false };
@@ -550,14 +575,14 @@ export function completeRival(history, date, rival, rom = null, mode = MODE_DAIL
 }
 
 /** Completa el equipo del pendiente de esa fecha si le faltaba (lectura que llega tarde). */
-export function completePendingTeam(history, date, team, teamSource, rom = null, mode = MODE_DAILY) {
+export function completePendingTeam(history, date, team, teamSource, rom = null, mode = MODE_DAILY, pack = null) {
   const m = normalizeMode(mode);
   const current = pendingOf(history, m);
   const clean = normalizeTeam(team);
   if (!current || current.date !== date || current.team || !clean || !TEAM_SOURCES.has(teamSource)) {
     return { history, changed: false };
   }
-  const next = { ...current, team: clean, teamSource, rom: normalizeRom(rom) ?? current.rom };
+  const next = { ...current, team: clean, teamSource, rom: normalizeRom(rom) ?? current.rom, ...(current.pack ? {} : packEntry(pack)) };
   return { history: withPending(history, m, next), changed: true };
 }
 
@@ -581,6 +606,7 @@ export function recordDay(history, date, entry) {
       ? { team: pending.team, teamSource: pending.teamSource, rom: pending.rom }
       : { rom: entry?.rom ?? pending?.rom ?? null }),
     rival: pending?.rival ?? entry?.rival ?? null,
+    pack: pending?.pack ?? entry?.pack ?? null,
   };
   const { history: next, added } = addDay(history, date, merged);
   const cleaned = withoutStalePending(next);

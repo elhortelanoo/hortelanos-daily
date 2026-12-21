@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 
 const { romCoverage, warnRomCoverage, coverageWarnings } = await import('../runner/rom-coverage.js');
 const { readWarnings } = await import('../runner/hall-of-fame.js');
-const { BATTLE_RESULTS_BY_ROM } = await import('../runner/battle-end.js');
-const { RIVAL_VARIANTS_BY_ROM } = await import('../runner/rival-variant.js');
+const { BATTLE_RESULTS_BY_ROM } = await import('../runner/legacy/battle-results.js');
+const { RIVAL_VARIANTS_BY_ROM } = await import('../runner/legacy/rival-variants.js');
 
 let passed = 0;
 let failed = 0;

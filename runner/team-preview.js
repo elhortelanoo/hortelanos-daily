@@ -2,9 +2,9 @@
 // can show the six species a date's seed produces, without booting the ROM.
 // Moves / IVs / items still come from the game itself once you play.
 import { BASE_STAT_TOTALS, NUM_SPECIES, SPECIES_NAMES } from './team-preview-data.js';
+import { MIN_TEAM_BASE_STAT_TOTAL } from './legacy/games.js';
 
 const PARTY_SIZE = 6;
-const MIN_TEAM_BASE_STAT_TOTAL = { dailyred: 2700, dailygold: 2850 };
 const LEGENDARY_TEAM_ODDS = 8;
 const MAX_SPECIES_ATTEMPTS = 1000;
 const MAX_TEAM_ATTEMPTS = 1000;

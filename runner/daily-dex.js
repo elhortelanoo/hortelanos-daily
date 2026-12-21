@@ -6,6 +6,7 @@ import { teamView } from './history-view.js';
 import { dailyOnly, historySince } from './history.js';
 import { teamReaderFor } from './history-team.js';
 import { frontSpriteFor } from './sprite-variant.js';
+import { packForGame } from './pack-v2.js';
 
 function addDays(date, days) {
   const d = new Date(`${date}T12:00:00Z`);
@@ -67,7 +68,7 @@ export function dexFor(allHistory, manifest) {
       let e = byId.get(mon.id);
       if (!e) {
         // Sprite normal de la especie (sin shiny ni variantes): es la ficha de la Pokédex.
-        const plain = reader ? frontSpriteFor(reader, { id: mon.id, personality: null, otId: null, shiny: null }) : null;
+        const plain = reader ? frontSpriteFor(reader, { id: mon.id, personality: null, otId: null, shiny: null }, packForGame(manifest?.id)?.spriteSet ?? null) : null;
         e = { id: mon.id, name: mon.species, sprite: plain?.path ?? null, days: 0, wins: 0, first: date, lastWin: null };
         byId.set(mon.id, e);
       }

@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 
 const { evaluatePack, describeResult } = await import('./check-rom-coverage.mjs');
-const { BATTLE_RESULTS_BY_ROM } = await import('../runner/battle-end.js');
-const { RIVAL_VARIANTS_BY_ROM } = await import('../runner/rival-variant.js');
+const { BATTLE_RESULTS_BY_ROM } = await import('../runner/legacy/battle-results.js');
+const { RIVAL_VARIANTS_BY_ROM } = await import('../runner/legacy/rival-variants.js');
 
 let passed = 0;
 let failed = 0;

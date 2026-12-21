@@ -20,6 +20,9 @@ import {
 import { createStatsDiskMirror } from '../shell/desktop.js';
 import { previewTeamForSeed } from './team-preview.js';
 import { createHistoryRecorder } from './history-recorder.js';
+import { isExpansionPack, isPackV2 } from './pack-v2.js';
+import { loadPackV2 } from './pack-loader.js';
+import { prefetchNames } from './names-cache.js';
 import { createCardTrigger } from './card-trigger.js';
 import { historyKeyFor } from './history.js';
 import { loadHistory, attachTeam } from './history-store.js';
@@ -35,8 +38,8 @@ import {
 } from '../shared/ranking-ui.js';
 
 // Games built on the pokeemerald-expansion ROM (archive team read from RAM, no preview fallback).
-const EXPANSION_GAMES = new Set(['dailysteven', 'dailycintia']);
-const isExpansionGame = (id) => EXPANSION_GAMES.has(id);
+// v2 packs declare it (`engine.family`); v1 packs come from the frozen list in runner/legacy/games.js.
+const isExpansionGame = () => isExpansionPack(manifest);
 
 const $ = (id) => document.getElementById(id);
 const app = document.querySelector('.app');
@@ -100,6 +103,8 @@ const fullscreenActive = () => Boolean(document.fullscreenElement) || pseudoFull
 
 let manifest = null;
 let packBase = null;
+/** Entrada del registro de packs v2 (runner/pack-v2.js); null con un pack v1. */
+let packEntry = null;
 let protocol = null;
 let practiceSeed = null;
 let archiveSeed = null;
@@ -421,7 +426,7 @@ let winSubmitPending = null;
 async function publishWinIfNeeded(date, won) {
   // El ranking solo recibe victorias del daily: lloron nunca (ni /win ni nada del ranking-api).
   if (!canPublishToRanking({ won, mode: runMode, practice: Boolean(practiceSeed), simulating }) || !gameId) return;
-  if (isExpansionGame(gameId)) {
+  if (isExpansionGame()) {
     if (date !== today() || (loadInstagramDeclined() && !loadInstagram())) return;
   }
   if (!(await rankingEnabled(gameId))) return;
@@ -429,7 +434,7 @@ async function publishWinIfNeeded(date, won) {
   winSubmitPending = date;
   try {
     const handle = await promptInstagramIfNeeded();
-    if (!handle || (isExpansionGame(gameId) && date !== today())) return;
+    if (!handle || (isExpansionGame() && date !== today())) return;
     // Turnos, vivos y equipo (opcionales): si algo falla, la victoria se envía igualmente sin ellos.
     let extra = {};
     try {
@@ -598,7 +603,7 @@ function watchGame() {
   try { status = readGame?.(); } catch { return; }
   if (!status) return;
   if (practiceSeed) {
-    if (isExpansionGame(gameId) && status.phase === PHASE.FINISHED) {
+    if (isExpansionGame() && status.phase === PHASE.FINISHED) {
       practiceSeed = null;
       const url = new URL(location.href);
       url.searchParams.delete('seed');
@@ -775,7 +780,7 @@ function archiveSpriteFallback() {
 }
 
 function renderArchiveTeam(party) {
-  const isSteven = isExpansionGame(gameId);
+  const isSteven = isExpansionGame();
   const legendaryIds = new Set(isSteven
     ? []
     : previewTeamForSeed(archiveSeed, gameId).filter((m) => m.legendary).map((m) => m.id));
@@ -861,7 +866,7 @@ async function showArchivePreview() {
   } catch (err) {
     if (requestId !== archiveRequest) return;
     console.error(err);
-    if (isExpansionGame(gameId)) {
+    if (isExpansionGame()) {
       ui.archiveStatus.textContent = `No se pudo recuperar el equipo. ${err?.message || err}`;
       return;
     }
@@ -904,7 +909,7 @@ function fightArchiveTeam() {
 async function findArchiveSymbols() {
   const candidates = [];
   if (manifest?.archive?.symbols) candidates.push(new URL(manifest.archive.symbols, packBase));
-  if (!isExpansionGame(gameId)) candidates.push(new URL(`./archive/${gameId}/symbols.json`, import.meta.url));
+  if (!isExpansionGame()) candidates.push(new URL(`./archive/${gameId}/symbols.json`, import.meta.url));
   for (const url of candidates) {
     try {
       const res = await fetch(url);
@@ -916,7 +921,7 @@ async function findArchiveSymbols() {
 
 async function initArchive() {
   if (!ui.archive) return;
-  const isSteven = isExpansionGame(gameId);
+  const isSteven = isExpansionGame();
   if (isSteven && manifest?.archive?.format !== STEVEN_ARCHIVE_FORMAT) return;
   try {
     const symbolsUrl = await findArchiveSymbols();
@@ -1178,6 +1183,10 @@ async function boot() {
     return;
   }
 
+  // Pack v2: sus símbolos, nombres e imágenes entran al registro antes de que nada los consulte.
+  // Con un pack v1 no hace nada y todo sale de las tablas legadas, como siempre.
+  packEntry = isPackV2(manifest) ? await loadPackV2({ manifest, packBase }) : null;
+
   protocol = getProtocolAdapter(manifest.protocolId);
   PHASE = protocol.PHASE;
   RESULT = protocol.RESULT;
@@ -1207,6 +1216,7 @@ async function boot() {
       return res.ok ? res.json() : null;
     },
     diskMirror: await createStatsDiskMirror(historyKeyFor(manifest)),
+    getPackRef: () => packEntry?.ref ?? null,
     onTeamSaved: ({ date }) => { if (date === titleDate) cardTrigger.teamSaved(date); },
   });
   historyRecorder = history;
@@ -1225,6 +1235,12 @@ async function boot() {
   // Antes de settleAbandonedGame: así una partida abandonada se guarda con el equipo
   // que se leyó al empezar el combate.
   await history.ready(loadedStats);
+  // Días de un pack v2 que se jugaron con otra versión de sus nombres: se traen antes de pintar el
+  // historial (namesTableFor es síncrona). Sin días v2 no hace nada.
+  try {
+    const hashes = Object.values(loadHistory().days).map((d) => d.pack?.namesHash).filter(Boolean);
+    if (hashes.length) await prefetchNames(hashes, { baseUrl: packBase });
+  } catch { /* se verán con las tablas legadas o con «#id» */ }
   stats = settleAbandonedGame(loadedStats);
   // Una partida de lloron dejada a medias también gasta el intento de ese modo ese día.
   history.settleAbandoned(MODE_LLORON);

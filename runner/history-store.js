@@ -183,19 +183,20 @@ export function recordBattleResult(date, entry) { // entry.mode: daily por defec
 
 /**
  * Lectura del equipo que llega tarde: completa el pendiente o el día de esa fecha.
- * `rom`: SHA-256 de la ROM de la que se leyó (el de archive/symbols.json).
+ * `rom`: SHA-256 de la ROM de la que se leyó (el de archive/symbols.json). `pack`: la referencia
+ * del pack v2 (runner/pack-v2.js, packRef); null con un pack v1, y entonces no se guarda nada.
  */
-export function attachTeam(date, team, teamSource, rom = null, mode = undefined) {
+export function attachTeam(date, team, teamSource, rom = null, mode = undefined, pack = null) {
   return update((h) => {
-    const pending = completePendingTeam(h, date, team, teamSource, rom, mode);
+    const pending = completePendingTeam(h, date, team, teamSource, rom, mode, pack);
     if (pending.changed) return pending;
-    return completeTeam(h, date, team, teamSource, rom, mode);
+    return completeTeam(h, date, team, teamSource, rom, mode, pack);
   });
 }
 
 /** Variante del rival del combate de esa fecha (pendiente o día). */
-export function attachRival(date, rival, rom = null, mode = undefined) {
-  return update((h) => completeRival(h, date, rival, rom, mode));
+export function attachRival(date, rival, rom = null, mode = undefined, pack = null) {
+  return update((h) => completeRival(h, date, rival, rom, mode, pack));
 }
 
 /** Final del combate ganado (turnos y PS), leído al registrar el resultado. */

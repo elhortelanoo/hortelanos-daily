@@ -53,10 +53,10 @@ export function describeResult(r) {
   if (r.status === 'no-comprobable') return `NO SE PUDO COMPROBAR  ${head}: ${r.detail}`;
   const lines = [`FALTA  ${head}: el launcher no conoce esta ROM y guardaría los días sin ${r.missing.join(' ni ')}.`];
   if (r.missing.includes('turnos')) {
-    lines.push('   Turnos: añade la ROM a BATTLE_RESULTS_BY_ROM en runner/battle-end.js, o que el pack declare gBattleResults en archive/symbols.json.');
+    lines.push('   Turnos: añade la ROM a BATTLE_RESULTS_BY_ROM en runner/legacy/battle-results.js (tabla congelada: solo packs v1), o que el pack declare gBattleResults en archive/symbols.json.');
   }
   if (r.missing.includes('variante del rival')) {
-    lines.push('   Variante del rival: añade la ROM a RIVAL_VARIANTS_BY_ROM en runner/rival-variant.js, o que el pack declare rivalVariants en archive/symbols.json.');
+    lines.push('   Variante del rival: añade la ROM a RIVAL_VARIANTS_BY_ROM en runner/legacy/rival-variants.js (tabla congelada: solo packs v1), o que el pack declare rivalVariants en archive/symbols.json.');
   }
   lines.push(`   Pasos detallados en ${DOCS}.`);
   return lines.join('\n');

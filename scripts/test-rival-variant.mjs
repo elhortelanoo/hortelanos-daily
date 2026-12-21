@@ -20,6 +20,7 @@ globalThis.localStorage = {
 const quiet = console.warn;
 
 const R = await import('../runner/rival-variant.js');
+const { RIVAL_VARIANTS_BY_ROM } = await import('../runner/legacy/rival-variants.js');
 const { teamReaderFor } = await import('../runner/history-team.js');
 const H = await import('../runner/history.js');
 const daily = await import('../runner/daily.js');
@@ -132,7 +133,7 @@ await test('`ev` solo con el equipo entero: ni subconjuntos, ni una especie suel
   const steven = R.rivalLayout('steven-archive', syms(STEVEN));
   assert.equal(R.readRivalFromMemory(memoryWith({ a: ev }), steven), null, 'la ROM de Steven no conoce `ev`');
   // Ningún equipo normal es igual al reservado
-  const keys = R.RIVAL_VARIANTS_BY_ROM[CINTIA].map((v) => [...v.species].sort((x, y) => x - y).join());
+  const keys = RIVAL_VARIANTS_BY_ROM[CINTIA].map((v) => [...v.species].sort((x, y) => x - y).join());
   assert.equal(new Set(keys).size, keys.length);
 });
 
@@ -207,7 +208,7 @@ await test('variantes de un pack: ids repetidos, una sola especie o equipos igua
 });
 
 await test('las tablas por ROM: ids válidos y equipos distintos entre sí', () => {
-  for (const [rom, list] of Object.entries(R.RIVAL_VARIANTS_BY_ROM)) {
+  for (const [rom, list] of Object.entries(RIVAL_VARIANTS_BY_ROM)) {
     assert.match(rom, /^[a-f0-9]{64}$/);
     const keys = list.map((v) => [...v.species].sort((x, y) => x - y).join());
     assert.equal(new Set(keys).size, list.length, 'dos variantes con el mismo equipo');

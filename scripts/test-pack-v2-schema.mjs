@@ -9,11 +9,13 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validate } from './json-schema-lite.mjs';
-import { battleEndLayout, BATTLE_RESULTS_BY_ROM } from '../runner/battle-end.js';
+import { battleEndLayout } from '../runner/battle-end.js';
+import { BATTLE_RESULTS_BY_ROM } from '../runner/legacy/battle-results.js';
 import { FRONT_SPRITE_SETS } from '../runner/front-sprites.js';
 import { teamReaderFor } from '../runner/history-team.js';
 import { getProtocolAdapter, listProtocolIds } from '../runner/protocols/index.js';
-import { RIVAL_VARIANTS_BY_ROM, rivalLayout } from '../runner/rival-variant.js';
+import { rivalLayout } from '../runner/rival-variant.js';
+import { RIVAL_VARIANTS_BY_ROM } from '../runner/legacy/rival-variants.js';
 import { SPECIES_MAX } from '../services/ranking-api/src/seed.js';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));

@@ -19,7 +19,8 @@ globalThis.localStorage = {
 };
 const quiet = console.warn;
 
-const { battleEndLayout, finalHpFor, readBattleEndFromMemory, BATTLE_RESULTS_BY_ROM } = await import('../runner/battle-end.js');
+const { battleEndLayout, finalHpFor, readBattleEndFromMemory } = await import('../runner/battle-end.js');
+const { BATTLE_RESULTS_BY_ROM } = await import('../runner/legacy/battle-results.js');
 const { teamReaderFor } = await import('../runner/history-team.js');
 const { normalizeDay, normalizeHistory, completeFinal, mergeHistory, emptyHistory, addDay } = await import('../runner/history.js');
 const daily = await import('../runner/daily.js');

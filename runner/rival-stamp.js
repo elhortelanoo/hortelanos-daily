@@ -12,6 +12,7 @@
 
 import { variantInfo } from './rival-variant.js';
 import { frontSpritePath } from './front-sprites.js';
+import { packAssetUrl, packForGame, packForRom } from './pack-v2.js';
 import { trainerStampPic } from './trainer-pics.js';
 import { teamReaderFor } from './history-team.js';
 
@@ -28,20 +29,27 @@ const SEAL_COLORS = {
  * Qué dibuja el sello de un día, o null si no hay sello.
  * @param {object} day  día del historial ({ rival: { v }, rom })
  * @param {object} manifest manifest del daily (para el lector de sprites)
- * @returns {{ id: string, label: string, onCard: boolean, parts: Array<{ kind: 'species'|'trainer', path: string }> } | null}
+ * @returns {{ id: string, label: string, onCard: boolean, parts: Array<{ kind: 'species'|'trainer'|'image', path: string }> } | null}
  */
 export function rivalStampView(day, manifest) {
   const id = day?.rival?.v;
   if (typeof id !== 'string' || !id) return null;
-  const info = variantInfo(day.rom ?? null, id);
+  const info = variantInfo(day.rom ?? null, id, null, manifest?.id ?? null);
   const stamp = info?.stamp;
   if (!stamp) return null;
   const parts = [];
   if (Number.isInteger(stamp.species)) {
     const reader = teamReaderFor(manifest);
-    const path = reader ? frontSpritePath(reader, stamp.species) : null;
+    const spriteSet = day.pack?.spriteSet ?? packForRom(day.rom)?.spriteSet ?? packForGame(manifest?.id)?.spriteSet ?? null;
+    const path = reader ? frontSpritePath(reader, stamp.species, spriteSet) : null;
     if (!path) return null;
     parts.push({ kind: 'species', path });
+  }
+  // Imagen del propio pack (`stamp.image`, solo v2): la URL ya sale resuelta dentro de su carpeta.
+  if (typeof stamp.image === 'string') {
+    const path = packAssetUrl(packForRom(day.rom)?.game ?? manifest?.id ?? null, stamp.image);
+    if (!path) return null; // medio sello nunca
+    parts.push({ kind: 'image', path });
   }
   if (Array.isArray(stamp.trainers)) {
     for (const key of stamp.trainers) {

@@ -3,6 +3,9 @@
 // aprobada; si no, null y se usa el fondo liso. Un daily nuevo empieza con el fondo liso.
 // Origen y comprobaciones: backgrounds/hall-of-fame/SOURCE.json.
 
+import { ROOM_BY_GAME } from './legacy/games.js';
+import { packForGame } from './pack-v2.js';
+
 export const HOF_ROOMS = {
   firered: { path: 'backgrounds/hall-of-fame/pokefirered-037335f.png', width: 176, height: 208 },
   emerald: { path: 'backgrounds/hall-of-fame/pokeemerald-6794a61.png', width: 240, height: 272 },
@@ -17,15 +20,11 @@ export const ROOM_SCALE = 2;
 // Juego → sala (decisión de Javier): Red → Rojo Fuego, Gold → Oro, Steven → Esmeralda,
 // Cintia → Platino. Oro y Esmeralda no están en las ROM de los dailies: se dibujan desde los
 // datos de mapa de los juegos originales (pret). Platino es una captura de Javier (sala en 3D).
-const ROOM_BY_GAME = {
-  dailyred: 'firered',
-  dailygold: 'gold',
-  dailysteven: 'emerald',
-  dailycintia: 'platinum',
-};
-
+// La tabla de juegos está congelada en runner/legacy/games.js; un pack v2 trae su sala (`ui.hofRoom`).
 /** Sala del Hall of Fame de un daily, o null si no hay (fondo liso). */
 export function hofRoomFor(gameId) {
-  const key = ROOM_BY_GAME[gameId];
+  const own = packForGame(gameId)?.ui?.hofRoom ?? null;
+  if (own) return { key: gameId, ...own };
+  const key = Object.hasOwn(ROOM_BY_GAME, gameId) ? ROOM_BY_GAME[gameId] : null;
   return key ? { key, ...HOF_ROOMS[key] } : null;
 }

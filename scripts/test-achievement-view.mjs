@@ -9,7 +9,8 @@ const V = await import('../runner/achievement-view.js');
 const { stampsView, newAchievements, noticeText, sinceLabel, ACHIEVEMENT_ICONS, NEXT_HIDDEN_TEXT, HIDDEN_LABEL } = V;
 const { normalizeHistory, HISTORY_VERSION } = await import('../runner/history.js');
 const { teamReaderFor } = await import('../runner/history-team.js');
-const { RIVAL_VARIANTS_BY_ROM, visibleVariantIds } = await import('../runner/rival-variant.js');
+const { RIVAL_VARIANTS_BY_ROM } = await import('../runner/legacy/rival-variants.js');
+const { visibleVariantIds } = await import('../runner/rival-variant.js');
 const { trainerPicFor } = await import('../runner/trainer-pics.js');
 
 let passed = 0;

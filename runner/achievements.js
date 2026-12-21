@@ -229,7 +229,7 @@ function discoverSecrets(ctx) {
   for (const g of ctx.games) {
     for (const [date, day] of Object.entries(g.days)) {
       if (day.result !== 'won' || !day.rival?.v) continue;
-      const variant = variantInfo(day.rom ?? null, day.rival.v);
+      const variant = variantInfo(day.rom ?? null, day.rival.v, null, g.id);
       const a = variant?.achievement;
       if (!a) continue;
       const prev = found.get(a.id);
@@ -251,7 +251,7 @@ const firstTryDate = (g) => g.dates.find((d) => g.days[d].result === 'won' && g.
 function visibleVariants(ctx, g) {
   return cached(ctx, `variants:${g.id}`, () => {
     const ids = new Set();
-    for (const d of g.dates) for (const id of visibleVariantIds(g.days[d].rom)) ids.add(id);
+    for (const d of g.dates) for (const id of visibleVariantIds(g.days[d].rom, g.id)) ids.add(id);
     const won = new Map();
     for (const d of g.wonDates) {
       const v = g.days[d].rival?.v;

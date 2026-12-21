@@ -81,6 +81,11 @@ test('release: ignora borradores y etiquetas ajenas, elige la version mas alta',
   assert.equal(pickRelease(rel, 'content-v').version, '0.1.12');
   assert.equal(pickRelease([{ tag_name: 'content-v1.0.0', draft: true }], 'content-v'), null);
 });
+test('release: una pre-release con version mas alta se ignora', () => {
+  const rel = [{ tag_name: 'content-v0.1.12' }, { tag_name: 'content-v0.2.0', prerelease: true }];
+  assert.equal(pickRelease(rel, 'content-v').version, '0.1.12');
+  assert.equal(pickRelease([rel[1]], 'content-v'), null);
+});
 test('catalogo: solo cambia la version del juego pedido y deja el resto igual', () => {
   const text = '{\n "games": [\n  {\n   "id": "dailygold",\n   "contentVersion": "0.1.17",\n   "blurb": "a\\u00f1o"\n  },\n  {\n   "id": "dailyred",\n   "contentVersion": "0.2.1"\n  }\n ]\n}\n';
   const out = bumpCatalogText(text, 'dailyred', '0.2.3');

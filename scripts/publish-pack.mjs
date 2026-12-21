@@ -56,11 +56,11 @@ export function hashFromSums(text, fileName) {
   return null;
 }
 
-/** La release a publicar: la ultima no borrador cuya etiqueta empieza por el prefijo, por version mas alta. */
+/** La release a publicar: la ultima ni borrador ni pre-release cuya etiqueta empieza por el prefijo, por version mas alta. */
 export function pickRelease(releases, tagPrefix) {
   const candidates = [];
   for (const r of releases) {
-    if (r.draft || typeof r.tag_name !== 'string' || !r.tag_name.startsWith(tagPrefix)) continue;
+    if (r.draft || r.prerelease || typeof r.tag_name !== 'string' || !r.tag_name.startsWith(tagPrefix)) continue;
     const version = r.tag_name.slice(tagPrefix.length);
     if (!parseVersion(version)) continue;
     candidates.push({ release: r, version });

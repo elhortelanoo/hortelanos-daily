@@ -78,7 +78,7 @@ Como un mismo repo reúne las releases de varias rooms, el lanzador (`src-tauri/
 - **El catálogo real no cambia de repo.** `catalog/catalog.json` sigue en `schemaVersion: 1` y apunta a los repos actuales. El catálogo v2 está preparado en `catalog/catalog-v2.preview.json` (lo genera `node scripts/gen-catalog-v2.mjs` y lo vigila `npm run test:catalog-v2`); **ni el escritorio ni la web lo leen**.
 - **No hace falta un `catalog-v2.json` remoto.** El escritorio lee solo el catálogo que lleva empaquetado (`paths::catalog_path`, dentro de los recursos del propio lanzador), y la web el suyo (`catalog/catalog.json` junto a la página); ninguno baja un catálogo de la red. El `catalog.json` que sube `release-launcher.yml` a la release del lanzador es un adjunto informativo que nadie descarga. Un lanzador 3.1.x instalado lee, pues, su catálogo viejo y sus repos viejos hasta que se actualiza; si se actualiza, lee el nuevo.
 - **Para activarlo** (solo cuando `hortelanos-rooms` exista y tenga la primera release de cada pack): copiar `catalog-v2.preview.json` sobre `catalog.json`, subir las versiones del lanzador y publicar. Hasta entonces, los packs siguen viniendo de los repos actuales.
-- Una release marcada como *pre-release* cuenta como cualquier otra, igual que en `publish-pack.mjs` (que la señala en el resumen del pull request); solo los borradores se ignoran.
+- **Las pre-releases y los borradores no se instalan**, ni en el lanzador ni en `publish-pack.mjs` (igual que con `releases/latest`). Publicar un pack como pre-release sirve para probarlo sin que llegue a los jugadores; cuando está listo, se desmarca como pre-release y entonces cuenta.
 
 
 ## Validación de un pack v2

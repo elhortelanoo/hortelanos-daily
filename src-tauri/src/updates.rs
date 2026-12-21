@@ -55,6 +55,8 @@ struct GhRelease {
     assets: Vec<GhAsset>,
     #[serde(default)]
     draft: bool,
+    #[serde(default)]
+    prerelease: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -97,7 +99,8 @@ fn parse_triplet(v: &str) -> Option<(u64, u64, u64)> {
     Some(out)
 }
 
-/// La release a instalar: la de versión más alta, no borrador, cuya etiqueta es `tag_prefix` +
+/// La release a instalar: la de versión más alta, ni borrador ni pre-release (publicar como
+/// pre-release sirve para probar un pack sin que llegue a los jugadores, como con `releases/latest`), cuya etiqueta es `tag_prefix` +
 /// x.y.z. Un repo puede reunir las releases de varias rooms (`dailyred-v0.3.0`,
 /// `dailygold-v0.2.0`…): las de otro prefijo no cuentan, ni una etiqueta como
 /// `dailyred-v0.3.0-rc1` o `dailyred-v2` (la versión tiene que ser exactamente x.y.z).
@@ -108,7 +111,7 @@ fn pick_release<'a>(
 ) -> Option<(&'a GhRelease, String)> {
     releases
         .iter()
-        .filter(|r| !r.draft)
+        .filter(|r| !r.draft && !r.prerelease)
         .filter_map(|r| {
             let version = r.tag_name.strip_prefix(tag_prefix)?;
             let key = parse_triplet(version)?;
@@ -739,6 +742,15 @@ mod tests {
         assert_eq!(picked(&rs, "content-v").as_deref(), Some("content-v0.1.18=0.1.18"));
         assert_eq!(picked(&rs, "otra-v"), None);
         assert_eq!(picked(&[], "content-v"), None);
+    }
+
+    #[test]
+    fn a_prerelease_with_a_higher_version_is_ignored() {
+        let mut pre = release("dailyred-v0.4.0", false);
+        pre.prerelease = true;
+        let rs = vec![release("dailyred-v0.3.0", false), pre.clone()];
+        assert_eq!(picked(&rs, "dailyred-v").as_deref(), Some("dailyred-v0.3.0=0.3.0"));
+        assert_eq!(picked(&[pre], "dailyred-v"), None, "solo hay una pre-release: no hay nada que instalar");
     }
 
     #[test]

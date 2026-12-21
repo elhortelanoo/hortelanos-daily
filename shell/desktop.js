@@ -117,6 +117,22 @@ export async function savePlayerStats(key, stats) {
   return invoke('save_player_stats', { key, stats }, 1500);
 }
 
+/** Copia de una tabla de nombres de un pack v2 en app_data/names/<hash>.json (desktop only). */
+export async function saveNamesTable(hash, text) {
+  return invoke('save_names_table', { hash, text }, 3000);
+}
+
+export async function loadNamesTable(hash) {
+  return invoke('load_names_table', { hash }, 3000);
+}
+
+/** Almacén en disco para runner/names-cache.js; null fuera del escritorio. */
+export async function createNamesDiskStore() {
+  const ready = await whenDesktopReady();
+  if (!ready || !getInvoke()) return null;
+  return { save: saveNamesTable, load: loadNamesTable };
+}
+
 /**
  * @param {string} statsKey
  * @returns {Promise<{ load: () => Promise<object|null>, save: (stats: object) => Promise<void> } | null>}

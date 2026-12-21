@@ -17,12 +17,12 @@ import {
   configureDaily, today, addDays, dailySeed, msUntilTomorrow, loadStats, hydrateStatsFromDisk,
   resultFor, currentStreaks, markBattleStarted, recordResult, settleAbandonedGame,
 } from './daily.js';
-import { createStatsDiskMirror } from '../shell/desktop.js';
+import { createNamesDiskStore, createStatsDiskMirror } from '../shell/desktop.js';
 import { previewTeamForSeed } from './team-preview.js';
 import { createHistoryRecorder } from './history-recorder.js';
 import { isExpansionPack, isPackV2 } from './pack-v2.js';
 import { loadPackV2 } from './pack-loader.js';
-import { prefetchNames } from './names-cache.js';
+import { prefetchNames, useNamesDisk } from './names-cache.js';
 import { createCardTrigger } from './card-trigger.js';
 import { historyKeyFor } from './history.js';
 import { loadHistory, attachTeam } from './history-store.js';
@@ -1185,7 +1185,11 @@ async function boot() {
 
   // Pack v2: sus símbolos, nombres e imágenes entran al registro antes de que nada los consulte.
   // Con un pack v1 no hace nada y todo sale de las tablas legadas, como siempre.
-  packEntry = isPackV2(manifest) ? await loadPackV2({ manifest, packBase }) : null;
+  if (isPackV2(manifest)) {
+    // Escritorio: las tablas de nombres también se copian a app_data/names/<hash>.json.
+    useNamesDisk(await createNamesDiskStore().catch(() => null));
+    packEntry = await loadPackV2({ manifest, packBase });
+  } else packEntry = null;
 
   protocol = getProtocolAdapter(manifest.protocolId);
   PHASE = protocol.PHASE;

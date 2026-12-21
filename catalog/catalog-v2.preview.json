@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 2,
+  "launcher": {
+    "id": "hortelanos-daily",
+    "name": "Hortelano's Daily",
+    "version": "3.1.3",
+    "minProtocolAdapters": [
+      "dailyred-conf-v2+status-v1",
+      "dailymax-conf-v1+status-v1"
+    ]
+  },
+  "games": [
+    {
+      "id": "dailygold",
+      "name": "Daily Gold",
+      "boss": "GOLD",
+      "blurb": "Un combate al d\u00eda contra GOLD.",
+      "contentVersion": "0.1.18",
+      "protocolId": "dailyred-conf-v2+status-v1",
+      "packPath": "games/dailygold",
+      "menu": {
+        "accent": "#f0c050",
+        "sprite": "assets/trainers/gold.png?v=2",
+        "spriteStatic": "assets/trainers/gold.png?v=2",
+        "mascot": "GOLD (Ethan)"
+      },
+      "content": {
+        "repo": "elhortelanoo/hortelanos-rooms",
+        "asset": "dailygold-content.zip",
+        "tagPrefix": "dailygold-v"
+      }
+    },
+    {
+      "id": "dailyred",
+      "name": "Daily Red",
+      "boss": "RED",
+      "blurb": "Un combate al d\u00eda contra RED en la cima del monte.",
+      "contentVersion": "0.2.3",
+      "protocolId": "dailyred-conf-v2+status-v1",
+      "packPath": "games/dailyred",
+      "menu": {
+        "accent": "#e85d5d",
+        "sprite": "assets/trainers/red.png?v=2",
+        "spriteStatic": "assets/trainers/red.png?v=2",
+        "mascot": "RED"
+      },
+      "content": {
+        "repo": "elhortelanoo/hortelanos-rooms",
+        "asset": "dailyred-content.zip",
+        "tagPrefix": "dailyred-v"
+      }
+    },
+    {
+      "id": "dailysteven",
+      "name": "Daily Steven",
+      "boss": "STEVEN",
+      "blurb": "Un combate doble al d\u00eda contra STEVEN y su compa\u00f1ero.",
+      "contentVersion": "0.1.13",
+      "protocolId": "dailymax-conf-v1+status-v1",
+      "packPath": "games/dailysteven",
+      "menu": {
+        "accent": "#8fb8d8",
+        "sprite": "assets/trainers/steven.png?v=1",
+        "spriteStatic": "assets/trainers/steven.png?v=1",
+        "mascot": "STEVEN"
+      },
+      "content": {
+        "repo": "elhortelanoo/hortelanos-rooms",
+        "asset": "dailysteven-content.zip",
+        "tagPrefix": "dailysteven-v"
+      }
+    },
+    {
+      "id": "dailycintia",
+      "name": "Daily Cintia",
+      "boss": "CINTIA",
+      "blurb": "Un combate al d\u00eda contra CINTIA.",
+      "contentVersion": "0.1.6",
+      "protocolId": "dailymax-conf-v1+status-v1",
+      "packPath": "games/dailycintia",
+      "menu": {
+        "accent": "#8fb8d8",
+        "sprite": "assets/trainers/cintia.png?v=1",
+        "spriteStatic": "assets/trainers/cintia.png?v=1",
+        "mascot": "CINTIA"
+      },
+      "content": {
+        "repo": "elhortelanoo/hortelanos-rooms",
+        "asset": "dailycintia-content.zip",
+        "tagPrefix": "dailycintia-v"
+      }
+    }
+  ]
+}

@@ -3,7 +3,7 @@
 // primera victoria contra cada jefe marcada. Cada ficha se abre en grande y desde ahí se
 // genera la tarjeta para compartir (runner/share-card.js). Solo victorias.
 
-import { isDesktop, whenDesktopReady, loadPlayerStats, savePlayerStats, errorText } from './desktop.js';
+import { isDesktop, whenDesktopReady, loadPlayerStats, savePlayerStats, errorText, createNamesDiskStore } from './desktop.js';
 import { loadInstagram } from '../shared/player-profile.js';
 import { hallOfFame, readWarnings } from '../runner/hall-of-fame.js';
 import { cardModel, renderShareCard, downloadCard, darkenColor, CARD_W, CARD_H } from '../runner/share-card.js';
@@ -20,7 +20,7 @@ import { spindaPixels } from '../runner/sprite-variant.js';
 import { createProgressStore, gamesFromCatalog } from './progress-store.js';
 import { isPackV2 } from '../runner/pack-v2.js';
 import { loadPackV2 } from '../runner/pack-loader.js';
-import { prefetchNames } from '../runner/names-cache.js';
+import { prefetchNames, useNamesDisk } from '../runner/names-cache.js';
 
 const $ = (id) => document.getElementById(id);
 const runnerBase = new URL('../runner/', import.meta.url);
@@ -583,6 +583,7 @@ function render() {
 // hace nada y todo sale de las tablas legadas. Nunca lanza.
 async function loadV2Packs(catalog) {
   try {
+    if (catalog.some((g) => g.manifest && isPackV2(g.manifest))) useNamesDisk(await createNamesDiskStore().catch(() => null));
     await Promise.all(catalog.filter((g) => g.manifest && isPackV2(g.manifest) && g.packPath)
       .map((g) => loadPackV2({ manifest: g.manifest, packBase: new URL(`../${g.packPath}/`, import.meta.url).href })));
   } catch (err) { console.warn('Packs v2 del Hall of Fame', err); }

@@ -25,7 +25,7 @@
         "mascot": "GOLD (Ethan)"
       },
       "content": {
-        "repo": "unaisdev/dailygold",
+        "repo": "elhortelanoo/dailygold",
         "asset": "dailygold-content.zip",
         "tagPrefix": "content-v"
       }
@@ -45,7 +45,7 @@
         "mascot": "RED"
       },
       "content": {
-        "repo": "unaisdev/dailyred",
+        "repo": "elhortelanoo/dailyred",
         "asset": "dailyred-content.zip",
         "tagPrefix": "content-v"
       }
@@ -65,7 +65,7 @@
         "mascot": "STEVEN"
       },
       "content": {
-        "repo": "unaisdev/dailysteven",
+        "repo": "elhortelanoo/dailysteven",
         "asset": "dailysteven-content.zip",
         "tagPrefix": "content-v"
       }

@@ -1,0 +1,299 @@
+{
+  "days": {
+    "2026-12-12": {
+      "at": 1797076860000,
+      "content": "0.2.2",
+      "dayNumber": 1,
+      "end": "abandoned",
+      "result": "lost",
+      "rom": null,
+      "streak": 1,
+      "team": null,
+      "teamSource": null
+    },
+    "2026-12-14": {
+      "at": 1797249720000,
+      "content": "0.2.2",
+      "dayNumber": 2,
+      "end": "abandoned",
+      "result": "lost",
+      "rom": "73ab3291d55e52bd5e55ae07d1dfcc921b530969a6ed375355ca3e63053e07ba",
+      "streak": 1,
+      "team": [
+        {
+          "id": 334,
+          "item": 215,
+          "level": 100,
+          "moves": [
+            103,
+            290,
+            126,
+            104
+          ],
+          "otId": 1228369987,
+          "personality": 3561385286,
+          "shiny": null
+        },
+        {
+          "id": 6,
+          "item": 170,
+          "level": 100,
+          "moves": [
+            89,
+            53,
+            70,
+            315
+          ],
+          "otId": 1228369987,
+          "personality": 4176950372,
+          "shiny": null
+        },
+        {
+          "id": 307,
+          "item": 179,
+          "level": 100,
+          "moves": [
+            68,
+            156,
+            241,
+            71
+          ],
+          "otId": 1228369987,
+          "personality": 3749034379,
+          "shiny": null
+        },
+        {
+          "id": 43,
+          "item": 219,
+          "level": 100,
+          "moves": [
+            237,
+            156,
+            331,
+            104
+          ],
+          "otId": 1228369987,
+          "personality": 2923394931,
+          "shiny": null
+        },
+        {
+          "id": 282,
+          "item": 186,
+          "level": 100,
+          "moves": [
+            104,
+            263,
+            64,
+            241
+          ],
+          "otId": 1228369987,
+          "personality": 3796435737,
+          "shiny": null
+        },
+        {
+          "id": 157,
+          "item": 170,
+          "level": 100,
+          "moves": [
+            89,
+            70,
+            126,
+            104
+          ],
+          "otId": 1228369987,
+          "personality": 1487992315,
+          "shiny": null
+        }
+      ],
+      "teamSource": "rom"
+    },
+    "2026-12-16": {
+      "at": 1797422580000,
+      "content": "0.2.2",
+      "dayNumber": 3,
+      "end": "abandoned",
+      "result": "lost",
+      "rom": "73ab3291d55e52bd5e55ae07d1dfcc921b530969a6ed375355ca3e63053e07ba",
+      "streak": 1,
+      "team": [
+        {
+          "id": 324,
+          "item": 212,
+          "level": 100,
+          "moves": [
+            249,
+            189,
+            58,
+            201
+          ],
+          "otId": 13972281,
+          "personality": 825903849,
+          "shiny": null
+        },
+        {
+          "id": 338,
+          "item": 179,
+          "level": 100,
+          "moves": [
+            216,
+            268,
+            209,
+            87
+          ],
+          "otId": 13972281,
+          "personality": 142690050,
+          "shiny": null
+        },
+        {
+          "id": 132,
+          "item": 171,
+          "level": 100,
+          "moves": [
+            144
+          ],
+          "otId": 13972281,
+          "personality": 2108666128,
+          "shiny": null
+        },
+        {
+          "id": 55,
+          "item": 134,
+          "level": 100,
+          "moves": [
+            240,
+            127,
+            237,
+            346
+          ],
+          "otId": 13972281,
+          "personality": 1120060019,
+          "shiny": null
+        },
+        {
+          "id": 241,
+          "item": 180,
+          "level": 100,
+          "moves": [
+            58,
+            216,
+            240,
+            317
+          ],
+          "otId": 13972281,
+          "personality": 2011530708,
+          "shiny": null
+        },
+        {
+          "id": 131,
+          "item": 171,
+          "level": 100,
+          "moves": [
+            70,
+            352,
+            329,
+            218
+          ],
+          "otId": 13972281,
+          "personality": 3370979367,
+          "shiny": null
+        }
+      ],
+      "teamSource": "rom"
+    }
+  },
+  "game": "dailyred",
+  "pending": {
+    "at": 1797509040000,
+    "content": "0.2.3",
+    "date": "2026-12-17",
+    "rom": "c44854a1c38196046119507b2391171d7f68bbcd0d7246d9559c15ba992158ed",
+    "team": [
+      {
+        "id": 180,
+        "item": 208,
+        "level": 100,
+        "moves": [
+          237,
+          280,
+          85,
+          148
+        ],
+        "otId": 3465724759,
+        "personality": 1915194569,
+        "shiny": null
+      },
+      {
+        "id": 143,
+        "item": 217,
+        "level": 100,
+        "moves": [
+          240,
+          237,
+          213,
+          343
+        ],
+        "otId": 3465724759,
+        "personality": 3693328577,
+        "shiny": null
+      },
+      {
+        "id": 150,
+        "item": 170,
+        "level": 100,
+        "moves": [
+          50,
+          244,
+          249,
+          219
+        ],
+        "otId": 3465724759,
+        "personality": 859841733,
+        "shiny": null
+      },
+      {
+        "id": 190,
+        "item": 179,
+        "level": 100,
+        "moves": [
+          28,
+          70,
+          290,
+          237
+        ],
+        "otId": 3465724759,
+        "personality": 3542452439,
+        "shiny": null
+      },
+      {
+        "id": 82,
+        "item": 168,
+        "level": 100,
+        "moves": [
+          192,
+          92,
+          84,
+          240
+        ],
+        "otId": 3465724759,
+        "personality": 2816649975,
+        "shiny": null
+      },
+      {
+        "id": 98,
+        "item": 187,
+        "level": 100,
+        "moves": [
+          291,
+          317,
+          218,
+          240
+        ],
+        "otId": 3465724759,
+        "personality": 3885364860,
+        "shiny": null
+      }
+    ],
+    "teamSource": "rom"
+  },
+  "v": 2
+}

@@ -39,6 +39,7 @@
     "test:legacy-frozen": "node scripts/test-legacy-frozen.mjs",
     "test:history-legacy": "node scripts/test-history-legacy.mjs",
     "test:sw-browser": "node scripts/test-sw-browser.mjs",
+    "test:hof-browser": "node scripts/test-hof-loading-browser.mjs",
     "check:web-files": "node scripts/check-web-files.mjs",
     "updater:check": "node scripts/updater-owner.mjs check",
     "updater:set": "node scripts/updater-owner.mjs set",

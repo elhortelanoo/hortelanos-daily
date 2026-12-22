@@ -552,30 +552,14 @@ pub async fn install_content_pack(
 
     let dest = paths::game_data_dir(app, game_id)?;
     let staging = paths::app_data_root(app)?.join(format!("games/.staging-{game_id}"));
-    if staging.exists() {
-        fs::remove_dir_all(&staging)?;
-    }
-    paths::ensure_dir(&staging)?;
-    extract_zip(&zip_path, &staging)?;
-
-    if !staging.join("game.manifest.json").is_file() {
-        let _ = fs::remove_dir_all(&staging);
-        let _ = fs::remove_file(&zip_path);
-        return Err(AppError::msg(
-            "el zip no contiene game.manifest.json en la raíz del pack",
-        ));
-    }
-
+    let launcher_version = app.package_info().version.to_string();
+    let protocols = catalog.launcher.min_protocol_adapters.unwrap_or_default();
     // Las tablas de nombres con las que se jugó hasta ahora y las del pack nuevo se guardan por su
     // hash antes de sustituir la carpeta, para que el historial siga mostrando lo que se jugó.
-    names::keep_from_pack_quiet(app, &dest);
-    names::keep_from_pack_quiet(app, &staging);
-    if dest.exists() {
-        fs::remove_dir_all(&dest)?;
-    }
-    fs::rename(&staging, &dest)?;
-    packs::write_pack_origin(&dest, "github")?;
-    let _ = fs::remove_file(&zip_path);
+    replace_pack(&zip_path, &staging, &dest, &launcher_version, &protocols, |old, new| {
+        names::keep_from_pack_quiet(app, old);
+        names::keep_from_pack_quiet(app, new);
+    })?;
 
     let status = packs::inspect_pack(app, &game)?;
     Ok(InstallResult {
@@ -584,6 +568,77 @@ pub async fn install_content_pack(
         pack_dir: status.pack_dir,
         sha256: sha,
     })
+}
+
+/// Aviso para un pack que este lanzador no sabe usar. El menú lo enseña tal cual.
+const PACK_NEEDS_UPDATE: &str = "Actualiza Hortelano's Daily para recibir esta versión";
+
+/// Descomprime `zip_path` en `staging` y, solo si este lanzador puede usar el pack, sustituye
+/// `dest`. Con cualquier rechazo `dest` queda como estaba y se borran `staging` y el zip.
+/// `before_swap(dest, staging)` corre cuando el pack ya está aceptado y la carpeta aún no se ha tocado.
+fn replace_pack(
+    zip_path: &Path,
+    staging: &Path,
+    dest: &Path,
+    launcher_version: &str,
+    known_protocols: &[String],
+    before_swap: impl FnOnce(&Path, &Path),
+) -> AppResult<()> {
+    if staging.exists() {
+        fs::remove_dir_all(staging)?;
+    }
+    paths::ensure_dir(staging)?;
+    let accepted = extract_zip(zip_path, staging)
+        .and_then(|()| check_staged_pack(staging, launcher_version, known_protocols));
+    if let Err(e) = accepted {
+        let _ = fs::remove_dir_all(staging);
+        let _ = fs::remove_file(zip_path);
+        return Err(e);
+    }
+
+    before_swap(dest, staging);
+    if dest.exists() {
+        fs::remove_dir_all(dest)?;
+    }
+    fs::rename(staging, dest)?;
+    packs::write_pack_origin(dest, "github")?;
+    let _ = fs::remove_file(zip_path);
+    Ok(())
+}
+
+/// ¿Puede este lanzador usar el pack descomprimido en `staging`? Mismas reglas que
+/// `checkGameCompat` (runner/compat.js): protocolo conocido y, si el pack declara
+/// `compat.minLauncherVersion`, un lanzador igual o más nuevo. Una versión que no es x.y.z
+/// no se puede comparar y se trata como más nueva.
+fn check_staged_pack(
+    staging: &Path,
+    launcher_version: &str,
+    known_protocols: &[String],
+) -> AppResult<()> {
+    let manifest_path = staging.join("game.manifest.json");
+    if !manifest_path.is_file() {
+        return Err(AppError::msg(
+            "el zip no contiene game.manifest.json en la raíz del pack",
+        ));
+    }
+    let manifest: serde_json::Value = serde_json::from_str(&fs::read_to_string(manifest_path)?)?;
+
+    let known_protocol = manifest
+        .get("protocolId")
+        .and_then(|v| v.as_str())
+        .is_some_and(|id| known_protocols.iter().any(|k| k == id));
+    let launcher_is_enough = match manifest.pointer("/compat/minLauncherVersion") {
+        None => true,
+        Some(min) => {
+            let min = min.as_str().and_then(parse_triplet);
+            matches!((min, parse_triplet(launcher_version)), (Some(min), Some(have)) if have >= min)
+        }
+    };
+    if known_protocol && launcher_is_enough {
+        Ok(())
+    } else {
+        Err(AppError::msg(PACK_NEEDS_UPDATE))
+    }
 }
 
 pub(crate) async fn download_file(url: &str, dest: &Path) -> AppResult<()> {
@@ -811,9 +866,129 @@ mod tests {
         assert_eq!(v2.games.len(), real.games.len());
         for g in &v2.games {
             let c = g.content.as_ref().unwrap();
-            assert_eq!(c.repo, "elhortelanoo/hortelanos-rooms");
-            assert_eq!(c.tag_prefix.as_deref(), Some(format!("{}-v", g.id).as_str()));
+            if ["dailysteven", "dailycintia"].contains(&g.id.as_str()) {
+                assert_eq!(c.repo, "elhortelanoo/hortelanos-rooms");
+                assert_eq!(c.tag_prefix.as_deref(), Some(format!("{}-v", g.id).as_str()));
+            } else {
+                assert_eq!(c.repo, format!("elhortelanoo/{}", g.id));
+                assert_eq!(c.tag_prefix.as_deref(), Some("content-v"));
+            }
             assert_eq!(c.asset, format!("{}-content.zip", g.id));
+        }
+    }
+
+    const PROTOCOL: &str = "dailymax-conf-v1+status-v1";
+
+    /// Una carpeta temporal con un pack instalado (0.1.0) y el zip de uno nuevo (0.2.0).
+    struct Swap {
+        root: PathBuf,
+        zip: PathBuf,
+        staging: PathBuf,
+        dest: PathBuf,
+    }
+
+    impl Swap {
+        fn new(name: &str, manifest: serde_json::Value) -> Self {
+            let root = std::env::temp_dir()
+                .join(format!("hd-pack-{name}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&root);
+            let dest = root.join("games/dailycintia");
+            fs::create_dir_all(dest.join("rom")).unwrap();
+            fs::write(dest.join("game.manifest.json"), r#"{"contentVersion":"0.1.0"}"#).unwrap();
+            fs::write(dest.join("rom/old.gba.gz"), b"rom vieja").unwrap();
+
+            let zip = root.join("dailycintia-download.zip");
+            let mut writer = zip::ZipWriter::new(File::create(&zip).unwrap());
+            let options = zip::write::SimpleFileOptions::default();
+            writer.start_file("game.manifest.json", options).unwrap();
+            writer.write_all(manifest.to_string().as_bytes()).unwrap();
+            writer.start_file("rom/new.gba.gz", options).unwrap();
+            writer.write_all(b"rom nueva").unwrap();
+            writer.finish().unwrap();
+
+            let staging = root.join("games/.staging-dailycintia");
+            Self { root, zip, staging, dest }
+        }
+
+        fn run(&self) -> AppResult<()> {
+            replace_pack(&self.zip, &self.staging, &self.dest, "3.2.0", &[PROTOCOL.into()], |old, new| {
+                assert!(old.join("rom/old.gba.gz").is_file(), "la carpeta actual aún no se ha tocado");
+                assert!(new.join("rom/new.gba.gz").is_file());
+            })
+        }
+
+        fn assert_installed(&self) {
+            assert!(self.dest.join("rom/new.gba.gz").is_file());
+            assert!(!self.dest.join("rom/old.gba.gz").exists());
+            assert!(!self.staging.exists() && !self.zip.exists());
+        }
+
+        fn assert_rejected(&self) {
+            assert_eq!(self.run().unwrap_err().to_string(), PACK_NEEDS_UPDATE);
+            assert_eq!(
+                fs::read_to_string(self.dest.join("game.manifest.json")).unwrap(),
+                r#"{"contentVersion":"0.1.0"}"#
+            );
+            assert_eq!(fs::read(self.dest.join("rom/old.gba.gz")).unwrap(), b"rom vieja");
+            assert!(!self.dest.join("rom/new.gba.gz").exists());
+            assert!(!self.dest.join(packs::PACK_ORIGIN_FILE).exists());
+            assert!(!self.staging.exists(), "staging limpio");
+            assert!(!self.zip.exists(), "zip borrado");
+        }
+    }
+
+    impl Drop for Swap {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.root);
+        }
+    }
+
+    fn manifest(protocol: &str, min: Option<&str>) -> serde_json::Value {
+        let mut m = serde_json::json!({ "contentVersion": "0.2.0", "protocolId": protocol, "compat": {} });
+        if let Some(min) = min {
+            m["compat"]["minLauncherVersion"] = min.into();
+        }
+        m
+    }
+
+    #[test]
+    fn a_compatible_pack_replaces_the_installed_one() {
+        for (i, min) in ["3.2.0", "2.2.2", "0.1.0"].into_iter().enumerate() {
+            let swap = Swap::new(&format!("ok{i}"), manifest(PROTOCOL, Some(min)));
+            swap.run().unwrap();
+            swap.assert_installed();
+        }
+    }
+
+    #[test]
+    fn a_pack_without_min_launcher_version_is_installed() {
+        let swap = Swap::new("sin-min", manifest(PROTOCOL, None));
+        swap.run().unwrap();
+        swap.assert_installed();
+    }
+
+    #[test]
+    fn a_pack_that_asks_for_a_newer_launcher_keeps_the_old_one() {
+        for (i, min) in ["3.2.1", "3.3.0", "4.0.0", "3.10.0", "pronto"].into_iter().enumerate() {
+            Swap::new(&format!("nuevo{i}"), manifest(PROTOCOL, Some(min))).assert_rejected();
+        }
+    }
+
+    #[test]
+    fn a_pack_with_an_unknown_protocol_keeps_the_old_one() {
+        Swap::new("protocolo", manifest("dailymax-conf-v9+status-v1", Some("3.2.0"))).assert_rejected();
+        Swap::new("sin-protocolo", serde_json::json!({ "contentVersion": "0.2.0" })).assert_rejected();
+    }
+
+    #[test]
+    fn the_packs_in_the_repo_are_accepted_by_this_launcher() {
+        let catalog: packs::Catalog =
+            serde_json::from_str(include_str!("../../catalog/catalog.json")).unwrap();
+        let protocols = catalog.launcher.min_protocol_adapters.unwrap();
+        let games = Path::new(env!("CARGO_MANIFEST_DIR")).join("../games");
+        for game in &catalog.games {
+            check_staged_pack(&games.join(&game.id), env!("CARGO_PKG_VERSION"), &protocols)
+                .unwrap_or_else(|e| panic!("{}: {e}", game.id));
         }
     }
 

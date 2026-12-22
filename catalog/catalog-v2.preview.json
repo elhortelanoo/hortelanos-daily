@@ -3,7 +3,7 @@
   "launcher": {
     "id": "hortelanos-daily",
     "name": "Hortelano's Daily",
-    "version": "3.1.3",
+    "version": "3.2.0",
     "minProtocolAdapters": [
       "dailyred-conf-v2+status-v1",
       "dailymax-conf-v1+status-v1"
@@ -25,9 +25,9 @@
         "mascot": "GOLD (Ethan)"
       },
       "content": {
-        "repo": "elhortelanoo/hortelanos-rooms",
+        "repo": "elhortelanoo/dailygold",
         "asset": "dailygold-content.zip",
-        "tagPrefix": "dailygold-v"
+        "tagPrefix": "content-v"
       }
     },
     {
@@ -45,9 +45,9 @@
         "mascot": "RED"
       },
       "content": {
-        "repo": "elhortelanoo/hortelanos-rooms",
+        "repo": "elhortelanoo/dailyred",
         "asset": "dailyred-content.zip",
-        "tagPrefix": "dailyred-v"
+        "tagPrefix": "content-v"
       }
     },
     {

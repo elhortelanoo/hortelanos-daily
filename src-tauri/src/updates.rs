@@ -852,29 +852,45 @@ mod tests {
         }
     }
 
+    const ROOMS: &str = "elhortelanoo/hortelanos-rooms";
+
+    /// Cada juego está en su repo de siempre con `content-v` o, solo Steven y Cintia, en rooms.
+    /// Devuelve los juegos que están en rooms.
+    fn check_pointers(catalog: &packs::Catalog) -> Vec<String> {
+        let ids: Vec<&str> = catalog.games.iter().map(|g| g.id.as_str()).collect();
+        assert_eq!(ids, ["dailygold", "dailyred", "dailysteven", "dailycintia"]);
+        let mut in_rooms = Vec::new();
+        for g in &catalog.games {
+            let c = g.content.as_ref().unwrap();
+            let id = g.id.as_str();
+            let (repo, prefix) = if c.repo == ROOMS {
+                assert!(["dailysteven", "dailycintia"].contains(&id), "{id} no puede estar en rooms");
+                in_rooms.push(g.id.clone());
+                (ROOMS.to_string(), format!("{id}-v"))
+            } else if id == "dailycintia" {
+                ("elhortelanoo/dailycintia-content".to_string(), "content-v".to_string())
+            } else {
+                (format!("elhortelanoo/{id}"), "content-v".to_string())
+            };
+            assert_eq!(c.repo, repo, "{id}");
+            assert_eq!(c.tag_prefix.as_deref(), Some(prefix.as_str()), "{id}");
+            assert_eq!(c.asset, format!("{id}-content.zip"), "{id}");
+        }
+        in_rooms
+    }
+
     // El catálogo real y la vista previa v2 se leen con los mismos tipos que usa el lanzador.
     #[test]
     fn the_real_catalog_and_the_v2_preview_both_parse() {
         let real: packs::Catalog =
             serde_json::from_str(include_str!("../../catalog/catalog.json")).unwrap();
-        assert_eq!(real.schema_version, Some(1), "el catálogo real sigue en schemaVersion 1");
-        assert!(real.games.iter().all(|g| g.content.as_ref().unwrap().repo != "elhortelanoo/hortelanos-rooms"));
+        let activated = check_pointers(&real);
+        assert_eq!(real.schema_version, Some(if activated.is_empty() { 1 } else { 2 }));
 
         let v2: packs::Catalog =
             serde_json::from_str(include_str!("../../catalog/catalog-v2.preview.json")).unwrap();
         assert_eq!(v2.schema_version, Some(2));
-        assert_eq!(v2.games.len(), real.games.len());
-        for g in &v2.games {
-            let c = g.content.as_ref().unwrap();
-            if ["dailysteven", "dailycintia"].contains(&g.id.as_str()) {
-                assert_eq!(c.repo, "elhortelanoo/hortelanos-rooms");
-                assert_eq!(c.tag_prefix.as_deref(), Some(format!("{}-v", g.id).as_str()));
-            } else {
-                assert_eq!(c.repo, format!("elhortelanoo/{}", g.id));
-                assert_eq!(c.tag_prefix.as_deref(), Some("content-v"));
-            }
-            assert_eq!(c.asset, format!("{}-content.zip", g.id));
-        }
+        assert_eq!(check_pointers(&v2), ["dailysteven", "dailycintia"]);
     }
 
     const PROTOCOL: &str = "dailymax-conf-v1+status-v1";

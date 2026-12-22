@@ -9,8 +9,12 @@ Cambiada en los mismos sitios que lista `docs/ENTREGA-3.0.1.md`: `package.json`,
 ## Qué cambia
 
 - La 3.2.0 es el primer lanzador que admite packs v2 (`docs/PACK-V2.md`).
-- Catálogo v2 activable por juego, solo `dailysteven` y `dailycintia`. **Sigue sin activar**: `catalog.json` no cambia de repos.
+- Catálogo v2 activable por juego, solo `dailysteven` y `dailycintia`. **Todavía sin activar**: `catalog.json` no cambia de repos.
 - El escritorio no sustituye un pack instalado por otro que pide un lanzador más nuevo o un protocolo que no conoce, y un pack que falla no detiene a los demás.
+
+## Antes de compilar la 3.2.0 de escritorio
+
+**Cintia y Steven tienen que estar activados ANTES de compilar**, porque el catálogo va dentro de la app compilada. Primero se publica en `hortelanos-rooms` una release de cada uno, después `node scripts/gen-catalog-v2.mjs --activate dailycintia,dailysteven` y por último se compila (`docs/PACK-V2.md`, «Orden con la 3.2.0 de escritorio»).
 
 ## Pruebas
 

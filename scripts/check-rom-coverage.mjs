@@ -17,6 +17,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { romCoverage } from '../runner/rom-coverage.js';
 import { teamReaderFor } from '../runner/history-team.js';
+import { pickRelease } from './publish-pack.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DOCS = 'docs/CONTENT_RELEASES.md';
@@ -38,7 +39,7 @@ export function evaluatePack(manifest, symbols, { name } = {}) {
   if (typeof symbols.romSha256 !== 'string' || !symbols.romSha256) {
     return { ...base, status: 'no-comprobable', detail: 'archive/symbols.json no trae romSha256: no se puede saber qué ROM es' };
   }
-  const c = romCoverage(reader, symbols);
+  const c = romCoverage(reader, symbols, manifest);
   const missing = [];
   if (!c.turns) missing.push('turnos');
   if (c.rivalSupported && !c.rival) missing.push('variante del rival');
@@ -110,11 +111,11 @@ async function api(url, accept) {
   return res;
 }
 
-/** Última release publicada (no borrador) cuyo tag empieza por tagPrefix, con el asset pedido. */
-async function latestRelease({ repo, asset, tagPrefix }) {
-  const res = await api(`https://api.github.com/repos/${repo}/releases?per_page=30`, 'application/vnd.github+json');
+/** La release que publicaría publish-pack (pickRelease: la versión más alta, sin borradores ni pre-releases), con el asset pedido. */
+export async function latestRelease({ repo, asset, tagPrefix }) {
+  const res = await api(`https://api.github.com/repos/${repo}/releases?per_page=100`, 'application/vnd.github+json');
   const releases = await res.json();
-  const rel = releases.find((r) => !r.draft && String(r.tag_name).startsWith(tagPrefix));
+  const rel = pickRelease(releases, tagPrefix)?.release;
   if (!rel) throw new CheckError(`no hay ninguna release publicada con tag «${tagPrefix}…» en ${repo}`);
   const a = (rel.assets ?? []).find((x) => x.name === asset);
   if (!a) throw new CheckError(`la release ${rel.tag_name} de ${repo} no tiene el archivo ${asset}`);

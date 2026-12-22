@@ -5,7 +5,8 @@
 // - Con packs v2: los casos de prueba de tests/fixtures/pack-v2/ (los cuatro packs actuales vistos
 //   como v2) y un pack inventado con una ROM que NINGUNA tabla conoce. Si el lector sigue leyendo
 //   sus turnos, su rival, sus nombres y sus sprites, es que ya no depende de las tablas por SHA.
-// - Sin packs v2: los manifiestos reales de games/ (todos v1) se comportan como siempre.
+// - Sin packs v2: los manifiestos v1 congelados de tests/fixtures/pack-v1/ se comportan como siempre.
+// - Los packs reales de games/ pueden ser v1 o v2: se comprueba cada uno según su versión.
 // Lo que se ve de un historial antiguo lo fija test-history-legacy.mjs.
 
 import assert from 'node:assert/strict';
@@ -70,7 +71,10 @@ const fixture = (id) => ({
   manifest: readJson(`tests/fixtures/pack-v2/${id}/game.manifest.json`),
   symbols: readJson(`tests/fixtures/pack-v2/${id}/archive/symbols.json`),
 });
-const v1 = (id) => readJson(`games/${id}/game.manifest.json`);
+const v1 = (id) => readJson(`tests/fixtures/pack-v1/${id}/game.manifest.json`);
+const v1Symbols = (id) => readJson(`tests/fixtures/pack-v1/${id}/archive/symbols.json`);
+const real = (id) => readJson(`games/${id}/game.manifest.json`);
+const realSymbols = (id) => readJson(`games/${id}/archive/symbols.json`);
 
 // Un pack v2 inventado: expansión, ROM desconocida para todas las tablas legadas, dos variantes
 // (una oculta en la tarjeta), turnos en el offset 21 y sprites de la expansión.
@@ -110,7 +114,7 @@ const day = (extra = {}) => ({
 
 // ---------------------------------------------------------------------------- manifiesto
 
-await testFx('isPackV2: solo con manifestVersion >= 2; los manifiestos de games/ (v1) no', () => {
+await testFx('isPackV2: solo con manifestVersion >= 2; los v1 no', () => {
   for (const id of GAMES) {
     assert.equal(P.isPackV2(fixture(id).manifest), true, id);
     assert.equal(P.isPackV2(v1(id)), false, id);
@@ -147,6 +151,25 @@ await testFx('lectores del manifiesto v2: familia, offset, huecos, variantes y s
   assert.equal(P.packOpponentParties(odd), null);
   assert.equal(P.packRivalVariants(odd), null);
   assert.equal(P.packEngineFamily(odd), null);
+});
+
+await test('games/: cada pack real se lee según su versión (v1 o v2)', () => {
+  for (const id of GAMES) {
+    const manifest = real(id);
+    const isV2 = manifest.manifestVersion !== undefined;
+    assert.equal(P.isPackV2(manifest), isV2, id);
+    assert.equal(P.isExpansionPack(manifest), ['dailysteven', 'dailycintia'].includes(id), `${id}: familia`);
+    assert.equal(P.packEngineFamily(manifest), isV2 ? manifest.engine.family : null, id);
+    assert.equal(P.packTurnOffset(manifest), isV2 ? manifest.battle.turnCountOffset : null, id);
+    assert.deepEqual(P.packOpponentParties(manifest), (isV2 && manifest.battle.opponentParties) || null, id);
+    assert.equal(P.packRivalVariants(manifest)?.length ?? null, (isV2 && manifest.rival?.variants.length) || null, id);
+    assert.equal(P.packSpriteSet(manifest), isV2 ? manifest.archive.spriteSet : null, id);
+    if (!isV2) assert.equal(P.packRef(manifest), null, `${id}: un pack v1 no deja referencia en el historial`);
+    else {
+      assert.ok(Object.hasOwn(FS.SPRITE_SETS, manifest.archive.spriteSet), `${id}: conjunto de sprites conocido`);
+      assert.ok(NC.isNamesTable(readJson(`games/${id}/${manifest.archive.names}`)), `${id}: tabla de nombres`);
+    }
+  }
 });
 
 // ---------------------------------------------------------------------------- turnos
@@ -519,11 +542,24 @@ await test('pack-loader: cada pieza falla por separado y sin lanzar; con un pack
 
 // ---------------------------------------------------------------------------- los packs v1 siguen igual
 
+await test('games/: sin registrar ningún pack, los turnos salen del manifiesto y los símbolos reales', () => {
+  for (const id of GAMES) {
+    const manifest = real(id);
+    const reader = teamReaderFor(manifest) ?? 'steven-archive';
+    const sym = realSymbols(id);
+    assert.equal(P.packForGame(id), null);
+    const layout = BE.battleEndLayout(reader, sym, manifest);
+    assert.equal(layout?.turnOffset, manifest.battle?.turnCountOffset ?? (reader === 'gen3-party' ? 0x13 : 0x15), id);
+    const expected = manifest.manifestVersion === undefined ? BATTLE_RESULTS_BY_ROM[sym.romSha256] ?? sym.gBattleResults ?? null : sym.gBattleResults;
+    assert.equal(layout?.battleResults, expected, id);
+  }
+});
+
 await test('sin packs v2 cargados el lector da lo mismo que antes para los cuatro juegos', () => {
   for (const id of GAMES) {
     const manifest = v1(id);
     const reader = teamReaderFor(manifest) ?? 'steven-archive';
-    const sym = readJson(`games/${id}/archive/symbols.json`);
+    const sym = v1Symbols(id);
     assert.equal(P.packForGame(id), null);
     const layout = BE.battleEndLayout(reader, sym, manifest);
     assert.equal(layout?.turnOffset, reader === 'gen3-party' ? 0x13 : 0x15, id);

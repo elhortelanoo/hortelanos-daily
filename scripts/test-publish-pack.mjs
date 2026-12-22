@@ -7,8 +7,9 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import {
   applyPack, bumpCatalogText, checkPack, collectOldNames, compareVersions, FIRST_V2_LAUNCHER, hashFromSums, loadPack, loadV2Context,
-  namesHashOf, parseVersion, pickRelease, sha256, unpackZip,
+  namesHashOf, parseVersion, pickRelease, sha256, unpackZip, writeCatalogVersion,
 } from './publish-pack.mjs';
+import { catalogText, toCatalogV2 } from './gen-catalog-v2.mjs';
 import { LIMITS, crc32, makeZip, readZip, unzipTo } from './zip-lite.mjs';
 
 let ok = 0;
@@ -283,6 +284,21 @@ test('nombres: tres versiones seguidas las conservan todas', () => {
   }
   assert.deepEqual(namesIn(dest), [A, B, C].map((t) => `${hashOf(t)}.json`).sort());
   assert.equal(namesHashOf(dest), hashOf(D));
+});
+
+test('catalogo: al subir un pack se regenera tambien la vista previa v2', () => {
+  const real = JSON.parse(readFileSync(new URL('../catalog/catalog.json', import.meta.url), 'utf8'));
+  for (const before of [real, toCatalogV2(real, ['dailycintia'])]) {
+    const root = freshDir();
+    mkdirSync(join(root, 'catalog'), { recursive: true });
+    writeFileSync(join(root, 'catalog', 'catalog.json'), catalogText(before));
+    writeFileSync(join(root, 'catalog', 'catalog-v2.preview.json'), catalogText(toCatalogV2(before)));
+    writeCatalogVersion({ root, gameId: 'dailycintia', version: '9.9.9' });
+    const after = readFileSync(join(root, 'catalog', 'catalog.json'), 'utf8');
+    const preview = readFileSync(join(root, 'catalog', 'catalog-v2.preview.json'), 'utf8');
+    for (const text of [after, preview]) assert.equal(JSON.parse(text).games.find((g) => g.id === 'dailycintia').contentVersion, '9.9.9');
+    assert.equal(preview, catalogText(toCatalogV2(JSON.parse(after))), 'la que pide gen-catalog-v2 --check');
+  }
 });
 
 console.log(`\n${ok} pruebas ok`);

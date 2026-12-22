@@ -12,6 +12,7 @@ import {
   openExternalUrl,
   errorText,
 } from './desktop.js';
+import { failureNotice, installEach } from './pack-install.js';
 import {
   formatInstagram,
   loadAllTimeRankingInto,
@@ -1085,23 +1086,24 @@ async function refreshUpdates() {
   };
 }
 
+/** Instala los packs pendientes y devuelve el aviso de los que no se han podido ('' si todos). */
 async function installPendingPacks(pending) {
-  if (!pending.length) return false;
+  if (!pending.length) return '';
   updateBusy = true;
   if (updateBtn) updateBtn.disabled = true;
   if (updateLauncherBtn) updateLauncherBtn.disabled = true;
   try {
-    for (const item of pending) {
+    const { installed, failed } = await installEach(pending, async (item) => {
       setUpdateStatus(`Descargando ${item.gameId} ${item.remoteVersion || ''}…`.trim());
       await installContentPack(item.gameId, item.downloadUrl, item.sha256 || null);
-      updatedThisSession.add(item.gameId);
-    }
+    });
+    for (const id of installed) updatedThisSession.add(id);
     const base = await loadCatalogFromFetch();
     const catalog = await enrichFromDesktop(base);
     games = catalog.games;
     catalogReady = true;
     renderList();
-    return true;
+    return failureNotice(failed, (id) => games.find((g) => g.id === id)?.name, errorText);
   } finally {
     updateBusy = false;
     if (updateBtn) updateBtn.disabled = false;
@@ -1120,16 +1122,22 @@ async function syncUpdatesOnOpen() {
   }
   const { pendingContent } = await refreshUpdates();
 
+  let packNotice = '';
   if (pendingContent.length) {
     menuStatus.textContent = 'Actualizando content packs…';
     try {
-      await installPendingPacks(pendingContent);
+      packNotice = await installPendingPacks(pendingContent);
       await refreshUpdates();
-      paintUpdateBar({
-        autoNote: launcherUpdate?.updateAvailable
-          ? `Packs actualizados · launcher ${launcherUpdate.currentVersion} → ${launcherUpdate.latestVersion}`
-          : `Packs actualizados · Desktop v${desktopInfo?.launcherVersion || '?'}`,
-      });
+      menuStatus.textContent = packNotice;
+      if (packNotice) {
+        paintUpdateBar({ autoNote: packNotice });
+      } else {
+        paintUpdateBar({
+          autoNote: launcherUpdate?.updateAvailable
+            ? `Packs actualizados · launcher ${launcherUpdate.currentVersion} → ${launcherUpdate.latestVersion}`
+            : `Packs actualizados · Desktop v${desktopInfo?.launcherVersion || '?'}`,
+        });
+      }
     } catch (err) {
       menuStatus.textContent = errorText(err);
       setUpdateStatus(touchQuery.matches ? 'Fallo al actualizar packs' : 'Fallo al actualizar packs — pulsa U para reintentar');
@@ -1152,6 +1160,8 @@ async function syncUpdatesOnOpen() {
     return;
   }
   await installLauncher();
+  // Si el launcher no se ha actualizado ni ha fallado, el aviso de los packs sigue a la vista.
+  if (packNotice && updateManualBtn?.hidden !== false) menuStatus.textContent = packNotice;
 }
 
 /** Plain-Spanish explanation for the errors the self-update can produce. */
@@ -1273,9 +1283,9 @@ async function applyUpdates() {
   }
 
   try {
-    await installPendingPacks(pending);
+    const packNotice = await installPendingPacks(pending);
     await refreshUpdates();
-    menuStatus.textContent = 'Packs actualizados.';
+    menuStatus.textContent = packNotice || 'Packs actualizados.';
   } catch (err) {
     menuStatus.textContent = errorText(err);
     setUpdateStatus('Fallo al actualizar packs');

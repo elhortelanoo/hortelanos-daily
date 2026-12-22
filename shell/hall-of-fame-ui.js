@@ -40,7 +40,9 @@ const ui = {
 };
 
 let getCatalog = () => [];
-let state = { games: [], data: {}, tab: null, entry: null, view: 'hof', achNotice: undefined };
+let state = { games: [], data: {}, tab: null, entry: null, view: 'hof', achNotice: undefined, loading: false, loadError: null };
+// Cada apertura tiene su número: una carga que termina después de otra apertura no pinta nada.
+let openSeq = 0;
 
 // Qué logros ya se habían visto (solo estado de interfaz, no es progreso): para avisar de los nuevos.
 const SEEN_KEY = 'hortelano:achievements:seen';
@@ -560,9 +562,26 @@ function renderWarnings(game) {
   ui.warning.hidden = list.length === 0;
 }
 
+// Mientras no está el historial solo cambian la vista y la pestaña elegidas; se pintan al terminar.
+function renderPending() {
+  ui.note.textContent = '';
+  if (ui.warning) ui.warning.hidden = true;
+  ui.detail.hidden = true;
+  ui.list.hidden = false;
+  ui.list.replaceChildren(el('p', 'hof-empty', state.loadError ?? 'Cargando…'));
+  const body = ui.list.closest('.hof-body');
+  body?.classList.remove('hof-body-room');
+  if (body) body.style.backgroundImage = '';
+}
+
 function render() {
   closeSheet();
   renderViews();
+  if (state.loading || state.loadError) {
+    renderTabs();
+    renderPending();
+    return;
+  }
   renderWarnings(state.games.find((g) => g.id === state.tab));
   renderTabs();
   const game = state.games.find((g) => g.id === state.tab);
@@ -601,31 +620,38 @@ async function prefetchV2Names(catalog, data) {
 }
 
 async function open() {
+  const seq = ++openSeq;
   const catalog = getCatalog();
   const keys = gamesFromCatalog(catalog);
   state.games = catalog.filter((g) => g.manifest && keys.some((k) => k.id === g.manifest.id))
     .map((g) => ({ id: g.manifest.id, name: g.name || g.manifest.name, boss: g.boss, manifest: g.manifest }));
-  ui.list.replaceChildren(el('p', 'hof-empty', 'Cargando…'));
+  if (!state.games.some((g) => g.id === state.tab)) state.tab = state.games[0]?.id ?? null;
+  state.entry = null;
+  state.achNotice = undefined; // el aviso de logros nuevos se calcula una vez por apertura
+  state.loading = true;
+  state.loadError = null;
+  render();
   if (!ui.modal.open) ui.modal.showModal();
   await loadV2Packs(catalog);
   try {
     const progress = await store();
     const all = await progress.readAll(keys);
-    state.data = Object.fromEntries(state.games.map((g) => [g.id, {
+    const data = Object.fromEntries(state.games.map((g) => [g.id, {
       stats: all[g.id]?.stats ?? null,
       history: all[g.id]?.history ?? { days: {} },
       diskError: all[g.id]?.diskError ?? null,
       blocked: all[g.id]?.blocked ?? null,
     }]));
-    await prefetchV2Names(catalog, state.data);
+    await prefetchV2Names(catalog, data);
+    if (seq !== openSeq) return;
+    state.data = data;
   } catch (err) {
-    ui.list.replaceChildren(el('p', 'hof-empty', `No se pudo leer el historial: ${errorText(err)}`));
-    return;
+    if (seq !== openSeq) return;
+    state.loadError = `No se pudo leer el historial: ${errorText(err)}`;
   }
-  if (!state.games.some((g) => g.id === state.tab)) state.tab = state.games[0]?.id ?? null;
-  state.entry = null;
-  state.achNotice = undefined; // el aviso de logros nuevos se calcula una vez por apertura
-  render();
+  state.loading = false;
+  // Cerrado durante la carga: no se pinta (Logros daría por vistos los avisos nuevos).
+  if (ui.modal.open) render();
 }
 
 /** ¿Está abierta la pantalla? (el menú no debe reaccionar a las teclas mientras tanto) */

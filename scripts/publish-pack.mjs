@@ -23,6 +23,7 @@ import { join, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { isNamesTable } from '../runner/names-cache.js';
+import { catalogText, toCatalogV2 } from './gen-catalog-v2.mjs';
 import { validate } from './json-schema-lite.mjs';
 import { unzipTo } from './zip-lite.mjs';
 
@@ -78,6 +79,18 @@ export function bumpCatalogText(text, gameId, newVersion) {
   const m = re.exec(text);
   if (!m) throw new Error(`El catalogo no tiene contentVersion para ${gameId}`);
   return text.slice(0, m.index) + m[1] + newVersion + m[3] + text.slice(m.index + m[0].length);
+}
+
+/**
+ * Sube contentVersion en catalog/catalog.json y, en el mismo cambio, regenera la vista previa v2
+ * (catalog/catalog-v2.preview.json), que si no se quedaría con la versión anterior.
+ */
+export function writeCatalogVersion({ root, gameId, version }) {
+  const catalogPath = join(root, 'catalog', 'catalog.json');
+  const next = bumpCatalogText(readFileSync(catalogPath, 'utf8'), gameId, version);
+  const preview = catalogText(toCatalogV2(JSON.parse(next)));
+  writeFileSync(catalogPath, next);
+  writeFileSync(join(root, 'catalog', 'catalog-v2.preview.json'), preview);
 }
 
 // ---------- comprobaciones ----------
@@ -449,9 +462,7 @@ async function main() {
   const summaryPath = sIdx >= 0 ? args[sIdx + 1] : null;
   if (!game) throw new Error('Uso: node scripts/publish-pack.mjs <juego> [--dry-run] [--summary <archivo.md>]');
 
-  const catalogPath = join(ROOT, 'catalog', 'catalog.json');
-  const catalogText = readFileSync(catalogPath, 'utf8');
-  const catalog = JSON.parse(catalogText);
+  const catalog = readJson(join(ROOT, 'catalog', 'catalog.json'));
   const catalogGame = catalog.games.find((g) => g.id === game);
   if (!catalogGame) throw new Error(`"${game}" no esta en catalog/catalog.json. Juegos: ${catalog.games.map((g) => g.id).join(', ')}.`);
   if (!catalogGame.content?.repo) throw new Error(`${game} no tiene content.repo en el catalogo.`);
@@ -478,7 +489,7 @@ async function main() {
     // Aplicar: sustituir el pack entero (sin dejar archivos viejos) y subir contentVersion en el catalogo.
     const dest = join(ROOT, catalogGame.packPath);
     const { keptNames } = applyPack({ dest, fetchedDir: fetched.dir });
-    writeFileSync(catalogPath, bumpCatalogText(catalogText, game, fetched.version));
+    writeCatalogVersion({ root: ROOT, gameId: game, version: fetched.version });
     console.log(`Aplicado: ${catalogGame.packPath} ahora es ${fetched.version}.`);
     if (keptNames.length) console.log(`Tablas de nombres de versiones anteriores conservadas en ${catalogGame.packPath}/names/: ${keptNames.join(', ')}.`);
   } finally {

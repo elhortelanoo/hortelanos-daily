@@ -8,6 +8,7 @@ on:
       - sw.js
       - scripts/test-sw-browser.mjs
       - scripts/sw-test-server.mjs
+      - scripts/test-hof-loading-browser.mjs
       - .github/workflows/sw-browser.yml
       - .github/workflows/publish-pack.yml
       - shell/**
@@ -28,3 +29,5 @@ jobs:
           node-version: 22
       - run: npm i --no-save puppeteer-core --no-audit --no-fund
       - run: CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)" npm run test:sw-browser
+      - name: Hall of Fame con carga lenta
+        run: CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)" npm run test:hof-browser

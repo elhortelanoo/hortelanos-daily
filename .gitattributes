@@ -1,0 +1,4 @@
+# Los .json de los packs y del catálogo van siempre en LF: el historial busca las tablas de nombres
+# por el SHA-256 de sus bytes, y un checkout de Windows con CRLF lo cambiaría.
+games/**/*.json text eol=lf
+catalog/**/*.json text eol=lf

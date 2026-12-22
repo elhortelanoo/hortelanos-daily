@@ -64,22 +64,38 @@ Las tablas por SHA no se borran: el historial de días pasados las necesita. Est
 
 ## Distribución
 
-Los packs v2 se publican como **releases del repo `elhortelanoo/hortelanos-rooms`** (público), con etiqueta `<id>-v<versión>` (por ejemplo `dailyred-v0.3.0`) y el asset `<id>-content.zip`. El catálogo `schemaVersion: 2` lo declara así:
+Los packs de **`dailysteven` y `dailycintia`** se publican como **releases del repo `elhortelanoo/hortelanos-rooms`** (público), con etiqueta `<id>-v<versión>` (por ejemplo `dailycintia-v0.1.7`) y el asset `<id>-content.zip`. El catálogo `schemaVersion: 2` lo declara así:
 
 ```json
-"content": { "repo": "elhortelanoo/hortelanos-rooms", "tagPrefix": "dailyred-v", "asset": "dailyred-content.zip" }
+"content": { "repo": "elhortelanoo/hortelanos-rooms", "tagPrefix": "dailycintia-v", "asset": "dailycintia-content.zip" }
 ```
 
-Como un mismo repo reúne las releases de varias rooms, el lanzador (`src-tauri/src/updates.rs`) y `publish-pack.mjs` listan las releases de `content.repo`, se quedan con las que empiezan por su `tagPrefix` **seguido de una versión x.y.z exacta** y eligen la más alta que no sea borrador. `dailyred-v0.3.0-rc1`, `dailyred-v2` o la etiqueta de otra room no cuentan. Los repos de los packs actuales se congelan: los lanzadores 3.1.x siguen leyendo su última release.
+`dailyred` y `dailygold` **no se mueven**: siguen en `elhortelanoo/dailyred` y `elhortelanoo/dailygold` con etiqueta `content-v<versión>`, también dentro de un catálogo `schemaVersion: 2`. La activación es por juego.
+
+Como un mismo repo reúne las releases de varias rooms, el lanzador (`src-tauri/src/updates.rs`) y `publish-pack.mjs` listan las releases de `content.repo`, se quedan con las que empiezan por su `tagPrefix` **seguido de una versión x.y.z exacta** y eligen la más alta que no sea borrador. `dailycintia-v0.1.7-rc1`, `dailycintia-v2` o la etiqueta de otra room no cuentan. Cuando un juego se activa, su repo actual se congela: los lanzadores 3.1.x siguen leyendo su última release.
 
 ### Estado: preparado, sin activar
 
 - `updates.rs` ya busca por `tagPrefix` también con el catálogo actual (`content-v` en los repos de siempre): con ellos el resultado es el de antes.
-- **El catálogo real no cambia de repo.** `catalog/catalog.json` sigue en `schemaVersion: 1` y apunta a los repos actuales. El catálogo v2 está preparado en `catalog/catalog-v2.preview.json` (lo genera `node scripts/gen-catalog-v2.mjs` y lo vigila `npm run test:catalog-v2`); **ni el escritorio ni la web lo leen**.
+- **El catálogo real no cambia de repo.** `catalog/catalog.json` sigue en `schemaVersion: 1` y apunta a los repos actuales. El catálogo v2 con los dos juegos activados está preparado en `catalog/catalog-v2.preview.json` (lo genera `node scripts/gen-catalog-v2.mjs` y lo vigila `npm run test:catalog-v2`); **ni el escritorio ni la web lo leen**.
 - **No hace falta un `catalog-v2.json` remoto.** El escritorio lee solo el catálogo que lleva empaquetado (`paths::catalog_path`, dentro de los recursos del propio lanzador), y la web el suyo (`catalog/catalog.json` junto a la página); ninguno baja un catálogo de la red. El `catalog.json` que sube `release-launcher.yml` a la release del lanzador es un adjunto informativo que nadie descarga. Un lanzador 3.1.x instalado lee, pues, su catálogo viejo y sus repos viejos hasta que se actualiza; si se actualiza, lee el nuevo.
-- **Para activarlo** (solo cuando `hortelanos-rooms` exista y tenga la primera release de cada pack): copiar `catalog-v2.preview.json` sobre `catalog.json`, subir las versiones del lanzador y publicar. Hasta entonces, los packs siguen viniendo de los repos actuales.
+- **Para activar un juego** (solo `dailysteven` o `dailycintia`, y cuando `hortelanos-rooms` tenga una release publicada suya): `node scripts/gen-catalog-v2.mjs --activate dailycintia`, subir la versión del lanzador y publicar. Cambia solo ese juego en `catalog.json`; el otro se puede activar más tarde. Las pruebas valen con ningún juego activado, con uno o con los dos, así que no hay que tocarlas.
+
+### Orden con la 3.2.0 de escritorio
+
+**`dailycintia` y `dailysteven` tienen que estar activados ANTES de compilar la 3.2.0.** El catálogo va dentro de la app compilada y el escritorio no baja ninguno de la red: una 3.2.0 compilada sin activarlos seguiría buscando esos packs en los repos antiguos hasta que se publicara otro lanzador.
+
+1. Publicar en `hortelanos-rooms` una release de cada uno de los dos juegos (ni borrador ni pre-release).
+2. `node scripts/gen-catalog-v2.mjs --activate dailycintia,dailysteven` y subir el cambio.
+3. Compilar y publicar la 3.2.0.
+
+El paso 1 va antes que el 2 porque, con un juego activado y sin release publicada, `publish-pack` y `rom-coverage` fallan para ese juego.
 - **Las pre-releases y los borradores no se instalan**, ni en el lanzador ni en `publish-pack.mjs` (igual que con `releases/latest`). Publicar un pack como pre-release sirve para probarlo sin que llegue a los jugadores; cuando está listo, se desmarca como pre-release y entonces cuenta.
 
+
+## Qué hace el escritorio con un pack que no puede usar
+
+Antes de sustituir la carpeta instalada, `install_content_pack` (`src-tauri/src/updates.rs`) lee del pack descargado `protocolId` y `compat.minLauncherVersion`. Si el protocolo no está en `launcher.minProtocolAdapters` del catálogo, o el pack pide un lanzador más nuevo (o una versión que no es `x.y.z`), borra la descarga, deja el pack instalado como estaba y avisa: «Actualiza Hortelano's Daily para recibir esta versión». Sin `minLauncherVersion` el pack se instala. Un pack rechazado no detiene la descarga de los demás juegos.
 
 ## Validación de un pack v2
 

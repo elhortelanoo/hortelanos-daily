@@ -1,7 +1,8 @@
 {
+  "manifestVersion": 2,
   "id": "dailycintia",
   "name": "Daily Cintia",
-  "contentVersion": "0.1.6",
+  "contentVersion": "0.1.7",
   "modes": [
     "daily",
     "lloron"
@@ -23,10 +24,107 @@
   },
   "archive": {
     "format": "steven-expansion-v1",
-    "symbols": "archive/symbols.json"
+    "symbols": "archive/symbols.json",
+    "names": "archive/names-es.json",
+    "spriteSet": "expansion-8fb02c6",
+    "speciesMax": 1572
+  },
+  "engine": {
+    "family": "hol-expansion",
+    "gen": 4,
+    "base": "8fb02c6f",
+    "rooms": "7d0f4ddcfef6"
+  },
+  "battle": {
+    "turnCountOffset": 21,
+    "opponentParties": [
+      1,
+      3
+    ]
+  },
+  "rival": {
+    "variants": [
+      {
+        "id": "dp",
+        "label": "Equipo de Diamante y Perla",
+        "stamp": {
+          "species": 423
+        },
+        "species": [
+          442,
+          407,
+          423,
+          448,
+          350,
+          445
+        ]
+      },
+      {
+        "id": "pt",
+        "label": "Equipo de Platino",
+        "stamp": {
+          "species": 468
+        },
+        "species": [
+          442,
+          407,
+          448,
+          468,
+          350,
+          445
+        ]
+      },
+      {
+        "id": "new",
+        "label": "Equipo nuevo",
+        "stamp": {
+          "species": 474
+        },
+        "species": [
+          442,
+          474,
+          471,
+          468,
+          448,
+          445
+        ]
+      },
+      {
+        "id": "ev",
+        "label": "Combate secreto",
+        "stamp": {
+          "species": 493
+        },
+        "hideOnCard": true,
+        "achievement": {
+          "id": "ev",
+          "title": "EL DÍA QUE NADIE ESPERABA",
+          "desc": "Has ganado el combate secreto de Daily Cintia."
+        },
+        "species": [
+          442,
+          1069,
+          1070,
+          468,
+          445,
+          1071
+        ]
+      }
+    ]
+  },
+  "ui": {
+    "accent": "#8fb8d8"
+  },
+  "rules": {
+    "minBst": {
+      "daily": 2700,
+      "lloron": 2800
+    },
+    "gen": 4,
+    "legendaryOdds": 8
   },
   "compat": {
-    "minLauncherVersion": "2.2.2",
+    "minLauncherVersion": "3.2.0",
     "runnerAdapters": [
       "dailymax-conf-v1+status-v1"
     ]

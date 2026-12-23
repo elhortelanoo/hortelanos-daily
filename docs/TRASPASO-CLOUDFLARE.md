@@ -2,7 +2,7 @@
 
 **Objetivo:** que el servidor del ranking (Worker + base D1) pase a la cuenta de Cloudflare de **elhortelanoo**. Así puede desplegar, migrar y administrar sin pedir cada cambio a Unai. Hay que copiar los datos actuales y dejar el servicio funcionando sin cortes para los jugadores.
 
-Estado: **propuesta, no ejecutada**. Datos comprobados el 19-12-2026.
+Estado: **fases 1 y 2 hechas el 23-12-2026** (reenvío activo desde las 00:58 UTC). Los datos buenos son los de la D1 de elhortelanoo: no volver a importar. Quedan la fase 3 (`apiUrl` y launcher nuevo) y la 4. La sección 1 describe la situación anterior, a 19-12-2026.
 
 ---
 

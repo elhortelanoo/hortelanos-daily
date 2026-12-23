@@ -3,11 +3,14 @@
 name = "hortelanos-daily-ranking"
 main = "src/index.js"
 compatibility_date = "2025-11-01"
+# Without this flag, a Worker calling another *.workers.dev URL can fail with error 1042.
+compatibility_flags = ["global_fetch_strictly_public"]
 workers_dev = true
 preview_urls = false
 
 [vars]
-# The ranking Worker on the NEW account. Fill in before deploying.
-TARGET = "https://hortelanos-daily-ranking.CAMBIAR.workers.dev"
+# The ranking Worker on the NEW account (elhortelanoo). Never deploy this proxy there: it has the
+# same name and would replace the ranking.
+TARGET = "https://hortelanos-daily-ranking.elhortelanoo.workers.dev"
 
 # PROXY_SECRET: `npx wrangler secret put PROXY_SECRET` (same value as on the new Worker).

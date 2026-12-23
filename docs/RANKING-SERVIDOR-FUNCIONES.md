@@ -2,6 +2,8 @@
 
 Respuesta a `cloudflare-tareas-isdev.md`. Este documento cuenta qué se ha hecho en el servidor, qué tiene que hacer después el launcher y cómo desplegarlo.
 
+> **Actualización del 23-12-2026:** el servidor ya está en producción en la cuenta de Cloudflare de **elhortelanoo** (`https://hortelanos-daily-ranking.elhortelanoo.workers.dev`), con las migraciones 0001–0010. El resto de esta sección describe la entrega original. Traspaso: [`TRASPASO-CLOUDFLARE.md`](TRASPASO-CLOUDFLARE.md).
+
 ## Estado en una frase
 
 El servidor (`services/ranking-api/`) ya tiene las cinco funciones preparadas, compatibles hacia atrás. **No se ha desplegado nada ni se ha tocado producción**: ningún comando con `--remote` y ningún `deploy`. **No se ha tocado el cliente** (`shell/`, `runner/`, `shared/`). La sección 3 es el runbook para quien tenga la cuenta de Cloudflare.
@@ -236,21 +238,21 @@ npm run admin:poll-close -- jefe-daily-5
 
 ## 3. Runbook de despliegue (Tarea 0)
 
-Para quien tenga la cuenta **propietaria**. Va desde `services/ranking-api` y usa solo el Worker y la D1 originales. Nada de esto se ha ejecutado.
+Para la cuenta **propietaria**, que es la de **elhortelanoo** (`account_id` `c887c541cf093b35c067370c4b196fd6`, fijado en `wrangler.toml`). Va desde `services/ranking-api` y usa solo el Worker y la D1 de esa cuenta. La D1 de la cuenta de Unai es una copia antigua: no se migra ni se consulta.
 
-**0. Preparar.** `npm ci`, y después `npx wrangler login` (o `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`). Comprobar la cuenta con `npx wrangler whoami`.
+**0. Preparar.** `npm ci`, y después `npx wrangler login` (o `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`). Comprobar con `npx wrangler whoami` que la cuenta es `c887c541cf093b35c067370c4b196fd6`.
 
 **1. Ver qué hay.**
 
 ```sh
 npx wrangler deployments list --name hortelanos-daily-ranking        # anota el id de versión ACTIVA
-npx wrangler d1 info hortelanos-daily-ranking                       # confirma el id eca9b63a-…
+npx wrangler d1 info hortelanos-daily-ranking                       # confirma el id 2a8e1b4d-…
 npx wrangler d1 migrations list hortelanos-daily-ranking --remote   # migraciones pendientes
-curl -s https://hortelanos-daily-ranking.<subdominio>.workers.dev/health
+curl -s https://hortelanos-daily-ranking.elhortelanoo.workers.dev/health
 ```
 
 - Si `deployments list` o `d1 info` dan los errores `10007` o `7404`, no es la cuenta propietaria. **Parar aquí.**
-- En el dashboard (Workers → `hortelanos-daily-ranking` → Settings → Bindings), confirmar que `DB` apunta a la D1 `eca9b63a-3714-4c58-bf0e-9c478dc6d8c8`. Anotar también las variables y secretos (`ALLOWED_ORIGINS`, `SUBMIT_SECRET`, `EVENT_WEBHOOK`): el deploy no los toca, pero conviene saber qué había.
+- En el dashboard (Workers → `hortelanos-daily-ranking` → Settings → Bindings), confirmar que `DB` apunta a la D1 `2a8e1b4d-c0df-4cbb-85aa-566521cf6e76`. Anotar también las variables y secretos (`ALLOWED_ORIGINS`, `SUBMIT_SECRET`, `EVENT_WEBHOOK`, `PROXY_SECRET`): el deploy no los toca, pero conviene saber qué había.
 
 **2. Comprobar duplicados de @** (solo si la 0003 está pendiente, porque crea un índice único):
 
@@ -269,7 +271,7 @@ npx wrangler d1 export hortelanos-daily-ranking --remote --output backup-$(date 
 
 Guarda el fichero fuera del repo, porque contiene `device_id`. Apunta también el id de versión del paso 1.
 
-**4. Migrar y desplegar** (desde el commit que se haya integrado en `main`):
+**4. Migrar y desplegar** (desde el commit que se haya integrado en `web`):
 
 ```sh
 npm test                       # en verde antes de subir nada
@@ -289,7 +291,7 @@ Coste de la 0009 al aplicarla: crea 6 índices y recorre una vez `daily_wins`, `
 **5. Comprobar** (solo GET; nada de victorias de prueba en producción):
 
 ```sh
-API=https://hortelanos-daily-ranking.<subdominio>.workers.dev
+API=https://hortelanos-daily-ranking.elhortelanoo.workers.dev
 D=$(date -u +%F)
 curl -s $API/health                                    # games: los 4
 for g in dailygold dailysteven dailyred dailycintia; do
@@ -338,7 +340,7 @@ Correcciones (verificadas en el repo):
 - **No había `npm test`**: se ha añadido. Ojo, `node --test test/` falla en Node 24, porque trata la carpeta como un fichero; el script usa `node --test test/*.test.js`. Hace falta Node 22.5 o posterior por `node:sqlite`.
 
 No comprobado, para mirar antes de actuar:
-- **El estado real de producción**: qué migraciones tiene, qué anuncia `/health`, qué versión está activa y a qué D1 apunta el binding. Sin acceso a la cuenta. Ver `docs/PENDIENTE-CLOUDFLARE-STEVEN.md`.
+- ~~El estado real de producción~~: comprobado el 23-12-2026 en la cuenta de elhortelanoo. Migraciones 0001–0010 aplicadas, `/health` anuncia los 4 juegos y `DB` apunta a la D1 `2a8e1b4d-…`.
 - **Los rangos de especie por ROM** (`SPECIES_MAX` en `src/seed.js`):
   - `dailygold`, 1 a 411: verificado con `NUM_SPECIES = 412` en `runner/team-preview-data.js`.
   - `dailyred`, 1 a 411: también es una build de FireRed (`pokefirered`, `SPECIES_EGG = 412`).

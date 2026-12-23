@@ -12,6 +12,7 @@
  *
  * The dump holds every device_id (each works as the password of an identity): it is written
  * outside the repo, and must only travel by a private channel.
+ * Wrangler is started with this same node binary (no npx), so it also works on Windows.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -22,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 const DB_NAME = 'hortelanos-daily-ranking';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = resolve(root, '..', '..');
+const wranglerBin = join(root, 'node_modules', 'wrangler', 'bin', 'wrangler.js');
 
 const argv = process.argv.slice(2);
 const command = argv[0];
@@ -36,12 +38,14 @@ const target = local ? ['--local', ...(persistTo ? ['--persist-to', persistTo] :
 const where = local ? `local${persistTo ? ` (${persistTo})` : ''}` : 'remota';
 
 function wrangler(args, { capture = false } = {}) {
-  const result = spawnSync('npx', ['wrangler', ...args], {
+  if (!existsSync(wranglerBin)) throw new Error('No encuentro wrangler: ejecuta `npm ci` en services/ranking-api.');
+  const result = spawnSync(process.execPath, [wranglerBin, ...args], {
     cwd: root,
     encoding: 'utf8',
     stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit',
     maxBuffer: 256 * 1024 * 1024,
   });
+  if (result.error) throw result.error;
   if (result.status !== 0) {
     const detail = capture ? `\n${result.stderr || ''}${result.stdout || ''}` : '';
     throw new Error(`wrangler ${args.slice(0, 3).join(' ')} falló${detail}`);

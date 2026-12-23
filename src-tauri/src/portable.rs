@@ -26,7 +26,7 @@ use crate::updates;
 
 pub const MARKER: &str = "portable.txt";
 const MANIFEST_URL: &str =
-    "https://github.com/unaisdev/hortelanos-daily/releases/latest/download/portable.json";
+    "https://github.com/elhortelanoo/hortelanos-daily/releases/latest/download/portable.json";
 /// Name of the exe inside the release zip; mapped onto whatever the user's exe is called.
 const ZIP_EXE_NAME: &str = "Hortelanos Daily.exe";
 const STAGING_DIR: &str = ".update-staging";
@@ -411,15 +411,22 @@ mod tests {
 
     #[test]
     fn rejects_bad_signature_and_accepts_good_one() {
-        let conf: serde_json::Value =
-            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
-        let pubkey = conf["plugins"]["updater"]["pubkey"].as_str().unwrap();
+        // The sample keeps the public key it was signed with, so changing the updater key
+        // in tauri.conf.json does not need a new signature here.
+        let pubkey = include_str!("../testdata/sample.txt.pub").trim();
         let data = include_bytes!("../testdata/sample.txt");
         let sig = include_str!("../testdata/sample.txt.sig");
 
         verify_signature(pubkey, data, sig).unwrap();
         assert!(verify_signature(pubkey, b"tampered", sig).is_err());
         assert!(verify_signature(pubkey, data, "bm90IGEgc2lnbmF0dXJl").is_err());
+
+        // The key the launcher ships is readable, and does not accept a signature made with another one.
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let shipped = conf["plugins"]["updater"]["pubkey"].as_str().unwrap();
+        let err = verify_signature(shipped, data, sig).unwrap_err().to_string();
+        assert!(err.contains("la firma de la actualización no es válida"), "{err}");
     }
 
     #[test]

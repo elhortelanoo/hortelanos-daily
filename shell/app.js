@@ -1294,7 +1294,7 @@ async function applyUpdates() {
 
 async function openLauncherRelease() {
   // Falls back to the releases page when the update check itself failed (e.g. offline).
-  const url = launcherUpdate?.htmlUrl || 'https://github.com/unaisdev/hortelanos-daily/releases/latest';
+  const url = launcherUpdate?.htmlUrl || 'https://github.com/elhortelanoo/hortelanos-daily/releases/latest';
   try {
     await openExternalUrl(url);
   } catch {

@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Comprobación de ROM cubierta (scripts/check-rom-coverage.mjs): la parte de decisión, sin red.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
-const { evaluatePack, describeResult } = await import('./check-rom-coverage.mjs');
+const { evaluatePack, describeResult, latestRelease } = await import('./check-rom-coverage.mjs');
 const { BATTLE_RESULTS_BY_ROM } = await import('../runner/legacy/battle-results.js');
 const { RIVAL_VARIANTS_BY_ROM } = await import('../runner/legacy/rival-variants.js');
 
@@ -63,6 +64,60 @@ await test('símbolos sin romSha256: no comprobable', () => {
 await test('sin símbolos o manifest irreconocible: no comprobable', () => {
   assert.equal(evaluatePack(gen3, null).status, 'no-comprobable');
   assert.equal(evaluatePack({ id: 'x' }, { romSha256: RED }).status, 'no-comprobable');
+});
+
+const fixture = (file) => JSON.parse(readFileSync(new URL(`../tests/fixtures/${file}`, import.meta.url), 'utf8'));
+// ROM que no está en ninguna tabla legada: solo vale lo que declare el propio pack.
+const unknownRom = (dir) => ({ ...fixture(`${dir}/archive/symbols.json`), romSha256: UNKNOWN });
+
+await test('pack v1 conocido (manifest sin manifestVersion, ROM en las tablas): OK', () => {
+  const manifest = fixture('pack-v1/dailycintia/game.manifest.json');
+  const r = evaluatePack(manifest, { ...fixture('pack-v1/dailycintia/archive/symbols.json'), romSha256: CINTIA });
+  assert.equal(r.status, 'ok');
+  assert.deepEqual(r.missing, []);
+});
+
+await test('pack v2 con variantes en el manifiesto y ROM fuera de las tablas: OK', () => {
+  const manifest = fixture('pack-v2/dailycintia/game.manifest.json');
+  assert.ok(manifest.rival.variants.length > 0);
+  const r = evaluatePack(manifest, unknownRom('pack-v2/dailycintia'));
+  assert.equal(r.status, 'ok');
+  assert.deepEqual(r.missing, []);
+});
+
+await test('pack v2 sin variantes y ROM fuera de las tablas: OK, no hay variante que echar en falta', () => {
+  const { rival, ...manifest } = fixture('pack-v2/dailycintia/game.manifest.json');
+  const r = evaluatePack(manifest, unknownRom('pack-v2/dailycintia'));
+  assert.equal(r.status, 'ok');
+  assert.deepEqual(r.missing, []);
+});
+
+// latestRelease con la API de GitHub simulada.
+const GAME = { repo: 'o/r', asset: 'pack.zip', tagPrefix: 'dailycintia-v' };
+const release = (version, extra = {}) => ({
+  tag_name: `dailycintia-v${version}`, draft: false, prerelease: false,
+  assets: [{ name: 'pack.zip', url: `https://api.test/${version}` }], ...extra,
+});
+async function latestOf(releases) {
+  const real = globalThis.fetch;
+  const urls = [];
+  globalThis.fetch = async (url) => { urls.push(String(url)); return { ok: true, status: 200, json: async () => releases }; };
+  try { return { picked: await latestRelease(GAME), urls }; } finally { globalThis.fetch = real; }
+}
+
+await test('última release: una pre-release o un borrador más altos se ignoran', async () => {
+  const { picked } = await latestOf([release('0.3.0', { draft: true }), release('0.2.0', { prerelease: true }), release('0.1.7')]);
+  assert.deepEqual(picked, { tag: 'dailycintia-v0.1.7', url: 'https://api.test/0.1.7' });
+});
+
+await test('última release: con versiones desordenadas gana la más alta, y se piden 100 por página', async () => {
+  const { picked, urls } = await latestOf([release('0.1.9'), release('0.1.10'), release('0.1.2'), release('9.0.0', { tag_name: 'dailysteven-v9.0.0' })]);
+  assert.equal(picked.tag, 'dailycintia-v0.1.10');
+  assert.match(urls[0], /\/repos\/o\/r\/releases\?per_page=100$/);
+});
+
+await test('última release: si solo hay borradores y pre-releases, falla', async () => {
+  await assert.rejects(latestOf([release('0.1.7', { draft: true }), release('0.1.8', { prerelease: true })]), /no hay ninguna release publicada/);
 });
 
 console.log(`check-rom-coverage: ${passed} ok, ${failed} fallos`);

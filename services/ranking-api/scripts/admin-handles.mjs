@@ -7,14 +7,17 @@
  *   npm run admin:release-handle -- <handle> --local  # same against the local dev D1
  *
  * Needs `wrangler login` (or CLOUDFLARE_API_TOKEN). Runs from services/ranking-api.
+ * Wrangler is started with this same node binary (no npx), so it also works on Windows.
  */
 import { execFileSync } from 'node:child_process';
-import { dirname, resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const DB_NAME = 'hortelanos-daily-ranking';
 const HANDLE_RE = /^[a-z0-9._]{1,30}$/;
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const wranglerBin = join(root, 'node_modules', 'wrangler', 'bin', 'wrangler.js');
 
 const [command, ...rest] = process.argv.slice(2);
 const local = rest.includes('--local');
@@ -26,9 +29,13 @@ function normalize(raw) {
 }
 
 function d1(sql) {
+  if (!existsSync(wranglerBin)) {
+    console.error('No encuentro wrangler: ejecuta `npm ci` en services/ranking-api.');
+    process.exit(1);
+  }
   execFileSync(
-    'npx',
-    ['wrangler', 'd1', 'execute', DB_NAME, local ? '--local' : '--remote', '--command', sql],
+    process.execPath,
+    [wranglerBin, 'd1', 'execute', DB_NAME, local ? '--local' : '--remote', '--command', sql],
     { cwd: root, stdio: 'inherit' },
   );
 }

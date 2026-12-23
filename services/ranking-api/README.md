@@ -1,6 +1,19 @@
 # Ranking API (Cloudflare Workers Free + D1)
 
-API compartida de “quién ha ganado hoy” para Daily Gold. **Sin deploy desde el agente** hasta que pegues credenciales.
+API compartida de “quién ha ganado hoy” para Daily Gold, Steven, Red y Cintia.
+
+## Producción
+
+Desde el 23-12-2026 está en la cuenta de Cloudflare de **elhortelanoo**:
+
+| Pieza | Valor |
+|---|---|
+| URL | `https://hortelanos-daily-ranking.elhortelanoo.workers.dev` |
+| `account_id` | `c887c541cf093b35c067370c4b196fd6` |
+| D1 `hortelanos-daily-ranking` | `2a8e1b4d-c0df-4cbb-85aa-566521cf6e76` |
+| Migraciones | 0001–0010 aplicadas |
+
+La URL antigua (`https://hortelanos-daily-ranking.hortelanos-daily.workers.dev`) es un reenvío a la nueva, en la cuenta de Unai ([`services/ranking-proxy`](../ranking-proxy)). Sirve a los launchers que aún no se han actualizado.
 
 ## Coste
 
@@ -8,7 +21,9 @@ API compartida de “quién ha ganado hoy” para Daily Gold. **Sin deploy desde
 - Si se agota el cupo diario, las peticiones fallan — **no factura**.
 - No actives el plan Paid para este Worker.
 
-## Cuando vuelvas (solo esto)
+## Montarlo desde cero en otra cuenta
+
+En producción ya está hecho: no crees otra base. Para desplegar cambios, sigue el [runbook](../../docs/RANKING-SERVIDOR-FUNCIONES.md#3-runbook-de-despliegue-tarea-0).
 
 1. Cuenta Cloudflare + Node 18+.
 2. En esta carpeta:
@@ -21,7 +36,7 @@ npx wrangler login
 npm run db:create
 ```
 
-3. Copia el `database_id` que imprime el create en [`wrangler.toml`](wrangler.toml).
+3. Copia el `database_id` que imprime el create en [`wrangler.toml`](wrangler.toml), y pon el `account_id` de esa cuenta (`npx wrangler whoami`).
 4. Migra y despliega:
 
 ```sh

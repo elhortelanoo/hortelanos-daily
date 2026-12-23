@@ -1,5 +1,5 @@
 {
-  "apiUrl": "https://hortelanos-daily-ranking.hortelanos-daily.workers.dev",
+  "apiUrl": "https://hortelanos-daily-ranking.elhortelanoo.workers.dev",
   "games": ["dailygold"],
   "seedPrefixes": {
     "dailygold": "dailyoro:"

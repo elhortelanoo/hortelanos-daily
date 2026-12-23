@@ -1,9 +1,10 @@
 {
   "format": "steven-expansion-v1",
-  "romSha256": "d61fae98567480abcd073e15cb863817ff07986b413513359c50aed6376bb3a4",
+  "romSha256": "67ccd3a9d8999e21c074a52d648751b9ef887205caa8885d115a0d2440fef36d",
   "gPlayerParty": 33760616,
   "gPlayerPartyCount": 33760600,
   "gDailyMaxArchive": 33557260,
+  "gBattleResults": 50341164,
   "charmap": {
     "0": " ",
     "1": "À",

@@ -2,6 +2,7 @@
 # After `wrangler d1 create hortelanos-daily-ranking`, paste database_id below.
 
 name = "hortelanos-daily-ranking"
+account_id = "c887c541cf093b35c067370c4b196fd6"
 main = "src/index.js"
 compatibility_date = "2025-11-01"
 workers_dev = true
@@ -14,5 +15,5 @@ preview_urls = false
 [[d1_databases]]
 binding = "DB"
 database_name = "hortelanos-daily-ranking"
-database_id = "eca9b63a-3714-4c58-bf0e-9c478dc6d8c8"
+database_id = "2a8e1b4d-c0df-4cbb-85aa-566521cf6e76"
 migrations_dir = "migrations"

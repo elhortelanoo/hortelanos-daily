@@ -71,9 +71,9 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEVCQUYyMDc0MzA3N0IxMjcKUldRbnNYY3dkQ0N2NjI0V0wzWDBsVXMxcE9JYUp0RXFwV3JBSS82NFRENXVqUDNReU9MY2JKdGMK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IERDRTI3NzQ2RTQwM0Y3QkMKUldTODl3UGtSbmZpM0FGWFAvRFVRdXA3R0NmaXhQUU5yUzVMSCtzMHNQck9PS3hiOWF0WTRIRTYK",
       "endpoints": [
-        "https://github.com/unaisdev/hortelanos-daily/releases/latest/download/latest.json"
+        "https://github.com/elhortelanoo/hortelanos-daily/releases/latest/download/latest.json"
       ],
       "windows": {
         "installMode": "passive"

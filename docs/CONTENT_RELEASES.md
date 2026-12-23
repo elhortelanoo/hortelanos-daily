@@ -19,7 +19,7 @@ scripts/package-content.sh games/dailygold
 # → dist/content/dailygold-content-v0.1.0.zip + SHA256SUMS-dailygold.txt
 ```
 
-Sube el zip al Release del repo dueño (`unaisdev/dailygold` / `unaisdev/dailyred`), no al launcher, salvo fallback centralizado.
+Sube el zip al Release del repo dueño (`elhortelanoo/dailygold` / `elhortelanoo/dailyred`; Steven y Cintia, `elhortelanoo/hortelanos-rooms`), no al launcher, salvo fallback centralizado.
 
 ## Comprobar el equipo con cada pack nuevo (Daily Red y Daily Gold)
 

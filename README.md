@@ -66,7 +66,7 @@ Se sigue **siempre el sistema de versionado de GitHub Releases** (SemVer con pre
 
 | Qué | Tags en GitHub | Ejemplo |
 |-----|----------------|---------|
-| Launcher (este repo) | `vMAJOR.MINOR.PATCH` | [`v0.1.0`](https://github.com/unaisdev/hortelanos-daily/releases/tag/v0.1.0) |
+| Launcher (este repo) | `vMAJOR.MINOR.PATCH` | [`v3.2.0`](https://github.com/elhortelanoo/hortelanos-daily/releases/tag/v3.2.0) |
 | Content packs (repos de cada juego) | `content-vMAJOR.MINOR.PATCH` | `content-v0.1.0` |
 
 - Cada release pública del launcher debe corresponder a un tag `v*` en este repo.

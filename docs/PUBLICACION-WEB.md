@@ -84,9 +84,9 @@ Texto del plan tal como se aprobó:
 - Orden seguro: rechaza el pack si exige un lanzador más nuevo que la web.
 - Debe exigir que contentVersion suba respecto al publicado; si no, los
   jugadores conservarían la ROM vieja.
-- Los packs salen de catalog/catalog.json: Red y Gold de unaisdev/dailyred y
-  unaisdev/dailygold, Steven de unaisdev/dailysteven, Cintia de
-  elhortelanoo/dailycintia-content. Etiqueta content-v*, archivo
+- Los packs salen de catalog/catalog.json: Red y Gold de elhortelanoo/dailyred y
+  elhortelanoo/dailygold (etiqueta content-v*), Steven y Cintia de
+  elhortelanoo/hortelanos-rooms (etiqueta <id>-v*). Archivo
   <id>-content.zip.
 - Prueba en el pull request de que el service worker vuelve a bajar la ROM al
   cambiar el manifiesto (la de m8.mjs, pasada a scripts/).

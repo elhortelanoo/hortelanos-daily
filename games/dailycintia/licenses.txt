@@ -49,7 +49,7 @@ Música
 
 Lanzador
 --------
-Hortelano's Daily (https://github.com/unaisdev/hortelanos-daily) ejecuta este pack
+Hortelano's Daily (https://github.com/elhortelanoo/hortelanos-daily) ejecuta este pack
 con el núcleo mGBA (Mozilla Public License 2.0, https://github.com/mgba-emu/mgba)
 compilado para el navegador dentro de RetroArch (GNU GPL v3,
 https://github.com/libretro/RetroArch). Las licencias del reproductor están en

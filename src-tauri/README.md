@@ -30,7 +30,7 @@ La web pura sigue disponible con `npm run serve` / `node scripts/serve.mjs`.
 
 ## Updates
 
-- Launcher: Release `v*` en `unaisdev/hortelanos-daily` (el usuario descarga el build de su SO).
+- Launcher: Release `v*` en `elhortelanoo/hortelanos-daily` (el usuario descarga el build de su SO).
 - Content: Release `content-v*` en el repo de cada juego (`dailygold-content.zip`, etc.).
 - En el menú desktop: tecla **U** o el botón de update.
 

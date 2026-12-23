@@ -74,20 +74,20 @@ Los packs de **`dailysteven` y `dailycintia`** se publican como **releases del r
 
 Como un mismo repo reúne las releases de varias rooms, el lanzador (`src-tauri/src/updates.rs`) y `publish-pack.mjs` listan las releases de `content.repo`, se quedan con las que empiezan por su `tagPrefix` **seguido de una versión x.y.z exacta** y eligen la más alta que no sea borrador. `dailycintia-v0.1.7-rc1`, `dailycintia-v2` o la etiqueta de otra room no cuentan. Cuando un juego se activa, su repo actual se congela: los lanzadores 3.1.x siguen leyendo su última release.
 
-### Estado: preparado, sin activar
+### Estado: activados `dailycintia` y `dailysteven`
 
-- `updates.rs` ya busca por `tagPrefix` también con el catálogo actual (`content-v` en los repos de siempre): con ellos el resultado es el de antes.
-- **El catálogo real no cambia de repo.** `catalog/catalog.json` sigue en `schemaVersion: 1` y apunta a los repos actuales. El catálogo v2 con los dos juegos activados está preparado en `catalog/catalog-v2.preview.json` (lo genera `node scripts/gen-catalog-v2.mjs` y lo vigila `npm run test:catalog-v2`); **ni el escritorio ni la web lo leen**.
+- `updates.rs` busca por `tagPrefix` en todos los juegos: en `dailyred` y `dailygold` (`content-v`, en sus repos de siempre) el resultado es el de antes.
+- **`catalog/catalog.json` está en `schemaVersion: 2`**: `dailycintia` y `dailysteven` apuntan a `elhortelanoo/hortelanos-rooms` (primeras releases: `dailycintia-v0.1.7` y `dailysteven-v0.1.14`). `catalog/catalog-v2.preview.json` (lo genera `node scripts/gen-catalog-v2.mjs` y lo vigila `npm run test:catalog-v2`) coincide ahora con él; **ni el escritorio ni la web leen la vista previa**.
 - **No hace falta un `catalog-v2.json` remoto.** El escritorio lee solo el catálogo que lleva empaquetado (`paths::catalog_path`, dentro de los recursos del propio lanzador), y la web el suyo (`catalog/catalog.json` junto a la página); ninguno baja un catálogo de la red. El `catalog.json` que sube `release-launcher.yml` a la release del lanzador es un adjunto informativo que nadie descarga. Un lanzador 3.1.x instalado lee, pues, su catálogo viejo y sus repos viejos hasta que se actualiza; si se actualiza, lee el nuevo.
-- **Para activar un juego** (solo `dailysteven` o `dailycintia`, y cuando `hortelanos-rooms` tenga una release publicada suya): `node scripts/gen-catalog-v2.mjs --activate dailycintia`, subir la versión del lanzador y publicar. Cambia solo ese juego en `catalog.json`; el otro se puede activar más tarde. Las pruebas valen con ningún juego activado, con uno o con los dos, así que no hay que tocarlas.
+- **Cómo se activa un juego** (solo `dailysteven` o `dailycintia`, y cuando `hortelanos-rooms` tenga una release publicada suya): `node scripts/gen-catalog-v2.mjs --activate dailycintia`, subir la versión del lanzador y publicar. Cambia solo ese juego en `catalog.json`; el otro se puede activar más tarde. Las pruebas valen con ningún juego activado, con uno o con los dos, así que no hay que tocarlas.
 
 ### Orden con la 3.2.0 de escritorio
 
-**`dailycintia` y `dailysteven` tienen que estar activados ANTES de compilar la 3.2.0.** El catálogo va dentro de la app compilada y el escritorio no baja ninguno de la red: una 3.2.0 compilada sin activarlos seguiría buscando esos packs en los repos antiguos hasta que se publicara otro lanzador.
+**`dailycintia` y `dailysteven` tienen que estar activados ANTES de compilar la 3.2.0** (ya lo están en `catalog.json`). El catálogo va dentro de la app compilada y el escritorio no baja ninguno de la red: una 3.2.0 compilada sin activarlos seguiría buscando esos packs en los repos antiguos hasta que se publicara otro lanzador.
 
-1. Publicar en `hortelanos-rooms` una release de cada uno de los dos juegos (ni borrador ni pre-release).
-2. `node scripts/gen-catalog-v2.mjs --activate dailycintia,dailysteven` y subir el cambio.
-3. Compilar y publicar la 3.2.0.
+1. Hecho: publicar en `hortelanos-rooms` una release de cada uno de los dos juegos (ni borrador ni pre-release).
+2. Hecho: `node scripts/gen-catalog-v2.mjs --activate dailycintia,dailysteven` y subir el cambio.
+3. Pendiente: compilar y publicar la 3.2.0.
 
 El paso 1 va antes que el 2 porque, con un juego activado y sin release publicada, `publish-pack` y `rom-coverage` fallan para ese juego.
 - **Las pre-releases y los borradores no se instalan**, ni en el lanzador ni en `publish-pack.mjs` (igual que con `releases/latest`). Publicar un pack como pre-release sirve para probarlo sin que llegue a los jugadores; cuando está listo, se desmarca como pre-release y entonces cuenta.

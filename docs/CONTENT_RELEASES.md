@@ -85,4 +85,4 @@ El flujo es el mismo (botón «Run workflow» de `publish-pack`, siempre pull re
 - Al subir la versión, `publish-pack` regenera también `catalog/catalog-v2.preview.json`, en el mismo cambio.
 - Al aplicar, las tablas de nombres de las versiones anteriores quedan en `games/<id>/names/<hash>.json` (ver `docs/PACK-V2.md`).
 
-El catálogo v2 está preparado pero **sin activar**: hasta que se active un juego (docs/PACK-V2.md), su pack sigue saliendo del repo de `catalog/catalog.json`.
+`dailycintia` y `dailysteven` están **activados** en el catálogo v2: sus packs salen de `elhortelanoo/hortelanos-rooms`. `dailyred` y `dailygold` siguen en sus repos (docs/PACK-V2.md).

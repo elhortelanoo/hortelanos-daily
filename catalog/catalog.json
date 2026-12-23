@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "launcher": {
     "id": "hortelanos-daily",
     "name": "Hortelano's Daily",
@@ -65,9 +65,9 @@
         "mascot": "STEVEN"
       },
       "content": {
-        "repo": "elhortelanoo/dailysteven",
+        "repo": "elhortelanoo/hortelanos-rooms",
         "asset": "dailysteven-content.zip",
-        "tagPrefix": "content-v"
+        "tagPrefix": "dailysteven-v"
       }
     },
     {
@@ -85,9 +85,9 @@
         "mascot": "CINTIA"
       },
       "content": {
-        "repo": "elhortelanoo/dailycintia-content",
+        "repo": "elhortelanoo/hortelanos-rooms",
         "asset": "dailycintia-content.zip",
-        "tagPrefix": "content-v"
+        "tagPrefix": "dailycintia-v"
       }
     }
   ]

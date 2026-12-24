@@ -28,10 +28,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: macos-latest
+          # Both Mac builds run on the Intel runner (Apple Silicon is cross-compiled): GitHub never
+          # assigned us an arm64 one, macos-latest included (runs 51226416892 and 51486276361).
+          - platform: macos-26-intel
             args: '--target aarch64-apple-darwin'
-          # Intel build is cross-compiled on the Apple Silicon runner (macos-13 is retired).
-          - platform: macos-latest
+          - platform: macos-26-intel
             args: '--target x86_64-apple-darwin'
           - platform: ubuntu-22.04
             args: ''

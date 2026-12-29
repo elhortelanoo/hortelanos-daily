@@ -44,6 +44,9 @@
   --panel-solid: rgba(9, 24, 17, 0.93);
 }
 
+/* Sin ligaduras: Pixelify Sans junta la «f» y la «i», y «file» se lee «Ale». En todos los elementos y con
+   !important porque el atajo «font:» devuelve esta propiedad a su valor normal. */
+:root, *, *::before, *::after { font-variant-ligatures: none !important; }
 *, *::before, *::after { box-sizing: border-box; }
 
 /* Author display rules must not override the hidden attribute */

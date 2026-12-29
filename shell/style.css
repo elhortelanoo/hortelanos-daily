@@ -2038,6 +2038,16 @@ body {
     padding: 16px 14px 20px;
     justify-content: flex-start;
   }
+}
+
+/* Columna derecha estrecha: «Sesión ranking» no llega a los botones de la foto y el lápiz. */
+@media (max-width: 1180px) and (min-width: 981px) {
+  .player-ig-card-kicker { gap: 6px; font-size: 13px; letter-spacing: 0.03em; }
+}
+
+/* Sin sitio para la leyenda de teclas junto a la columna derecha (hasta 1309 px): en su lugar, el botón
+   redondo que abre los controles. */
+@media (max-width: 1309px) {
   .menu-help {
     display: none !important;
   }
@@ -3653,15 +3663,18 @@ body {
   .lang-anchor .lang-note { max-width: 150px; }
   .menu-help:not([hidden]) ~ .shell .lang-anchor { padding-right: 190px; }
   /* El menú se aparta a la izquierda lo justo para no quedar debajo de la leyenda de teclas (182 px y
-     12 de aire), sin salirse por el otro lado. */
+     12 de aire). Por debajo de 1310 px no hay leyenda. */
   .menu-help:not([hidden]) ~ .shell .menu-layout {
     position: relative;
-    left: calc(-1 * clamp(0px, 740px - 50vw, max(0px, 50vw - 562px)));
+    left: calc(-1 * max(0px, 740px - 50vw));
   }
   .update-bar { max-width: min(420px, calc(100vw - 370px)); }
 }
-@media (pointer: fine) and (max-width: 720px), (pointer: none) and (max-width: 720px) {
+@media (pointer: fine) and (max-width: 1309px), (pointer: none) and (max-width: 1309px) {
   .menu-help:not([hidden]) ~ .shell .lang-anchor { padding-right: 52px; }
+  .menu-help:not([hidden]) ~ .shell .menu-layout { position: static; }
+}
+@media (pointer: fine) and (max-width: 720px), (pointer: none) and (max-width: 720px) {
   .update-bar { max-width: calc(100vw - 240px); }
 }
 

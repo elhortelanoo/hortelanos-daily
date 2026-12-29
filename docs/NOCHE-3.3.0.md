@@ -12,8 +12,8 @@ Cada tarea tiene su worktree en `C:\Users\Javier\orca\hortelanos-daily-330-*`:
 | 2. Equipos del rival | `-equipos` | `equipos-rival` | hecha, PR #38 en borrador |
 | 3. Tarjeta | `-tarjeta` | `tarjeta-copiar` | hecha, PR #39 en borrador |
 | 4. Logros | `-logros` | `logros-3-3` | hecha, PR #40 en borrador |
-| 5. Estadísticas | `-estadisticas` | `estadisticas` | en marcha |
-| 6. Español / inglés | (se crea al llegar) | `idiomas` sobre `integracion-3.3.0` | sin empezar |
+| 5. Estadísticas | `-estadisticas` | `estadisticas` | hecha, PR #41 en borrador |
+| 6. Español / inglés | `-idiomas` | `idiomas` sobre `integracion-3.3.0` | en marcha |
 | 7. Estudio | `-noche` | `noche-3.3.0` | hecha: `docs/ESTUDIO-3.3.0.md` |
 
 ## Punto de partida
@@ -34,6 +34,8 @@ Cada tarea tiene su worktree en `C:\Users\Javier\orca\hortelanos-daily-330-*`:
 - **Tarjeta:** los turnos y «6/6 en pie» van en una línea bajo la racha. Si falta cualquiera de los dos datos no sale la línea y la tarjeta es idéntica a la de antes.
 - **Logros, tabla aparte:** las pruebas antiguas fijan la lista exacta de logros. Para no tocarlas, los nuevos van en `ACHIEVEMENTS_33` y la pantalla usa la suma de las dos tablas. Si prefieres una sola, hay que cambiar tres pruebas, y eso lo decides tú.
 - **Logros, umbrales:** los niveles de `itemsWon`, `movesWon`, `monthWins` y `noLossStreak` los puse yo a partir de tus propuestas. Se pueden cambiar hasta que se publiquen; después quedan fijos.
+- **Estadísticas, dónde:** una cuarta vista en la ventana del Hall of Fame, con todos los dailies juntos y el de la pestaña debajo.
+- **Estadísticas, días jugados:** la mejor racha de días jugados solo sale si no supera a las victorias, porque al lado de ellas dejaría contar derrotas.
 - **Estudio antes de tiempo:** lo escribí mientras se hacía la tarjeta, porque es solo un documento y no toca nada de las demás tareas.
 - **`npm test` en este PC:** `verify` falla en Windows por las rutas de Python (también sin tocar nada) y los tests de Rust exigirían recompilar unos 6 GB por worktree. Esas dos partes se comprueban en la CI de cada PR; el resto, en local.
 

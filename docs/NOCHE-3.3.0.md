@@ -30,7 +30,7 @@ Cada tarea tiene su worktree en `C:\Users\Javier\orca\hortelanos-daily-330-*`:
 - **x2, sonido:** se remuestrea para que no petardee, así que suena más agudo. Nadie lo ha escuchado todavía.
 - **Sexo de STEVEN, AURA y BLASCO:** la ROM lo sortea en cada partida, así que no se enseña ni va en el paste. En los demás sí.
 - **Si cambian los equipos en un pack nuevo** hay que volver a pasar `gen-rival-teams` y `verify-rival-teams`. Se podría llevar dentro del pack más adelante.
-- **Tarjeta:** los turnos y «6/6 en pie» van en una línea bajo la racha. Si falta uno de los dos datos sale solo el otro; si faltan los dos, la tarjeta es idéntica a la de antes.
+- **Tarjeta:** los turnos y «6/6 en pie» van en una línea bajo la racha. Si falta cualquiera de los dos datos no sale la línea y la tarjeta es idéntica a la de antes.
 - **Estudio antes de tiempo:** lo escribí mientras se hacía la tarjeta, porque es solo un documento y no toca nada de las demás tareas.
 - **`npm test` en este PC:** `verify` falla en Windows por las rutas de Python (también sin tocar nada) y los tests de Rust exigirían recompilar unos 6 GB por worktree. Esas dos partes se comprueban en la CI de cada PR; el resto, en local.
 

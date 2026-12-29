@@ -1,0 +1,13 @@
+- Botón x2 en web, móvil y escritorio. Recuerda la elección y, si el dispositivo no llega, vuelve a la velocidad normal.
+- Equipos posibles del rival en cada daily, con «Copiar paste» para Showdown.
+- Tarjeta: copiar imagen, turnos y Pokémon en pie, logo original y nueva cabecera en Daily Steven.
+- Logros nuevos. Las claves anteriores no cambian.
+- Estadísticas personales en el Hall of Fame.
+- Interfaz en español e inglés. El texto del combate sigue en español.
+- Daily Steven: los días se guardan completos también con conexión lenta.
+- «Jugar» espera a que se genere el equipo pasado, y la fecha no se cambia con una partida en marcha.
+- El botón de la tarjeta se ve entero en móviles pequeños.
+
+No cambia el formato del historial, los packs ni la versión del lanzador.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>

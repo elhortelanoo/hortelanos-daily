@@ -4,6 +4,20 @@ Nada está fusionado ni publicado en la web oficial: todo son ramas y PRs en bor
 
 **Para probarla:** https://la-hortehuerta.github.io/hortelanos-daily-pruebas/ lleva la #42 completa. No registres ahí un @: esa web usa el ranking de verdad.
 
+## Cierre de la 3.3.0 (29/12/2026)
+
+La publicación está preparada, sin ejecutar, en [`docs/publicar-3.3.0/`](publicar-3.3.0/README.md): pasos, mensaje del squash, novedades en español e inglés y cómo volver atrás.
+
+- **«Equipos pasados» con una partida en marcha (#46), arreglado.** La fecha y «Ver equipo» se desactivan con el texto «Podrás cambiar de fecha cuando termine la partida.», y vuelven solos al terminar. Probado a x1 y a x2 en Steven, y después sobre la #42 en Cintia (x2) y Gold (x1).
+- **La #44 está en la integración y en la #42**, con su diseño y nuestra línea de turnos. Su rama no se ha tocado. Trae regenerado `expected-view.json`: se ha tomado tal cual, y solo cambian los datos del logo y el campo nuevo `partner`, siempre vacío.
+- **Cartel del modo llorón:** es tan ancho que la cabeza de Steven y la de Cintia pisaban su primera letra. Ya pasaba en la web oficial. Ahora ese cartel sube 8 px; las demás tarjetas no cambian.
+- **Pruebas:** integración 56 de 56 suites, #42 58 de 58 y su CI en verde. Combate entero de Red a x2 bien guardado (8 turnos, 5/6) y Steven con 9 s de retraso, con su compañero.
+- La web de pruebas lleva este mismo código.
+
+![](capturas-3.3.0/tarjetas-final-es-en.png)
+
+Al límite (@ de 30 caracteres, día 9999, 99 turnos): [captura](capturas-3.3.0/tarjetas-final-limite.png). Modo llorón: [captura](capturas-3.3.0/tarjetas-final-modo-lloron.png).
+
 ## Segunda tanda (29/12/2026): Steven, botón de la tarjeta y «Jugar»
 
 Todo unido a `integracion-3.3.0` y a la #42. Integración: 56 de 56 suites; #42: 58 de 58.
@@ -12,10 +26,6 @@ Todo unido a `integracion-3.3.0` y a la #42. Integración: 56 de 56 suites; #42:
 - **Días perdidos de STEVEN (#45).** El compañero se calcula por la semilla solo al leer y solo si falta: no se escribe ni se exporta nada. La regla coincide con 25 días leídos de la RAM (ROM 0.1.11 a 0.1.14, los dos modos; el llorón existe desde la 0.1.13) y con los 2 días reales guardados en este PC. El código de la ROM es el mismo desde la 0.1.1. La 0.1.0 elegía de otra forma, así que ahí no se calcula. En los demás juegos, nada.
 - **Botón de la tarjeta (#46), arreglado.** Se cortaba en las cuatro rooms. Medido en las cuatro, de 320×480 a 1280×900; en inglés, solo Steven y Cintia en móvil vertical. ![](capturas-3.3.0/boton-tarjeta-antes-despues.png)
 - **«Jugar» mientras pone «Generando» (#46), arreglado.** A x1 iba a tirones unos segundos. A x2 la partida se congelaba y no se recuperaba. Ahora el botón pone «Preparando…» y espera, con un tope de 90 s. ![](capturas-3.3.0/jugar-preparando.png)
-
-### Pendiente de decidir
-
-**Cambiar la fecha de «Equipos pasados» (o pulsar «Ver equipo») con una partida a x2 en marcha también la congela.** Es la misma causa, por otro camino, y a x1 no pasa. No está arreglado, porque es más que bloquear «Jugar». Propuesta: no generar equipos con una partida en marcha.
 
 ## Tras la revisión de Javier (29/12/2026)
 
@@ -56,7 +66,7 @@ Los PS finales se compararon con la RAM en el momento de ganar. Turnos y Pokémo
 | 4 | [#40](https://github.com/elhortelanoo/hortelanos-daily/pull/40) | 13 familias de logros nuevas, con la tabla ya aprobada |
 | 5 | [#41](https://github.com/elhortelanoo/hortelanos-daily/pull/41) | Estadísticas personales |
 | 6 | [#42](https://github.com/elhortelanoo/hortelanos-daily/pull/42) | Español e inglés |
-| Dentro de la #42 | [#45](https://github.com/elhortelanoo/hortelanos-daily/pull/45) y [#46](https://github.com/elhortelanoo/hortelanos-daily/pull/46) | Compañero de Steven; botón de la tarjeta y «Jugar» en espera |
+| Dentro de la #42 | [#45](https://github.com/elhortelanoo/hortelanos-daily/pull/45) y [#46](https://github.com/elhortelanoo/hortelanos-daily/pull/46), más la [#44](https://github.com/elhortelanoo/hortelanos-daily/pull/44) | Compañero de Steven; botón de la tarjeta, «Jugar» en espera y fecha bloqueada; diseño nuevo de la tarjeta |
 | Cuando quieras | [#43](https://github.com/elhortelanoo/hortelanos-daily/pull/43) | Estudio, solo un documento |
 
 Cada PR la revisó alguien que no había visto el trabajo, y lo que encontró de peso está corregido.
@@ -65,8 +75,8 @@ Cada PR la revisó alguien que no había visto el trabajo, y lo que encontró de
 
 **Ojo: fusionar en `web` es publicar.** La página se sirve desde esa rama, así que cada fusión sale al momento para todo el mundo. Prueba antes en el móvil. Desde que se publiquen los logros, sus claves quedan fijas.
 
-- **Todo de una vez, lo más fácil:** cambia la base de la #42 a `web` y fusiona solo esa. Ya lleva dentro las otras siete. Después se cierran las #37 a #41, la #45 y la #46.
-- **De una en una:** en el orden de la tabla; la #45 y la #46 entran con la #42. Solo choca `package.json`, en la #38 y en la #41, porque cada PR añade su test en la misma línea: hay que quedarse con todos. Al final, cambia la base de la #42 a `web`; si choca algo, vale siempre su versión.
+- **Todo de una vez, lo más fácil:** cambia la base de la #42 a `web` y fusiona solo esa. Ya lleva dentro las otras ocho. Pasos en `docs/publicar-3.3.0/`.
+- **De una en una:** en el orden de la tabla; la #44, la #45 y la #46 entran con la #42. Solo choca `package.json`, en la #38 y en la #41, porque cada PR añade su test en la misma línea: hay que quedarse con todos. Al final, cambia la base de la #42 a `web`; si choca algo, vale siempre su versión.
 - **Con squash** en la #40 y en la #42, y con un mensaje corto escrito por ti en vez de la lista de commits.
 
 ### Qué no está

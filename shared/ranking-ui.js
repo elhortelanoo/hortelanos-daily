@@ -18,6 +18,7 @@ import {
   setInstagramDeclined,
   submitWin,
 } from './ranking-client.js';
+import { isInAppBrowser } from '../shell/install-notice.js';
 import { createAvatar, openExternalLink, openPlayerModal } from './player-modal.js';
 
 const PREVIEW_LIMIT = 5;
@@ -25,11 +26,20 @@ const PREVIEW_LIMIT = 5;
 /**
  * Writes a status line. When `error` is one where the player should contact us (blocked @),
  * a link opens a direct message to the support account on Instagram.
+ * With `onWhy`, an @ registered elsewhere also gets a «¿Por qué pasa esto?» button that calls it.
  */
-export function setStatusText(el, text, error = '') {
+export function setStatusText(el, text, error = '', { onWhy = null } = {}) {
   if (!el) return;
   el.replaceChildren(document.createTextNode(text));
   if (!identityErrorNeedsContact(error)) return;
+  if (onWhy && error === 'instagram_taken') {
+    const why = document.createElement('button');
+    why.type = 'button';
+    why.className = 'support-link why-link';
+    why.textContent = t('shell.ayudaPorQue');
+    why.addEventListener('click', () => onWhy());
+    el.append(' ', why);
+  }
   const link = document.createElement('a');
   link.className = 'support-link';
   link.href = SUPPORT_DM_URL;
@@ -308,9 +318,12 @@ export async function loadAllTimeRankingInto(boardEl, statusEl, gameId, options 
 export async function promptInstagramIfNeeded() {
   let handle = loadInstagram();
   if (handle) return handle;
-  const raw = typeof window !== 'undefined'
-    ? window.prompt(t('ranking.prompt'), '@')
-    : null;
+  let raw = null;
+  if (typeof window !== 'undefined') {
+    const lines = [t('ranking.prompt'), t('shell.ayudaYaPuesto')];
+    if (isInAppBrowser(navigator.userAgent)) lines.unshift(`${t('shell.instalarInapp')}.`);
+    raw = window.prompt(lines.join('\n\n'), '@');
+  }
   handle = saveInstagram(raw || '');
   if (!handle) return null;
   const identity = await setIdentity({ instagram: handle });

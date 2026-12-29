@@ -48,6 +48,8 @@ import { initHallOfFame, hallOfFameOpen } from './hall-of-fame-ui.js';
 import { createDailyCard, noticesFor } from './daily-card.js';
 import { initWorldVideo } from './world-video.js';
 import { initFeedback, feedbackOpen } from './feedback-ui.js';
+import { copyText } from './feedback.js';
+import { identityHelpOpen, initIdentityHelp, openIdentityHelp } from './identity-help.js';
 import { applyI18n, formatDate, lang, t, tData } from '../shared/i18n.js';
 import { mountLangSwitch } from '../shared/lang-switch.js';
 
@@ -116,6 +118,10 @@ const igEditCancel = document.getElementById('ig-edit-cancel');
 const igOnboardModal = document.getElementById('ig-onboard-modal');
 const igOnboardInput = document.getElementById('ig-onboard-input');
 const igOnboardStatus = document.getElementById('ig-onboard-status');
+const igOnboardHint = document.getElementById('ig-onboard-hint');
+const igInappStatus = document.getElementById('ig-inapp-status');
+const igInappCopy = document.getElementById('ig-inapp-copy');
+const igInappStay = document.getElementById('ig-inapp-stay');
 const igOnboardYes = document.getElementById('ig-onboard-yes');
 const igOnboardNo = document.getElementById('ig-onboard-no');
 const igOnboardSave = document.getElementById('ig-onboard-save');
@@ -460,6 +466,8 @@ function setIgOnboardStep(step) {
     el.hidden = el.getAttribute('data-ig-step') !== step;
   });
   if (igOnboardStatus) igOnboardStatus.textContent = '';
+  if (igInappStatus) igInappStatus.textContent = '';
+  if (igOnboardHint) igOnboardHint.hidden = step !== 'ask' && step !== 'input';
   if (step === 'input') {
     queueMicrotask(() => igOnboardInput?.focus());
   }
@@ -482,7 +490,8 @@ function openIgOnboard({ mode = 'launch' } = {}) {
     igOnboardSave.disabled = false;
     igOnboardSave.textContent = mode === 'launch' ? t('shell.igGuardarJugar') : t('shell.igGuardar');
   }
-  setIgOnboardStep('ask');
+  // En el navegador de otra app, primero se avisa: el @ quedaría unido a ese navegador.
+  setIgOnboardStep(isInAppBrowser(navigator.userAgent) ? 'inapp' : 'ask');
   return new Promise((resolve) => {
     igOnboardResolver = resolve;
     if (!igOnboardModal.open) igOnboardModal.showModal();
@@ -530,6 +539,7 @@ async function persistInstagram(raw, { statusEl, saveBtn, playLabel = false, pho
             ? t('shell.quedan', { message: identityErrorMessage('rename_limit'), n: identity.renames_left ?? 0 })
             : identityErrorMessage(identity.error),
           identity.error,
+          { onWhy: openIdentityHelp },
         );
       }
       if (current) {
@@ -613,6 +623,27 @@ async function confirmIgEdit() {
   }
 }
 
+/** Copia la dirección de la web, para pegarla en Chrome o Safari. */
+async function copyPageLink() {
+  const url = new URL('..', location.href).href;
+  const copied = await copyText(url, {
+    clipboard: navigator.clipboard,
+    legacyCopy: () => {
+      const field = document.createElement('textarea');
+      field.value = url;
+      field.readOnly = true;
+      igOnboardModal.append(field); // dentro de la ventana: fuera no puede recibir el foco
+      field.select();
+      field.setSelectionRange(0, url.length);
+      const done = document.execCommand('copy');
+      field.remove();
+      igInappCopy.focus();
+      return done;
+    },
+  });
+  igInappStatus.textContent = copied ? t('shell.inappCopiado') : t('shell.inappManual', { url });
+}
+
 function finishIgDeclined() {
   setInstagramDeclined(true);
   showIgCta();
@@ -643,6 +674,8 @@ function initPlayerIg() {
     });
   });
 
+  igInappCopy?.addEventListener('click', () => void copyPageLink());
+  igInappStay?.addEventListener('click', () => setIgOnboardStep('ask'));
   igOnboardYes?.addEventListener('click', () => setIgOnboardStep('input'));
   igOnboardNo?.addEventListener('click', () => setIgOnboardStep('second'));
   igOnboardRetry?.addEventListener('click', () => setIgOnboardStep('input'));
@@ -673,7 +706,8 @@ function initPlayerIg() {
     event.preventDefault();
     const visible = igOnboardModal.querySelector('[data-ig-step]:not([hidden])');
     const step = visible?.getAttribute('data-ig-step');
-    if (step === 'ask') setIgOnboardStep('second');
+    if (step === 'inapp') setIgOnboardStep('ask');
+    else if (step === 'ask') setIgOnboardStep('second');
     else if (step === 'input') setIgOnboardStep('ask');
     else finishIgDeclined();
   });
@@ -1365,7 +1399,7 @@ function onKey(event) {
   if (shell.dataset.screen !== 'menu') return;
   if (!games.length) return;
   // El diálogo de importar/deshacer gestiona sus teclas (Esc lo cierra el propio <dialog>).
-  if (progressModalOpen() || hallOfFameOpen() || feedbackOpen()) return;
+  if (progressModalOpen() || hallOfFameOpen() || feedbackOpen() || identityHelpOpen()) return;
   // Igual con «Ver más» y la ficha del jugador.
   if (document.querySelector('.ranking-modal[open], .player-modal[open]')) return;
   // Don't steal U / arrows / Enter while editing Instagram (or any field).
@@ -1529,6 +1563,8 @@ initWorldVideo(document.querySelector('.world-loop'));
 initHallOfFame({ catalog: () => (catalogReady ? games : []) });
 
 initFeedback({ version: () => desktopInfo?.launcherVersion ?? catalogVersion });
+
+initIdentityHelp();
 
 initProgressPanel({
   catalog: () => (catalogReady ? games : []),

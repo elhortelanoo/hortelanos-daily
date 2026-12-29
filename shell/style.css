@@ -2489,6 +2489,92 @@ body {
   display: none !important;
 }
 
+/* «i» junto a «Pasar tu progreso»: círculo pequeño con 44 px de zona táctil, sin agrandar la cabecera. */
+.progress-title-row {
+  display: flex;
+  align-items: center;
+}
+
+.info-btn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -12px 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.info-btn span {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  font: italic 700 14px/1 var(--font);
+  color: var(--amber);
+  border: 2px solid var(--amber);
+  border-radius: 50%;
+}
+
+.info-btn:hover span { background: rgba(255, 212, 92, 0.18); }
+.info-btn:focus-visible { outline: none; }
+.info-btn:focus-visible span { outline: 3px solid var(--green); outline-offset: 2px; }
+
+/* Botón con aspecto de enlace («¿Por qué pasa esto?»). */
+.why-link {
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  background: none;
+  border: 0;
+}
+
+.why-link:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+
+.ig-onboard-hint { margin-top: 12px; }
+.ig-onboard-hint[hidden],
+/* Con el error a la vista, su propio enlace ya lleva a la explicación. */
+.ig-onboard-card:has(.ig-onboard-status .why-link) .ig-onboard-hint { display: none; }
+
+/* «Tu @ y tu progreso» (shell/identity-help.js): la cabecera se queda y el texto se desplaza. */
+.identity-help-modal .identity-help-card {
+  display: flex;
+  flex-direction: column;
+  width: min(460px, 100%);
+  max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
+}
+
+.identity-help-card .help-modal-head { flex: none; }
+
+.identity-help-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 6px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #e8fff0;
+}
+
+.identity-help-body:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.identity-help-body > * { flex: none; margin: 0; }
+.identity-help-body h3 { margin-top: 6px; font-size: 14px; color: var(--amber); }
+.identity-help-body ul { padding-left: 18px; }
+.identity-help-body li + li { margin-top: 4px; }
+
+.identity-help-dm {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  font: 700 14px/1.2 var(--font);
+  text-align: center;
+  text-decoration: none;
+}
+
 /* Hall of Fame (paso 10): pixel art GBA, paleta corta, sin degradados ni brillos.
    Mismos colores que la tarjeta (runner/share-card.js, PAL). */
 .hof-modal {

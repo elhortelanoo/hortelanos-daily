@@ -58,6 +58,9 @@ await test('textos: «Instalar aplicación» solo aparece en Android y como nomb
 await test('navegador integrado: Instagram y Facebook lo son; Chrome y Safari normales no', () => {
   assert.equal(isInAppBrowser(IG), true);
   assert.equal(isInAppBrowser(FB), true);
+  assert.equal(isInAppBrowser(`${IPHONE} musical_ly_38.0 BytedanceWebview/d8a21c6`), true);
+  assert.equal(isInAppBrowser(`${ANDROID} WhatsApp/2.25`), true);
+  assert.equal(isInAppBrowser('Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 Version/4.0 Chrome/140 Mobile Safari/537.36'), true);
   assert.equal(isInAppBrowser(ANDROID), false);
   assert.equal(isInAppBrowser(IPHONE), false);
   assert.equal(isInAppBrowser(''), false);

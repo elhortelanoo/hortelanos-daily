@@ -10,6 +10,7 @@ on:
       - scripts/sw-test-server.mjs
       - scripts/test-hof-loading-browser.mjs
       - scripts/test-menu-browser.mjs
+      - scripts/test-identity-browser.mjs
       - .github/workflows/sw-browser.yml
       - .github/workflows/publish-pack.yml
       - shell/**
@@ -34,3 +35,5 @@ jobs:
         run: CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)" npm run test:hof-browser
       - name: Menú, fondo y «Tu progreso»
         run: CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)" npm run test:menu-browser
+      - name: El @ y el progreso
+        run: CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)" npm run test:identity-browser

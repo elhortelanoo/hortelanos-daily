@@ -35,7 +35,7 @@ export default {
   publishedPlain: 'Win posted to the leaderboard.',
   errRenameLimit: 'You can only change your @ twice a day. Try again tomorrow.',
   errReleased: 'That @ is blocked and can\'t be used. If you think that\'s a mistake, tell us on Instagram so we have it on record.',
-  errTaken: 'Someone else is already using that @. If it\'s really yours, tell us on Instagram so we have it on record.',
+  errTaken: 'That @ is already registered in another browser or device. If it\'s yours, come in from where you first added it.',
   errInvalidHandle: 'Invalid handle (letters, numbers, . and _).',
   errInvalidImage: 'That image isn\'t valid. Try a JPG or PNG.',
   errImageTooLarge: 'The image is too large.',

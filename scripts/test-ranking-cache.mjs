@@ -208,8 +208,9 @@ test('only errors that need a human carry the Instagram contact link', () => {
   assert.equal(SUPPORT_HANDLE, 'elhortelanoo');
   for (const error of ['handle_released', 'instagram_taken']) {
     assert.equal(identityErrorNeedsContact(error), true, error);
-    assert.match(identityErrorMessage(error), /constancia/, `${error} explains why to write`);
   }
+  assert.match(identityErrorMessage('handle_released'), /constancia/, 'explains why to write');
+  assert.equal(identityErrorMessage('instagram_taken'), 'Ese @ ya está registrado en otro navegador o dispositivo. Si es tuyo, entra desde donde lo pusiste la primera vez.');
   for (const error of ['rename_limit', 'invalid_instagram', 'rate_limited', 'network', 'timeout', 'invalid_image', undefined]) {
     assert.equal(identityErrorNeedsContact(error), false, String(error));
   }

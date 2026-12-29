@@ -35,7 +35,7 @@ export default {
   publishedPlain: 'Victoria publicada en el ranking.',
   errRenameLimit: 'Solo puedes cambiar de @ 2 veces al día. Prueba mañana.',
   errReleased: 'Ese @ está bloqueado y no se puede usar. Si crees que es un error, avísanos por Instagram para que quede constancia.',
-  errTaken: 'Ese @ ya lo usa otra persona. Si es tuyo de verdad, avísanos por Instagram para que quede constancia.',
+  errTaken: 'Ese @ ya está registrado en otro navegador o dispositivo. Si es tuyo, entra desde donde lo pusiste la primera vez.',
   errInvalidHandle: 'Handle inválido (letras, números, . y _).',
   errInvalidImage: 'Esa imagen no es válida. Prueba con un JPG o PNG.',
   errImageTooLarge: 'La imagen es demasiado grande.',

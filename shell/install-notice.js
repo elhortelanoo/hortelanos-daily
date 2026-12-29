@@ -6,7 +6,8 @@ import { t } from '../shared/i18n.js';
 export const INSTALL_NOTICE_KEY = 'hortelano:install-notice';
 export const INAPP_NOTICE_KEY = 'hortelano:inapp-notice';
 
-const IN_APP = /(Instagram|FBAN|FBAV|FB_IAB|Line\/|MicroMessenger|Snapchat|TikTok|musical_ly)/i;
+// «Barcelona» es Threads; «; wv)» es cualquier app de Android que abre la página dentro de ella.
+const IN_APP = /(Instagram|FBAN|FBAV|FB_IAB|Line\/|MicroMessenger|Snapchat|TikTok|musical_ly|BytedanceWebview|WhatsApp|Barcelona|; wv\))/i;
 
 /** ¿Es el navegador integrado de Instagram, Facebook, etc.? (ahí no se puede añadir a la pantalla de inicio ni se guarda bien el progreso) */
 export function isInAppBrowser(ua = '') {

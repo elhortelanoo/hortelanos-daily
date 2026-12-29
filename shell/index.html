@@ -160,6 +160,21 @@
 
   <dialog class="help-modal ig-onboard-modal" id="ig-onboard-modal" aria-labelledby="ig-onboard-title">
     <div class="help-modal-card ig-onboard-card">
+      <div class="ig-onboard-step" data-ig-step="inapp" hidden>
+        <header class="help-modal-head">
+          <h2 data-i18n="shell.inappTitulo">Antes de poner tu @</h2>
+        </header>
+        <div class="help-modal-body">
+          <p class="ig-onboard-copy"><strong data-i18n="shell.instalarInapp">Para guardar tu progreso, abre esta página en Chrome o Safari</strong></p>
+          <p class="ig-onboard-copy" data-i18n="shell.inappPorQue">Estás en el navegador de otra app. Lo que guardes aquí, también tu @, no aparecerá en Chrome ni en Safari.</p>
+          <p class="ig-onboard-copy" data-i18n="shell.inappPasos">Busca «Abrir en el navegador» en el menú (⋯ o ⋮), o copia el enlace y pégalo allí.</p>
+          <p class="ig-onboard-status" id="ig-inapp-status" role="status"></p>
+          <div class="ig-onboard-actions">
+            <button type="button" class="ig-onboard-primary" id="ig-inapp-copy" data-i18n="shell.inappCopiar">Copiar el enlace</button>
+            <button type="button" class="ig-onboard-secondary" id="ig-inapp-stay" data-i18n="shell.inappSeguir">Seguir aquí</button>
+          </div>
+        </div>
+      </div>
       <div class="ig-onboard-step" data-ig-step="ask">
         <header class="help-modal-head">
           <h2 id="ig-onboard-title" data-i18n="shell.rankingDelDia">Ranking del día</h2>
@@ -217,6 +232,10 @@
           </div>
         </div>
       </div>
+      <p class="ig-onboard-note ig-onboard-hint" id="ig-onboard-hint">
+        <span data-i18n="shell.ayudaYaPuesto">¿Ya lo pusiste antes? Quizá entraste desde otro navegador.</span>
+        <button type="button" class="support-link why-link" data-identity-help data-i18n="shell.ayudaPorQue">¿Por qué pasa esto?</button>
+      </p>
     </div>
   </dialog>
 
@@ -320,6 +339,40 @@
         <a class="feedback-link" id="feedback-link" target="_blank" rel="noopener noreferrer" hidden data-i18n="shell.fbChat">Abrir el chat de Instagram ↗</a>
         <button type="submit" class="ig-onboard-primary" id="feedback-copy" data-i18n="shell.fbCopiar">Copiar y abrir Instagram</button>
       </form>
+    </div>
+  </dialog>
+
+  <dialog class="help-modal ig-onboard-modal identity-help-modal" id="identity-help-modal" aria-labelledby="identity-help-title">
+    <div class="help-modal-card ig-onboard-card identity-help-card">
+      <header class="help-modal-head">
+        <h2 id="identity-help-title" data-i18n="shell.ayudaTitulo">Tu @ y tu progreso</h2>
+        <button type="button" class="help-modal-close" id="identity-help-close" aria-label="Cerrar" data-i18n-attr="aria-label:shell.cerrar">×</button>
+      </header>
+      <div class="help-modal-body identity-help-body" id="identity-help-body" role="region" aria-labelledby="identity-help-title" tabindex="0">
+        <p data-i18n="shell.ayudaIntro">Aquí no hay cuentas ni contraseñas. Todo se guarda en el navegador donde juegas. Si entras desde otro sitio, el juego no sabe que eres tú.</p>
+        <h3 data-i18n="shell.ayudaPideTitulo">Me pide el @ y ya lo puse</h3>
+        <p data-i18n="shell.ayudaPide">Estás entrando desde un sitio distinto. Vuelve al de la primera vez y ahí estará. Tus victorias siguen en el ranking. No pongas otro @: pulsa «Ahora no».</p>
+        <h3 data-i18n="shell.ayudaSitioTitulo">Qué cuenta como otro sitio</h3>
+        <ul>
+          <li data-i18n="shell.ayudaSitio1">Otro navegador (Chrome, Safari, Firefox…).</li>
+          <li data-i18n="shell.ayudaSitio2">El navegador que se abre dentro de Instagram, TikTok o WhatsApp.</li>
+          <li data-i18n="shell.ayudaSitio3">En iPhone, el icono de la pantalla de inicio y Safari van por separado.</li>
+          <li data-i18n="shell.ayudaSitio4">Otro móvil u ordenador, o el launcher en vez de la web.</li>
+          <li data-i18n="shell.ayudaSitio5">Una ventana de incógnito.</li>
+        </ul>
+        <h3 data-i18n="shell.ayudaCuidarTitulo">Cómo no perderlo</h3>
+        <ul>
+          <li data-i18n="shell.ayudaCuidar1">Juega siempre desde el mismo sitio.</li>
+          <li data-i18n="shell.ayudaCuidar2">No borres los datos de navegación de esta página.</li>
+          <li data-i18n="shell.ayudaCuidar3">En iPhone, no borres el icono de la pantalla de inicio: puedes perder lo guardado.</li>
+          <li data-i18n="shell.ayudaCuidar4">Exporta una copia de vez en cuando.</li>
+        </ul>
+        <h3 data-i18n="shell.ayudaLlevarTitulo">Cómo llevarlo a otro sitio</h3>
+        <p data-i18n="shell.ayudaLlevar">Pulsa Exportar donde juegas ahora e Importar en el sitio nuevo. Pasa el historial, el Hall of Fame, la Pokédex, los logros y las estadísticas. El @ no se pasa con el archivo.</p>
+        <h3 data-i18n="shell.ayudaPerdidoTitulo">¿Ya no puedes entrar al sitio de antes?</h3>
+        <p data-i18n="shell.ayudaPerdido">Escríbeme por Instagram desde esa misma cuenta.</p>
+        <a class="ig-onboard-primary identity-help-dm" id="identity-help-dm" target="_blank" rel="noopener noreferrer" data-i18n="shell.escribirHortelano">Escribir a Hortelano</a>
+      </div>
     </div>
   </dialog>
 
@@ -466,10 +519,14 @@
 
           <section class="ranking-panel progress-panel" id="progress-panel" aria-labelledby="progress-title">
             <header class="ranking-head">
-              <h3 class="ranking-title" id="progress-title" data-i18n="shell.pasarProgreso">Pasar tu progreso</h3>
+              <div class="progress-title-row">
+                <h3 class="ranking-title" id="progress-title" data-i18n="shell.pasarProgreso">Pasar tu progreso</h3>
+                <button type="button" class="info-btn" id="identity-help-open" data-identity-help aria-haspopup="dialog" aria-controls="identity-help-modal" aria-label="Cómo se guardan tu @ y tu progreso" data-i18n-attr="aria-label:shell.ayudaAbrir"><span aria-hidden="true">i</span></button>
+              </div>
               <p class="ranking-status" data-device-text data-i18n="shell.guardadoPc">Guardado en este PC</p>
             </header>
             <p class="progress-copy" data-device-text data-i18n="shell.pasarPc">Pásalo a otro PC con un archivo: estadísticas e historial de cada daily.</p>
+            <p class="progress-copy" data-device-text data-i18n="shell.arrobaNoArchivo">Tu @ no se pasa con el archivo: sigue en este PC.</p>
             <p class="progress-copy progress-export-warning" data-device-text data-i18n="shell.noExportes">No exportes con un combate en marcha: en el otro PC contaría como derrota por abandono.</p>
             <div class="ranking-tabs progress-actions">
               <button type="button" class="ranking-tab" id="progress-export" data-i18n="shell.exportar">Exportar</button>

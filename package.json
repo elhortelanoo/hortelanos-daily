@@ -46,6 +46,7 @@
     "test:sw-browser": "node scripts/test-sw-browser.mjs",
     "test:hof-browser": "node scripts/test-hof-loading-browser.mjs",
     "test:menu-browser": "node scripts/test-menu-browser.mjs",
+    "test:identity-browser": "node scripts/test-identity-browser.mjs",
     "check:web-files": "node scripts/check-web-files.mjs",
     "updater:check": "node scripts/updater-owner.mjs check",
     "updater:set": "node scripts/updater-owner.mjs set",

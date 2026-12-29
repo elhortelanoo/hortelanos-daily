@@ -21,6 +21,11 @@ Cada tarea tiene su worktree en `C:\Users\Javier\orca\hortelanos-daily-330-*`:
 - `web` en `60f5880` (lanzador 3.2.1). No había nada de la 3.3.0 en ninguna rama ni worktree: se empieza de cero.
 - Las suites web (`npm run test:web`) pasan en `web` antes de tocar nada.
 
+## Convivencia de las tareas 1 a 5
+
+- `integracion-3.3.0` junta las cinco ramas y pasa 54 de 54 suites. Solo choca `package.json`, porque cada PR añade su test en la misma línea: basta con quedarse con todos.
+- Combate completo de Gold a x2 en esa rama, con un Pokémon debilitado: 9 turnos y 5/6 en pie en el historial, en el envío al ranking (falso, en local) y en la tarjeta. Los intentos de Cintia y Steven no llegaron al final: el robot de la prueba se perdía en los menús.
+
 ## Decisiones
 
 - **x2:** se usa el avance rápido del propio emulador, limitado a 2×, en vez de tocar el núcleo. Medido con los ciclos de la GBA: 1,99–2,00×, también con la CPU a un cuarto.

@@ -176,7 +176,7 @@ try {
         const page = await openSite(sites, size, l, `panel.${size.name}.${l}`);
         await page.waitForSelector('#ig-card:not([hidden])');
         // En ordenador, también las ventanas más bajas: allí se desplaza, pero la columna nunca crece.
-        const windows = size.touch ? [[size.width, size.height]] : [[1440, 900], [1366, 768], [1536, 730], [1920, 950]];
+        const windows = size.touch ? [[size.width, size.height]] : [[1440, 900], [1366, 768], [1536, 730], [1920, 950], [1320, 860], [1300, 820], [1250, 820], [1149, 749], [1100, 820], [1000, 820], [980, 700]];
         for (const [width, height] of windows) {
           if (!size.touch) await page.setViewport({ width, height });
           await page.evaluate(() => document.fonts.ready);
@@ -185,9 +185,16 @@ try {
             const box = (sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
             const lines = (el) => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map((c) => Math.round(c.bottom / 6))).size; };
             return {
-              card: box('#ig-card'), panel: box('#progress-panel'), lang: box('.lang-switch'), keys: box('#menu-help'),
+              card: box('#ig-card'), panel: box('#progress-panel'), lang: box('.lang-buttons'), keys: box('#menu-help'), fab: box('.help-fab'),
+              // Lo que se ve y se puede pulsar de verdad en el centro de cada botón, con la página arriba.
+              covered: ['#ig-edit', '#ig-photo', '.lang-buttons button', '.lang-buttons button:last-child'].filter((sel) => {
+                const el = document.querySelector(sel); const r = el.getBoundingClientRect();
+                const y = r.top + r.height / 2;
+                return y < innerHeight && !document.elementFromPoint(r.left + r.width / 2, y)?.closest(sel);
+              }),
               buttons: [...document.querySelectorAll('.progress-actions .ranking-tab')].map((b) => [b.textContent, lines(b), b.scrollWidth <= b.clientWidth]),
               at: [...document.fonts].filter((f) => f.unicodeRange === 'U+40').map((f) => f.status),
+              kicker: (() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('.player-ig-card-kicker')); return box('#ig-photo').left - r.getBoundingClientRect().right; })(),
               overflow: document.documentElement.scrollWidth - innerWidth,
             };
           });
@@ -198,8 +205,16 @@ try {
           assert.ok(m.overflow <= 0, where);
           if (size.touch) continue;
           assert.ok(m.card.top >= m.lang.bottom - 1, where);
-          assert.ok(m.card.right <= m.keys.left - 8, where);
-          assert.ok(m.panel.bottom - m.card.top <= 716, where); // lo que medía antes del código, en inglés
+          assert.deepEqual(m.covered, [], where);
+          if (width > 980) assert.ok(m.kicker >= 2, where);
+          // La leyenda o el botón redondo, nunca los dos; y ninguno encima de la sesión ni del idioma.
+          const help = width >= 1310 ? m.keys : m.fab;
+          const gone = width >= 1310 ? m.fab : m.keys;
+          assert.ok(help.right > help.left && gone.right === gone.left, where);
+          assert.ok(m.card.right <= help.left - 8 || m.card.top >= help.bottom, where);
+          assert.ok(m.lang.right <= help.left, where);
+          if (width <= 980) continue; // dos columnas: la sesión va debajo
+          if (width > 1180) assert.ok(m.panel.bottom - m.card.top <= 716, where); // lo que medía antes del código, en inglés
           if (height >= 900) assert.ok(m.panel.bottom <= height - 24, where);
         }
         if (!size.touch) await page.setViewport({ width: 1440, height: 900 });

@@ -2,7 +2,7 @@
 
 **Sin publicar: no hay etiqueta ni release hasta que Javier diga «saca la versión».**
 
-Todo lo que trae ya está publicado en la web (`web-v35` a `web-v40`). Esta entrega solo sube la versión y escribe las notas.
+Todo lo que trae ya está publicado en la web (`web-v35` a `web-v41`). Esta entrega solo sube la versión y escribe las notas.
 
 ## Subida de versión: 3.2.1 → 3.3.0
 
@@ -15,6 +15,7 @@ No cambian los packs (Gold 0.2.0, Red 0.3.0, Steven 0.1.14, Cintia 0.1.7), su `m
 - Menú con «Tu progreso» (#47) y pantalla de juego «Campamento» (#49), con el aviso del orden del equipo y el Modo Chill.
 - Botón x2, equipos posibles del rival, tarjeta, logros, estadísticas, y español e inglés (#42).
 - Pasar el @ con un código (#51) y la explicación de cómo se guardan el @ y el progreso (#50).
+- La caja de teclas ya no tapa la sesión ni el lápiz en ventanas de hasta 1309 px (#53).
 
 El historial y las rachas se guardan con las mismas claves y en los mismos archivos que en la 3.2.1.
 

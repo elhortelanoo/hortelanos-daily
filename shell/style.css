@@ -3642,9 +3642,9 @@ body {
 .lang-anchor .lang-note { color: #fff8e7; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
 .shell[data-screen="boot"] .lang-anchor { display: none; }
 
-/* Con ratón va en su propia fila, encima del menú (no flota). Se aparta de la leyenda de teclas y del
+/* Con ratón (o sin ningún puntero, solo teclado) va en su propia fila, encima del menú (no flota). Se aparta de la leyenda de teclas y del
    botón «i», que sí son fijos; la barra de actualización, a la izquierda, no llega hasta aquí. */
-@media (pointer: fine) {
+@media (pointer: fine), (pointer: none) {
   .lang-anchor { margin-bottom: auto; }
   .lang-anchor .lang-switch { flex-direction: column-reverse; align-items: flex-end; gap: 4px; }
   .lang-anchor .lang-note { max-width: 150px; }
@@ -3657,7 +3657,7 @@ body {
   }
   .update-bar { max-width: min(420px, calc(100vw - 370px)); }
 }
-@media (pointer: fine) and (max-width: 720px) {
+@media (pointer: fine) and (max-width: 720px), (pointer: none) and (max-width: 720px) {
   .menu-help:not([hidden]) ~ .shell .lang-anchor { padding-right: 52px; }
   .update-bar { max-width: calc(100vw - 240px); }
 }

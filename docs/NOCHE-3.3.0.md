@@ -29,7 +29,8 @@ Cada tarea tiene su worktree en `C:\Users\Javier\orca\hortelanos-daily-330-*`:
 - **x2, si el dispositivo no llega:** por debajo de 1,4× durante 4 segundos vuelve a x1 solo en esa partida y lo avisa. La elección guardada no cambia.
 - **x2, sonido:** se remuestrea para que no petardee, así que suena más agudo. Nadie lo ha escuchado todavía.
 - **Sexo de STEVEN, AURA y BLASCO:** la ROM lo sortea en cada partida, así que no se enseña ni va en el paste. En los demás sí.
-- **Si cambian los equipos en un pack nuevo** hay que volver a pasar `gen-rival-teams` y `verify-rival-teams`. Se podría llevar dentro del pack más adelante.
+- **Si cambian los equipos en un pack nuevo** hay que volver a pasar `gen-rival-teams` y `verify-rival-teams`. Mientras no se haga, la app sigue enseñando los de antes y el test lo avisa sin fallar, para no bloquear la publicación de packs. Se podría llevar dentro del pack más adelante.
+- **STEVEN se copia por trío** (con AURA y con BLASCO), porque sus seis Pokémon nunca salen juntos y hay dos repetidos.
 - **Tarjeta:** los turnos y «6/6 en pie» van en una línea bajo la racha. Si falta cualquiera de los dos datos no sale la línea y la tarjeta es idéntica a la de antes.
 - **Estudio antes de tiempo:** lo escribí mientras se hacía la tarjeta, porque es solo un documento y no toca nada de las demás tareas.
 - **`npm test` en este PC:** `verify` falla en Windows por las rutas de Python (también sin tocar nada) y los tests de Rust exigirían recompilar unos 6 GB por worktree. Esas dos partes se comprueban en la CI de cada PR; el resto, en local.

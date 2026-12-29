@@ -9,8 +9,8 @@ Cada tarea tiene su worktree en `C:\Users\Javier\orca\hortelanos-daily-330-*`:
 | Tarea | Worktree | Rama | Estado |
 |---|---|---|---|
 | 1. Botón x2 | `-x2` | `velocidad-x2` | hecha, PR #37 en borrador |
-| 2. Equipos del rival | `-equipos` | `equipos-rival` | en marcha |
-| 3. Tarjeta | `-tarjeta` | `tarjeta-copiar` | sin empezar |
+| 2. Equipos del rival | `-equipos` | `equipos-rival` | hecha, PR #38 en borrador |
+| 3. Tarjeta | `-tarjeta` | `tarjeta-copiar` | en marcha |
 | 4. Logros | `-logros` | `logros-3-3` | sin empezar |
 | 5. Estadísticas | `-estadisticas` | `estadisticas` | sin empezar |
 | 6. Español / inglés | (se crea al llegar) | `idiomas` sobre `integracion-3.3.0` | sin empezar |
@@ -28,8 +28,10 @@ Cada tarea tiene su worktree en `C:\Users\Javier\orca\hortelanos-daily-330-*`:
 
 - **x2, si el dispositivo no llega:** por debajo de 1,4× durante 4 segundos vuelve a x1 solo en esa partida y lo avisa. La elección guardada no cambia.
 - **x2, sonido:** se remuestrea para que no petardee, así que suena más agudo. Nadie lo ha escuchado todavía.
+- **Sexo de STEVEN, AURA y BLASCO:** la ROM lo sortea en cada partida, así que no se enseña ni va en el paste. En los demás sí.
+- **Si cambian los equipos en un pack nuevo** hay que volver a pasar `gen-rival-teams` y `verify-rival-teams`. Se podría llevar dentro del pack más adelante.
 - **`npm test` en este PC:** `verify` falla en Windows por las rutas de Python (también sin tocar nada) y los tests de Rust exigirían recompilar unos 6 GB por worktree. Esas dos partes se comprueban en la CI de cada PR; el resto, en local.
 
 ## Dudas
 
-(ninguna por ahora)
+- **Compañero de STEVEN en el historial (ya existía, sin tocar).** Al contrastar equipos, algunas lecturas de la RAM en el combate doble daban 6 Pokémon en el primer equipo rival y no 3. Con esa lectura, `rival-variant.js` no reconocería el compañero del día. Se reintenta varias veces; no está confirmado que llegue a fallar.

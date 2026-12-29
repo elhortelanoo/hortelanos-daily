@@ -368,10 +368,61 @@
           <li data-i18n="shell.ayudaCuidar4">Exporta una copia de vez en cuando.</li>
         </ul>
         <h3 data-i18n="shell.ayudaLlevarTitulo">Cómo llevarlo a otro sitio</h3>
-        <p data-i18n="shell.ayudaLlevar">Pulsa Exportar donde juegas ahora e Importar en el sitio nuevo. Pasa el historial, el Hall of Fame, la Pokédex, los logros y las estadísticas. El @ no se pasa con el archivo.</p>
+        <p data-i18n="shell.ayudaLlevar">Pulsa Exportar donde juegas ahora e Importar en el sitio nuevo. Pasa el historial, el Hall of Fame, la Pokédex, los logros y las estadísticas de cada daily. No exportes con un combate a medias: en el sitio nuevo contaría como derrota por abandono. El @ no se pasa con el archivo: va con un código.</p>
+        <p data-i18n="shell.ayudaCodigo">Pulsa «Pasar mi @» donde lo tienes y «Tengo un código» en el sitio nuevo, antes de poner ningún @ allí. El código dura 10 minutos y vale una sola vez. Al usarlo, el sitio de antes deja de tener el @.</p>
         <h3 data-i18n="shell.ayudaPerdidoTitulo">¿Ya no puedes entrar al sitio de antes?</h3>
-        <p data-i18n="shell.ayudaPerdido">Escríbeme por Instagram desde esa misma cuenta.</p>
+        <p data-i18n="shell.ayudaPerdido">Escríbeme por Instagram desde esa misma cuenta y te doy un código para recuperar tu @.</p>
         <a class="ig-onboard-primary identity-help-dm" id="identity-help-dm" target="_blank" rel="noopener noreferrer" data-i18n="shell.escribirHortelano">Escribir a Hortelano</a>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="help-modal ig-onboard-modal transfer-modal" id="transfer-modal" aria-labelledby="transfer-title">
+    <div class="help-modal-card ig-onboard-card">
+      <header class="help-modal-head">
+        <h2 id="transfer-title"></h2>
+        <button type="button" class="help-modal-close" data-transfer-close aria-label="Cerrar" data-i18n-attr="aria-label:shell.cerrar">×</button>
+      </header>
+      <div class="help-modal-body" data-transfer-view="warn" hidden>
+        <p class="ig-onboard-copy"><span data-i18n="shell.pasarArrobaVas">Vas a pasar</span> <strong id="transfer-handle"></strong> <span data-i18n="shell.pasarArrobaDonde">a otro navegador, móvil u ordenador.</span></p>
+        <p class="ig-edit-warning" role="note" data-i18n="shell.pasarArrobaAviso">Cuando se use el código, este sitio dejará de tener el @. Tus victorias, tu racha y tu foto del ranking se irán con él.</p>
+        <p class="ig-onboard-copy" data-i18n="shell.pasarArrobaLimpio">En el sitio nuevo no pongas ningún @ antes: el código solo funciona donde no hay otro. El historial y los logros van aparte, con Exportar.</p>
+        <p class="ig-onboard-status" id="transfer-warn-status" role="status"></p>
+        <div class="ig-onboard-actions">
+          <button type="button" class="ig-onboard-primary" id="transfer-create" data-i18n="shell.crearCodigo">Crear el código</button>
+          <button type="button" class="ig-onboard-secondary" data-transfer-close data-i18n="shell.cancelar">Cancelar</button>
+        </div>
+      </div>
+      <div class="help-modal-body" data-transfer-view="code" hidden>
+        <p class="transfer-code" id="transfer-code"></p>
+        <p class="transfer-left" id="transfer-left" role="timer"></p>
+        <p class="ig-onboard-copy" data-i18n="shell.codigoDonde">En el sitio nuevo, ve a «Pasar tu progreso» y pulsa «Tengo un código». Vale una sola vez.</p>
+        <p class="ig-edit-warning" role="note" data-i18n="shell.codigoSecreto">No se lo des a nadie: quien lo use se queda con tu @.</p>
+        <p class="ig-onboard-status" id="transfer-code-status" role="status"></p>
+        <div class="ig-onboard-actions">
+          <button type="button" class="ig-onboard-primary" id="transfer-copy" data-i18n="shell.codigoCopiar">Copiar el código</button>
+          <button type="button" class="ig-onboard-primary" id="transfer-again" hidden data-i18n="shell.crearOtro">Crear otro código</button>
+          <button type="button" class="ig-onboard-secondary" data-transfer-close data-i18n="shell.cerrar">Cerrar</button>
+        </div>
+      </div>
+      <div class="help-modal-body" data-transfer-view="enter" hidden>
+        <p class="ig-onboard-status" id="transfer-inapp" data-i18n="shell.instalarInapp" hidden>Para guardar tu progreso, abre esta página en Chrome o Safari</p>
+        <label class="player-ig-label" for="transfer-input" data-i18n="shell.codigoEtiqueta">Escribe el código</label>
+        <div class="player-ig-row">
+          <input class="player-ig-input transfer-input" id="transfer-input" type="text" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXXX-XXXXX">
+        </div>
+        <p class="ig-onboard-note" data-i18n="shell.codigoAviso">Tu @ pasará a este sitio, con sus victorias, y el de antes dejará de tenerlo.</p>
+        <p class="ig-onboard-status" id="transfer-enter-status" role="status"></p>
+        <div class="ig-onboard-actions">
+          <button type="button" class="ig-onboard-primary" id="transfer-claim" data-i18n="shell.traerArroba">Traer mi @</button>
+          <button type="button" class="ig-onboard-secondary" data-transfer-close data-i18n="shell.cancelar">Cancelar</button>
+        </div>
+      </div>
+      <div class="help-modal-body" data-transfer-view="done" hidden>
+        <p class="ig-onboard-copy" id="transfer-done" role="status"></p>
+        <div class="ig-onboard-actions">
+          <button type="button" class="ig-onboard-primary" id="transfer-done-close" data-transfer-close data-i18n="shell.cerrar">Cerrar</button>
+        </div>
       </div>
     </div>
   </dialog>
@@ -523,15 +574,18 @@
                 <h3 class="ranking-title" id="progress-title" data-i18n="shell.pasarProgreso">Pasar tu progreso</h3>
                 <button type="button" class="info-btn" id="identity-help-open" data-identity-help aria-haspopup="dialog" aria-controls="identity-help-modal" aria-label="Cómo se guardan tu @ y tu progreso" data-i18n-attr="aria-label:shell.ayudaAbrir"><span aria-hidden="true">i</span></button>
               </div>
-              <p class="ranking-status" data-device-text data-i18n="shell.guardadoPc">Guardado en este PC</p>
             </header>
-            <p class="progress-copy" data-device-text data-i18n="shell.pasarPc">Pásalo a otro PC con un archivo: estadísticas e historial de cada daily.</p>
-            <p class="progress-copy" data-device-text data-i18n="shell.arrobaNoArchivo">Tu @ no se pasa con el archivo: sigue en este PC.</p>
-            <p class="progress-copy progress-export-warning" data-device-text data-i18n="shell.noExportes">No exportes con un combate en marcha: en el otro PC contaría como derrota por abandono.</p>
+            <p class="progress-copy" data-i18n="shell.conArchivo">Con un archivo: historial, Pokédex y logros.</p>
             <div class="ranking-tabs progress-actions">
               <button type="button" class="ranking-tab" id="progress-export" data-i18n="shell.exportar">Exportar</button>
               <button type="button" class="ranking-tab" id="progress-import" data-i18n="shell.importar">Importar</button>
             </div>
+            <p class="progress-copy" data-i18n="shell.conCodigo">Con un código: tu @ y tus victorias del ranking.</p>
+            <div class="ranking-tabs progress-actions">
+              <button type="button" class="ranking-tab" id="transfer-start-open" aria-haspopup="dialog" aria-controls="transfer-modal" data-i18n="shell.pasarArroba">Pasar mi @</button>
+              <button type="button" class="ranking-tab" id="transfer-claim-open" aria-haspopup="dialog" aria-controls="transfer-modal" data-i18n="shell.tengoCodigo">Tengo un código</button>
+            </div>
+            <p class="progress-copy progress-export-warning" data-i18n="shell.noExportes">No exportes con un combate a medias: contaría como derrota.</p>
             <button type="button" class="ranking-tab progress-undo" id="progress-undo" hidden data-i18n="shell.deshacerImportacion">Deshacer la importación</button>
             <p class="player-ig-status progress-status" id="progress-status" role="status"></p>
             <input type="file" id="progress-file" accept="application/json,.json" hidden>

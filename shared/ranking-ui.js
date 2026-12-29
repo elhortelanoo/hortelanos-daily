@@ -26,13 +26,12 @@ const PREVIEW_LIMIT = 5;
 /**
  * Writes a status line. When `error` is one where the player should contact us (blocked @),
  * a link opens a direct message to the support account on Instagram.
- * With `onWhy`, an @ registered elsewhere also gets a «¿Por qué pasa esto?» button that calls it.
+ * With `onWhy`, an @ registered (or moved) elsewhere also gets a «¿Por qué pasa esto?» button that calls it.
  */
 export function setStatusText(el, text, error = '', { onWhy = null } = {}) {
   if (!el) return;
   el.replaceChildren(document.createTextNode(text));
-  if (!identityErrorNeedsContact(error)) return;
-  if (onWhy && error === 'instagram_taken') {
+  if (onWhy && (error === 'instagram_taken' || error === 'identity_transferred')) {
     const why = document.createElement('button');
     why.type = 'button';
     why.className = 'support-link why-link';
@@ -40,6 +39,7 @@ export function setStatusText(el, text, error = '', { onWhy = null } = {}) {
     why.addEventListener('click', () => onWhy());
     el.append(' ', why);
   }
+  if (!identityErrorNeedsContact(error)) return;
   const link = document.createElement('a');
   link.className = 'support-link';
   link.href = SUPPORT_DM_URL;
@@ -327,7 +327,7 @@ export async function promptInstagramIfNeeded() {
   handle = saveInstagram(raw || '');
   if (!handle) return null;
   const identity = await setIdentity({ instagram: handle });
-  if (!identity.ok && ['rename_limit', 'handle_released', 'instagram_taken'].includes(identity.error)) {
+  if (!identity.ok && ['rename_limit', 'handle_released', 'instagram_taken', 'identity_transferred'].includes(identity.error)) {
     clearInstagram();
     if (typeof window !== 'undefined') {
       // alert() can't hold a link, so print the address for blocked @s.
@@ -358,6 +358,7 @@ export async function submitWinAndRefresh({ gameId, playDate, seed, boardEl, sta
       const map = {
         instagram_taken: identityErrorMessage('instagram_taken'),
         handle_released: identityErrorMessage('handle_released'),
+        identity_transferred: identityErrorMessage('identity_transferred'),
         rename_limit: identityErrorMessage('rename_limit'),
         seed_mismatch: t('ranking.seedMismatch'),
         rate_limited: t('ranking.rateLimited'),

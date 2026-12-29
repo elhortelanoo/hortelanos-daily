@@ -171,6 +171,22 @@ El cupo de renombres del día y los `@` quemados viajan con la identidad. Ademá
 
 Primero se valida el código: cualquier fallo responde `400 invalid_code`, sin decir el motivo, y solo después `409 device_in_use`. Si el mismo PC repite el mismo código ya canjeado (respuesta perdida), recibe `200` con la misma identidad y `already: true`. Hay un límite propio de 5 canjes por minuto e IP.
 
+### Código de 24 horas para quien perdió el navegador antiguo
+
+Quien ya no puede entrar donde puso su `@` no puede pedir el código. Se lo das tú, **después de comprobar que te escribe desde esa misma cuenta de Instagram**:
+
+```sh
+npm run admin:transfer-code -- @usuario --local     # ensayo, contra la D1 local de wrangler dev
+npm run admin:transfer-code -- @usuario --remote    # producción: antes pide escribir el @
+```
+
+- Sin `--remote` va contra la D1 local. Sin terminal, producción exige `--confirm usuario`.
+- El código vale 24 horas y un solo uso. Se canjea igual que los otros, en «Tengo un código», y el jugador no puede tener otro `@` ni victorias en ese navegador (`device_in_use`).
+- Crear otro código para el mismo `@` anula el anterior. También lo anula el jugador si pide uno desde el navegador antiguo.
+- Se ve una sola vez y en la base solo queda su SHA-256. La orden nunca enseña el `device_id`.
+- Si dice que ese `@` no está registrado, no se ha creado nada: revisa cómo está escrito.
+- No necesita desplegar el Worker ni migraciones nuevas: usa la tabla `identity_transfers`.
+
 ## Estadísticas por Pokémon
 
 El equipo de cada día sale de la seed, así que todos los ganadores de un día tienen el mismo. `day_teams` guarda **un equipo por día** con cuántos clientes lo han enviado. `/stats/pokemon` usa el más enviado de cada día y lo pondera por las victorias de ese día: un cliente falso no lo cambia. No se guarda `device_id` ni IP.

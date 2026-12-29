@@ -173,6 +173,7 @@ Qué tiene que hacer el cliente:
 - Mostrar el código grande, con una cuenta atrás de 10 minutos. Avisar claramente de que **el PC antiguo perderá el @**, sus victorias, la insignia y la foto.
 - Tras un claim correcto, guardar `instagram` como identidad local, igual que tras `POST /identity`.
 - `device_in_use`: explicar que el código solo se puede usar en un PC que no haya jugado con otro @. Hoy no hay forma de «vaciar» un PC; si hiciera falta, sería una función nueva.
+- **Hecho en la web** (`shell/transfer-ui.js`): «Pasar mi @» y «Tengo un código», en «Pasar tu progreso». Para quien perdió el navegador antiguo, `npm run admin:transfer-code` (ver el README del servicio).
 - Si la respuesta del claim se pierde (red caída), el cliente puede **repetir el mismo claim** desde el mismo PC: recibe `200` con `already: true` y la misma identidad, sin límite de tiempo.
 
 ### 2.4 Estadísticas (4.4)

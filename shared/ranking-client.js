@@ -1,4 +1,6 @@
-import { getDeviceId, loadInstagram, normalizeInstagram } from './player-profile.js';
+import {
+  clearInstagram, getDeviceId, loadInstagram, markInstagramMoved, normalizeInstagram, saveInstagram, setInstagramDeclined,
+} from './player-profile.js';
 import {
   avatarVersion,
   bumpAvatarVersion,
@@ -198,6 +200,7 @@ const IDENTITY_ERRORS = {
   rename_limit: 'ranking.errRenameLimit',
   handle_released: 'ranking.errReleased',
   instagram_taken: 'ranking.errTaken',
+  identity_transferred: 'ranking.errTransferred',
   invalid_instagram: 'ranking.errInvalidHandle',
   rate_limited: 'ranking.rateLimited',
   invalid_image: 'ranking.errInvalidImage',
@@ -224,6 +227,63 @@ export function identityErrorMessage(error) {
   return t(IDENTITY_ERRORS[error] ?? 'ranking.errOther');
 }
 
+// Los mismos códigos de error pueden significar otra cosa al pasar el @ (p. ej. identity_required).
+const TRANSFER_ERRORS = {
+  invalid_code: 'ranking.errInvalidCode',
+  device_in_use: 'ranking.errDeviceInUse',
+  transfer_limit: 'ranking.errTransferLimit',
+  identity_required: 'ranking.errTransferNoIdentity',
+  identity_transferred: 'ranking.errTransferred',
+  rate_limited: 'ranking.rateLimited',
+  network: 'ranking.errTransferNetwork',
+  timeout: 'ranking.errTransferNetwork',
+};
+
+/** Message (page language) for a failed `startTransfer` / `claimTransfer`. */
+export function transferErrorMessage(error) {
+  return t(TRANSFER_ERRORS[error] ?? 'ranking.errTransferOther');
+}
+
+/** What a person types → the 10-character code, or null (same rules as the Worker). */
+export function normalizeTransferCode(raw) {
+  const code = String(raw || '').toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+  return /^[0-9A-HJKMNP-TV-Z]{10}$/.test(code) ? code : null;
+}
+
+/** The server says this @ now lives in another browser: this one forgets it, and the menu says so. */
+function forgetMoved(result, handle) {
+  if (result.error !== 'identity_transferred' || loadInstagram() !== handle) return;
+  clearInstagram();
+  setInstagramDeclined(true);
+  markInstagramMoved(handle);
+}
+
+/** This browser gives its @ away: `{ ok, code, instagram }`. The code works once, for 10 minutes. */
+export async function startTransfer() {
+  const result = await request('/identity/transfer/start', {
+    method: 'POST',
+    body: JSON.stringify({ device_id: getDeviceId() }),
+  });
+  if (!result.ok) return result;
+  if (!result.data?.code || !result.data.instagram) return { ok: false, error: 'server' };
+  saveInstagram(result.data.instagram);
+  return { ok: true, code: result.data.code, instagram: result.data.instagram };
+}
+
+/** Brings here the @ behind `code`, with its wins. Repeating the same code after a lost answer is safe. */
+export async function claimTransfer(code) {
+  const result = await request('/identity/transfer/claim', {
+    method: 'POST',
+    body: JSON.stringify({ device_id: getDeviceId(), code }),
+  });
+  if (!result.ok) return result;
+  const handle = saveInstagram(result.data?.instagram);
+  if (!handle) return { ok: false, error: 'server' };
+  setInstagramDeclined(false);
+  invalidateRanking();
+  return { ok: true, instagram: handle };
+}
+
 /**
  * Register / rename Instagram for this device (max 2 renames per UTC day).
  * The server decides the day; renaming moves past wins to the new @ and burns the old one.
@@ -244,6 +304,7 @@ export async function setIdentity({ instagram } = {}) {
   });
 
   if (!result.ok) {
+    forgetMoved(result, handle);
     return {
       ...result,
       instagram: result.data?.instagram || null,
@@ -290,7 +351,10 @@ export async function submitWin({ gameId, playDate, seed, instagram, turns, aliv
     body: JSON.stringify(body),
   });
 
-  if (!result.ok) return result;
+  if (!result.ok) {
+    forgetMoved(result, handle);
+    return result;
+  }
   const entries = Array.isArray(result.data?.entries) ? result.data.entries : [];
   // My own win changes this ROM's boards and my profile: drop them, then seed today's board with
   // the fresh list the server just returned so the next view needs no request at all.
@@ -317,4 +381,5 @@ export {
   formatInstagram,
   normalizeInstagram,
   getDeviceId,
+  takeInstagramMoved,
 } from './player-profile.js';

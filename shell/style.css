@@ -15,6 +15,17 @@
   size-adjust: 128%;
 }
 
+/* Y la «@»: en Pixelify Sans es diminuta y parece una «e». Mismo nombre de familia y declarada después, así
+   que vale para todo el menú sin tocar cada texto. */
+@font-face {
+  font-family: "Pixelify Sans";
+  src: url("assets/fonts/numeros-Jersey10.woff2") format("woff2");
+  font-display: swap;
+  font-weight: 400 700;
+  unicode-range: U+40;
+  size-adjust: 120%;
+}
+
 :root {
   --bg: #0b1a14;
   --sky-top: #6ec8ff;
@@ -33,6 +44,9 @@
   --panel-solid: rgba(9, 24, 17, 0.93);
 }
 
+/* Sin ligaduras: Pixelify Sans junta la «f» y la «i», y «file» se lee «Ale». En todos los elementos y con
+   !important porque el atajo «font:» devuelve esta propiedad a su valor normal. */
+:root, *, *::before, *::after { font-variant-ligatures: none !important; }
 *, *::before, *::after { box-sizing: border-box; }
 
 /* Author display rules must not override the hidden attribute */
@@ -2374,7 +2388,7 @@ body {
 
 /* Pasar tu progreso: exportar / importar (mismo aspecto que el panel del ranking). */
 .progress-copy {
-  margin: 0 0 10px;
+  margin: 0 0 5px;
   font-size: 12px;
   line-height: 1.35;
   color: #bfe3cc;
@@ -2382,13 +2396,20 @@ body {
 
 .progress-panel { border-color: #24523a; }
 
-/* Si el título y «Guardado en este PC» no caben en una línea, uno debajo del otro. */
-.progress-panel .ranking-head { flex-wrap: wrap; }
-.progress-panel .ranking-head > * { white-space: nowrap; }
+.progress-actions { margin-bottom: 8px; }
 
-.progress-actions {
-  margin-bottom: 6px;
+/* Los cuatro botones, cada uno en una línea: «Tengo un código» no cabe a 15 px. */
+.progress-actions .ranking-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-inline: 4px;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
+
+.progress-panel .progress-export-warning { margin: 0; }
+.progress-status:empty { display: none; }
 
 .progress-undo {
   width: 100%;
@@ -2574,6 +2595,32 @@ body {
   text-align: center;
   text-decoration: none;
 }
+
+/* Pasar el @ con un código (shell/transfer-ui.js). El código va en una letra normal: en la del menú,
+   la C, el 0 y la D se confunden. */
+.transfer-code,
+.transfer-input { font-family: ui-monospace, Consolas, Menlo, monospace; }
+
+.transfer-code {
+  margin: 0;
+  padding: 12px 8px;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-align: center;
+  color: var(--amber);
+  background: rgba(0, 0, 0, 0.35);
+  border: 2px dashed var(--amber);
+  border-radius: 8px;
+  user-select: all;
+}
+
+.transfer-code.is-expired { opacity: 0.45; text-decoration: line-through; }
+.transfer-left { margin: 0; font-family: var(--font-num); font-size: 16px; text-align: center; color: #e8fff0; }
+.transfer-input { font-size: 18px; text-transform: uppercase; }
+.transfer-input::placeholder { color: rgba(200, 255, 224, 0.35); }
+.transfer-modal [data-transfer-view][hidden] { display: none; }
+.transfer-modal .player-ig-row:focus-within { border-color: var(--green); }
 
 /* Hall of Fame (paso 10): pixel art GBA, paleta corta, sin degradados ni brillos.
    Mismos colores que la tarjeta (runner/share-card.js, PAL). */
@@ -3598,16 +3645,22 @@ body {
 .lang-anchor .lang-note { color: #fff8e7; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
 .shell[data-screen="boot"] .lang-anchor { display: none; }
 
-/* Con ratón va en su propia fila, encima del menú (no flota). Se aparta de la leyenda de teclas y del
+/* Con ratón (o sin ningún puntero, solo teclado) va en su propia fila, encima del menú (no flota). Se aparta de la leyenda de teclas y del
    botón «i», que sí son fijos; la barra de actualización, a la izquierda, no llega hasta aquí. */
-@media (pointer: fine) {
+@media (pointer: fine), (pointer: none) {
   .lang-anchor { margin-bottom: auto; }
   .lang-anchor .lang-switch { flex-direction: column-reverse; align-items: flex-end; gap: 4px; }
   .lang-anchor .lang-note { max-width: 150px; }
   .menu-help:not([hidden]) ~ .shell .lang-anchor { padding-right: 190px; }
+  /* El menú se aparta a la izquierda lo justo para no quedar debajo de la leyenda de teclas (182 px y
+     12 de aire), sin salirse por el otro lado. */
+  .menu-help:not([hidden]) ~ .shell .menu-layout {
+    position: relative;
+    left: calc(-1 * clamp(0px, 740px - 50vw, max(0px, 50vw - 562px)));
+  }
   .update-bar { max-width: min(420px, calc(100vw - 370px)); }
 }
-@media (pointer: fine) and (max-width: 720px) {
+@media (pointer: fine) and (max-width: 720px), (pointer: none) and (max-width: 720px) {
   .menu-help:not([hidden]) ~ .shell .lang-anchor { padding-right: 52px; }
   .update-bar { max-width: calc(100vw - 240px); }
 }

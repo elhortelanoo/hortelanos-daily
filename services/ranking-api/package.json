@@ -16,6 +16,7 @@
     "admin:poll-create": "node scripts/admin-polls.mjs create",
     "admin:poll-list": "node scripts/admin-polls.mjs list",
     "admin:poll-close": "node scripts/admin-polls.mjs close",
+    "admin:transfer-code": "node scripts/admin-transfer.mjs",
     "smoke:local": "node scripts/smoke-local.mjs",
     "traspaso:export": "node scripts/traspaso.mjs export",
     "traspaso:import": "node scripts/traspaso.mjs import",

@@ -26,8 +26,8 @@ const SIZES = [
 const INSTAGRAM = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 350.0';
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
 const TEXT = {
-  es: { title: 'Tu @ y tu progreso', open: 'Cómo se guardan tu @ y tu progreso', taken: /^Ese @ ya está registrado en otro navegador o dispositivo\. Si es tuyo, entra desde donde lo pusiste la primera vez\. ¿Por qué pasa esto\? Escribir a @elhortelanoo/, hint: '¿Ya lo pusiste antes? Quizá entraste desde otro navegador. ¿Por qué pasa esto?', file: /Tu @ no se pasa con el archivo/ },
-  en: { title: 'Your @ and your progress', open: 'How your @ and your progress are saved', taken: /^That @ is already registered in another browser or device\..* Why does this happen\? Message @elhortelanoo/, hint: 'Added it before? Maybe you used a different browser. Why does this happen?', file: /Your @ doesn't move with the file/ },
+  es: { title: 'Tu @ y tu progreso', open: 'Cómo se guardan tu @ y tu progreso', taken: /^Ese @ ya está registrado en otro navegador o dispositivo\. Si es tuyo, entra desde donde lo pusiste la primera vez\. ¿Por qué pasa esto\? Escribir a @elhortelanoo/, hint: '¿Ya lo pusiste antes? Quizá entraste desde otro navegador. ¿Por qué pasa esto?', file: /No exportes con un combate a medias.*El @ no se pasa con el archivo/ },
+  en: { title: 'Your @ and your progress', open: 'How your @ and your progress are saved', taken: /^That @ is already registered in another browser or device\..* Why does this happen\? Message @elhortelanoo/, hint: 'Added it before? Maybe you used a different browser. Why does this happen?', file: /Don't export mid-battle.*The @ doesn't move with the file/ },
 };
 
 const server = spawn(process.execPath, ['scripts/serve.mjs'], { cwd: ROOT, env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
@@ -95,7 +95,7 @@ try {
     await test(`${id}: la «i» mide 44 px, abre el diálogo entero y Esc solo lo cierra a él`, { size, lang }, async (page, shot) => {
       const button = await page.$eval('#identity-help-open', (b) => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), b.getAttribute('aria-label')]; });
       assert.deepEqual(button, [44, 44, TEXT[lang].open]);
-      assert.match(await text(page, '#progress-panel'), TEXT[lang].file);
+      assert.match(await page.$eval('#identity-help-modal', (e) => e.textContent.replace(/\s+/g, ' ')), TEXT[lang].file);
       await page.$eval('#progress-panel', (e) => e.scrollIntoView({ block: 'center', behavior: 'instant' }));
       assert.equal(await page.$eval('#progress-panel', (e) => e.scrollWidth - e.clientWidth), 0, 'el panel no se desborda');
       await shot('panel');

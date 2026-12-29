@@ -383,8 +383,6 @@ export function progressModalOpen() {
 export function initProgressPanel({ catalog, launcherVersion, onChange: changed = () => {} }) {
   onChange = changed;
   if (!ui.exportBtn || !ui.modal) return;
-  // Táctil: el texto fijo del panel también habla de «dispositivo» (en escritorio no se toca nada).
-  for (const node of document.querySelectorAll('[data-device-text]')) node.textContent = dev(node.textContent);
   getCatalog = catalog;
   getLauncherVersion = launcherVersion;
   ui.exportBtn.addEventListener('click', () => void exportProgress());

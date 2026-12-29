@@ -11,8 +11,8 @@ Cada tarea tiene su worktree en `C:\Users\Javier\orca\hortelanos-daily-330-*`:
 | 1. Botón x2 | `-x2` | `velocidad-x2` | hecha, PR #37 en borrador |
 | 2. Equipos del rival | `-equipos` | `equipos-rival` | hecha, PR #38 en borrador |
 | 3. Tarjeta | `-tarjeta` | `tarjeta-copiar` | hecha, PR #39 en borrador |
-| 4. Logros | `-logros` | `logros-3-3` | en marcha |
-| 5. Estadísticas | `-estadisticas` | `estadisticas` | sin empezar |
+| 4. Logros | `-logros` | `logros-3-3` | hecha, PR #40 en borrador |
+| 5. Estadísticas | `-estadisticas` | `estadisticas` | en marcha |
 | 6. Español / inglés | (se crea al llegar) | `idiomas` sobre `integracion-3.3.0` | sin empezar |
 | 7. Estudio | `-noche` | `noche-3.3.0` | hecha: `docs/ESTUDIO-3.3.0.md` |
 
@@ -32,6 +32,8 @@ Cada tarea tiene su worktree en `C:\Users\Javier\orca\hortelanos-daily-330-*`:
 - **Si cambian los equipos en un pack nuevo** hay que volver a pasar `gen-rival-teams` y `verify-rival-teams`. Mientras no se haga, la app sigue enseñando los de antes y el test lo avisa sin fallar, para no bloquear la publicación de packs. Se podría llevar dentro del pack más adelante.
 - **STEVEN se copia por trío** (con AURA y con BLASCO), porque sus seis Pokémon nunca salen juntos y hay dos repetidos.
 - **Tarjeta:** los turnos y «6/6 en pie» van en una línea bajo la racha. Si falta cualquiera de los dos datos no sale la línea y la tarjeta es idéntica a la de antes.
+- **Logros, tabla aparte:** las pruebas antiguas fijan la lista exacta de logros. Para no tocarlas, los nuevos van en `ACHIEVEMENTS_33` y la pantalla usa la suma de las dos tablas. Si prefieres una sola, hay que cambiar tres pruebas, y eso lo decides tú.
+- **Logros, umbrales:** los niveles de `itemsWon`, `movesWon`, `monthWins` y `noLossStreak` los puse yo a partir de tus propuestas. Se pueden cambiar hasta que se publiquen; después quedan fijos.
 - **Estudio antes de tiempo:** lo escribí mientras se hacía la tarjeta, porque es solo un documento y no toca nada de las demás tareas.
 - **`npm test` en este PC:** `verify` falla en Windows por las rutas de Python (también sin tocar nada) y los tests de Rust exigirían recompilar unos 6 GB por worktree. Esas dos partes se comprueban en la CI de cada PR; el resto, en local.
 

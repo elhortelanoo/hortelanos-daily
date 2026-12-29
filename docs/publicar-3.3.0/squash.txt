@@ -5,7 +5,7 @@
 - Estadísticas personales en el Hall of Fame.
 - Interfaz en español e inglés. El texto del combate sigue en español.
 - Daily Steven: los días se guardan completos también con conexión lenta.
-- «Jugar» espera a que se genere el equipo pasado, y la fecha no se cambia con una partida en marcha.
+- «Jugar» espera a que se genere el equipo pasado, y con una partida en marcha no se cambia la fecha ni se empieza otro combate.
 - El botón de la tarjeta se ve entero en móviles pequeños.
 
 No cambia el formato del historial, los packs ni la versión del lanzador.

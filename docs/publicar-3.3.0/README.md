@@ -2,7 +2,7 @@
 
 **Preparado, sin ejecutar.** Fusionar en `web` publica al momento para todo el mundo. Los comandos valen en PowerShell y en Git Bash, desde `C:\Users\Javier\orca\hortelanos-daily`.
 
-Lo que se publica es la #42 en el commit `cbdb25922986fea87fcf38d6fd0847750a2dd3f4`. Ya lleva dentro la #37 a la #41, la #44, la #45 y la #46.
+Lo que se publica es la #42 en el commit `fbc5d53afc8fb0d2e65c67bfc4fdb0410986c4be`. Ya lleva dentro la #37 a la #41, la #44, la #45 y la #46.
 
 ## Antes
 
@@ -28,7 +28,7 @@ Lo que se publica es la #42 en el commit `cbdb25922986fea87fcf38d6fd0847750a2dd3
 3. Fusionar con squash y el mensaje ya escrito. Si la #42 hubiera cambiado desde estas pruebas, el comando se niega:
 
    ```
-   gh pr merge 42 --squash --match-head-commit cbdb25922986fea87fcf38d6fd0847750a2dd3f4 --subject "Lanzador 3.3.0: x2, equipos del rival, logros, estadísticas e inglés (#42)" --body-file ../hortelanos-daily-330-noche/docs/publicar-3.3.0/squash.txt
+   gh pr merge 42 --squash --match-head-commit fbc5d53afc8fb0d2e65c67bfc4fdb0410986c4be --subject "Lanzador 3.3.0: x2, equipos del rival, logros, estadísticas e inglés (#42)" --body-file ../hortelanos-daily-330-noche/docs/publicar-3.3.0/squash.txt
    ```
 
    Si lo haces desde la página de GitHub, elige «Squash and merge», **borra la lista de commits** que propone y pega `squash.txt`.

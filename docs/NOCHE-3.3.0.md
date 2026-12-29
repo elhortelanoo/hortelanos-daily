@@ -1,6 +1,59 @@
 # Noche 3.3.0
 
-Cuaderno del trabajo autónomo. Se actualiza al acabar cada tarea. Nada está fusionado ni publicado: todo son ramas y PRs en borrador contra `web`.
+Nada está fusionado ni publicado: todo son ramas y PRs en borrador.
+
+## Informe
+
+### Qué está listo
+
+| Orden | PR | Qué trae |
+|---|---|---|
+| 1 | [#37](https://github.com/elhortelanoo/hortelanos-daily/pull/37) | Botón x2 |
+| 2 | [#38](https://github.com/elhortelanoo/hortelanos-daily/pull/38) | Equipos posibles del rival, con «Copiar paste» |
+| 3 | [#39](https://github.com/elhortelanoo/hortelanos-daily/pull/39) | Tarjeta: «Copiar imagen», turnos y «6/6 en pie» |
+| 4 | [#40](https://github.com/elhortelanoo/hortelanos-daily/pull/40) | 13 familias de logros nuevas. **Necesita tu visto bueno**: las claves quedan fijas al publicar |
+| 5 | [#41](https://github.com/elhortelanoo/hortelanos-daily/pull/41) | Estadísticas personales |
+| 6 | [#42](https://github.com/elhortelanoo/hortelanos-daily/pull/42) | Español e inglés |
+| Cuando quieras | [#43](https://github.com/elhortelanoo/hortelanos-daily/pull/43) | Estudio, solo un documento |
+
+Cada PR la revisó alguien que no había visto el trabajo, y lo que encontró de peso está corregido.
+
+### Cómo fusionar
+
+**Ojo: fusionar en `web` es publicar.** La página se sirve desde esa rama, así que cada fusión sale al momento para todo el mundo. Prueba antes en el móvil, y no fusiones los logros (ni la #42, que los lleva dentro) sin haber aprobado su tabla: desde ese momento las claves quedan fijas.
+
+- **Todo de una vez, lo más fácil:** cambia la base de la #42 a `web` y fusiona solo esa. Ya lleva dentro las otras cinco y no da conflictos. Después se cierran las #37 a #41.
+- **De una en una:** en el orden de la tabla. Solo choca `package.json`, en la #38 y en la #41, porque cada PR añade su test en la misma línea: hay que quedarse con todos. Al final, cambia la base de la #42 a `web`; si choca algo, vale siempre su versión.
+- **Con squash** en la #40 y en la #42, y con un mensaje corto escrito por ti en vez de la lista de commits.
+
+### Qué no está
+
+- **No probado en aparatos reales:** ni móviles, ni la app de escritorio. Todo es Chrome en este PC.
+- **Nadie ha escuchado el sonido a x2.** Sale más agudo.
+- **La versión sigue en 3.2.1.** No la he tocado.
+- **En inglés queda en español:** el combate, las notas de versión, el mensaje del buzón de fallos, la insignia del ranking y los errores técnicos.
+
+### Qué probar en el móvil
+
+1. **x2:** pulsarlo jugando, con sonido, en vertical y en horizontal. Que no petardee y que el combate acabe bien.
+2. **Tarjeta:** ganar, «Copiar imagen» y pegar en WhatsApp o Instagram. En iPhone y en Android.
+3. **Equipos del rival:** abrir el desplegable antes de jugar y pegar un paste en Showdown.
+4. **Logros y estadísticas** con tu historial de verdad.
+5. **Inglés:** cambiar de idioma, jugar y volver. Leer los logros en inglés, que llevan bromas nuevas.
+6. **Escritorio:** abrir la app, x2, copiar la tarjeta y cambiar de idioma.
+
+### Qué decidí por ti
+
+Lo que más conviene mirar; el resto está en «Decisiones».
+
+- Los niveles de los logros nuevos.
+- La racha de días jugados no sale en Estadísticas, porque deja contar derrotas. La Pokédex ya las enseñaba juntas: decide si se quita.
+- Si el aparato no llega a x2, vuelve a x1 solo en esa partida.
+- STEVEN se copia por trío, con AURA y con BLASCO.
+- La línea de turnos de la tarjeta sale solo si están los dos datos.
+- Los nombres y bromas en inglés.
+
+---
 
 ## Para retomar
 
@@ -14,7 +67,9 @@ Cada tarea tiene su worktree en `C:\Users\Javier\orca\hortelanos-daily-330-*`:
 | 4. Logros | `-logros` | `logros-3-3` | hecha, PR #40 en borrador |
 | 5. Estadísticas | `-estadisticas` | `estadisticas` | hecha, PR #41 en borrador |
 | 6. Español / inglés | `-idiomas` | `idiomas` sobre `integracion-3.3.0` | hecha, PR #42 en borrador |
-| 7. Estudio | `-noche` | `noche-3.3.0` | hecha: `docs/ESTUDIO-3.3.0.md` |
+| 7. Estudio | `-estudio` | `estudio-3.3.0` | hecha, PR #43 en borrador |
+| Cuaderno y capturas | `-noche` | `noche-3.3.0` | sin PR, no hace falta fusionarla |
+| Prueba de convivencia | `-integracion` | `integracion-3.3.0` | base de la #42 |
 
 ## Punto de partida
 
@@ -52,3 +107,4 @@ Cada tarea tiene su worktree en `C:\Users\Javier\orca\hortelanos-daily-330-*`:
 - **Compañero de STEVEN en el historial (ya existía, sin tocar).** Al contrastar equipos, algunas lecturas de la RAM en el combate doble daban 6 Pokémon en el primer equipo rival y no 3. Con esa lectura, `rival-variant.js` no reconocería el compañero del día. Se reintenta varias veces; no está confirmado que llegue a fallar.
 - **Título del juego en móvil vertical (ya existía, sin tocar).** Al rival se le corta la cabeza, porque el contenido no cabe en la pantalla del juego. Pasa igual en `web`.
 - **Aviso «Sin conexión» en táctil (ya existía, sin tocar).** Queda por debajo de la pantalla del juego y no se ve.
+- **Botón de la tarjeta tras ganar en Cintia, en móvil vertical.** Queda cortado por el borde de abajo. Tiene la misma pinta que el recorte del título: no cabe todo.

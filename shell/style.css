@@ -15,6 +15,17 @@
   size-adjust: 128%;
 }
 
+/* Y la «@»: en Pixelify Sans es diminuta y parece una «e». Mismo nombre de familia y declarada después, así
+   que vale para todo el menú sin tocar cada texto. */
+@font-face {
+  font-family: "Pixelify Sans";
+  src: url("assets/fonts/numeros-Jersey10.woff2") format("woff2");
+  font-display: swap;
+  font-weight: 400 700;
+  unicode-range: U+40;
+  size-adjust: 120%;
+}
+
 :root {
   --bg: #0b1a14;
   --sky-top: #6ec8ff;
@@ -2374,7 +2385,7 @@ body {
 
 /* Pasar tu progreso: exportar / importar (mismo aspecto que el panel del ranking). */
 .progress-copy {
-  margin: 0 0 10px;
+  margin: 0 0 5px;
   font-size: 12px;
   line-height: 1.35;
   color: #bfe3cc;
@@ -2382,13 +2393,20 @@ body {
 
 .progress-panel { border-color: #24523a; }
 
-/* Si el título y «Guardado en este PC» no caben en una línea, uno debajo del otro. */
-.progress-panel .ranking-head { flex-wrap: wrap; }
-.progress-panel .ranking-head > * { white-space: nowrap; }
+.progress-actions { margin-bottom: 8px; }
 
-.progress-actions {
-  margin-bottom: 6px;
+/* Los cuatro botones, cada uno en una línea: «Tengo un código» no cabe a 15 px. */
+.progress-actions .ranking-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-inline: 4px;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
+
+.progress-panel .progress-export-warning { margin: 0; }
+.progress-status:empty { display: none; }
 
 .progress-undo {
   width: 100%;
@@ -3631,6 +3649,12 @@ body {
   .lang-anchor .lang-switch { flex-direction: column-reverse; align-items: flex-end; gap: 4px; }
   .lang-anchor .lang-note { max-width: 150px; }
   .menu-help:not([hidden]) ~ .shell .lang-anchor { padding-right: 190px; }
+  /* El menú se aparta a la izquierda lo justo para no quedar debajo de la leyenda de teclas (182 px y
+     12 de aire), sin salirse por el otro lado. */
+  .menu-help:not([hidden]) ~ .shell .menu-layout {
+    position: relative;
+    left: calc(-1 * clamp(0px, 740px - 50vw, max(0px, 50vw - 562px)));
+  }
   .update-bar { max-width: min(420px, calc(100vw - 370px)); }
 }
 @media (pointer: fine) and (max-width: 720px) {

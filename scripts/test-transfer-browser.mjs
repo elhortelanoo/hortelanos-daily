@@ -172,6 +172,40 @@ try {
         await shot(old, 'caducado');
         assert.equal(await mine(old), handle, 'el @ sigue en su sitio');
       });
+      for (const l of ['es', 'en']) await test(`${size.name} ${l}: el panel, con el @ puesto, cabe y no pisa nada`, async (sites) => {
+        const page = await openSite(sites, size, l, `panel.${size.name}.${l}`);
+        await page.waitForSelector('#ig-card:not([hidden])');
+        // En ordenador, también las ventanas más bajas: allí se desplaza, pero la columna nunca crece.
+        const windows = size.touch ? [[size.width, size.height]] : [[1440, 900], [1366, 768], [1536, 730], [1920, 950]];
+        for (const [width, height] of windows) {
+          if (!size.touch) await page.setViewport({ width, height });
+          await page.evaluate(() => document.fonts.ready);
+          await wait(100);
+          const m = await page.evaluate(() => {
+            const box = (sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+            const lines = (el) => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map((c) => Math.round(c.bottom / 6))).size; };
+            return {
+              card: box('#ig-card'), panel: box('#progress-panel'), lang: box('.lang-switch'), keys: box('#menu-help'),
+              buttons: [...document.querySelectorAll('.progress-actions .ranking-tab')].map((b) => [b.textContent, lines(b), b.scrollWidth <= b.clientWidth]),
+              at: [...document.fonts].filter((f) => f.unicodeRange === 'U+40').map((f) => f.status),
+              overflow: document.documentElement.scrollWidth - innerWidth,
+            };
+          });
+          const where = `${width}x${height}: ${JSON.stringify(m)}`;
+          assert.equal(m.buttons.length, 4);
+          for (const [, count, fits] of m.buttons) assert.ok(count === 1 && fits, where);
+          assert.deepEqual(m.at, ['loaded'], where);
+          assert.ok(m.overflow <= 0, where);
+          if (size.touch) continue;
+          assert.ok(m.card.top >= m.lang.bottom - 1, where);
+          assert.ok(m.card.right <= m.keys.left - 8, where);
+          assert.ok(m.panel.bottom - m.card.top <= 716, where); // lo que medía antes del código, en inglés
+          if (height >= 900) assert.ok(m.panel.bottom <= height - 24, where);
+        }
+        if (!size.touch) await page.setViewport({ width: 1440, height: 900 });
+        else await page.$eval('#progress-panel', (el) => el.scrollIntoView({ block: 'end' }));
+        await shot(page, `panel-${l}`);
+      });
       await test(`${id}: un sitio que ya tiene otro @ no lo pierde`, async (sites) => {
         const old = await openSite(sites, size, lang, `dueno.${size.name}`);
         const busy = await openSite(sites, size, lang, `ocupado.${size.name}`);

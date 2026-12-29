@@ -368,7 +368,7 @@
           <li data-i18n="shell.ayudaCuidar4">Exporta una copia de vez en cuando.</li>
         </ul>
         <h3 data-i18n="shell.ayudaLlevarTitulo">Cómo llevarlo a otro sitio</h3>
-        <p data-i18n="shell.ayudaLlevar">Pulsa Exportar donde juegas ahora e Importar en el sitio nuevo. Pasa el historial, el Hall of Fame, la Pokédex, los logros y las estadísticas. El @ no se pasa con el archivo: va con un código.</p>
+        <p data-i18n="shell.ayudaLlevar">Pulsa Exportar donde juegas ahora e Importar en el sitio nuevo. Pasa el historial, el Hall of Fame, la Pokédex, los logros y las estadísticas de cada daily. No exportes con un combate a medias: en el sitio nuevo contaría como derrota por abandono. El @ no se pasa con el archivo: va con un código.</p>
         <p data-i18n="shell.ayudaCodigo">Pulsa «Pasar mi @» donde lo tienes y «Tengo un código» en el sitio nuevo, antes de poner ningún @ allí. El código dura 10 minutos y vale una sola vez. Al usarlo, el sitio de antes deja de tener el @.</p>
         <h3 data-i18n="shell.ayudaPerdidoTitulo">¿Ya no puedes entrar al sitio de antes?</h3>
         <p data-i18n="shell.ayudaPerdido">Escríbeme por Instagram desde esa misma cuenta y te doy un código para recuperar tu @.</p>
@@ -574,19 +574,18 @@
                 <h3 class="ranking-title" id="progress-title" data-i18n="shell.pasarProgreso">Pasar tu progreso</h3>
                 <button type="button" class="info-btn" id="identity-help-open" data-identity-help aria-haspopup="dialog" aria-controls="identity-help-modal" aria-label="Cómo se guardan tu @ y tu progreso" data-i18n-attr="aria-label:shell.ayudaAbrir"><span aria-hidden="true">i</span></button>
               </div>
-              <p class="ranking-status" data-device-text data-i18n="shell.guardadoPc">Guardado en este PC</p>
             </header>
-            <p class="progress-copy" data-device-text data-i18n="shell.pasarPc">Pásalo a otro PC con un archivo: estadísticas e historial de cada daily.</p>
-            <p class="progress-copy" data-device-text data-i18n="shell.arrobaNoArchivo">Tu @ no se pasa con el archivo: sigue en este PC. Para llevártelo, usa un código.</p>
-            <p class="progress-copy progress-export-warning" data-device-text data-i18n="shell.noExportes">No exportes con un combate en marcha: en el otro PC contaría como derrota por abandono.</p>
+            <p class="progress-copy" data-i18n="shell.conArchivo">Con un archivo: historial, Pokédex y logros.</p>
             <div class="ranking-tabs progress-actions">
               <button type="button" class="ranking-tab" id="progress-export" data-i18n="shell.exportar">Exportar</button>
               <button type="button" class="ranking-tab" id="progress-import" data-i18n="shell.importar">Importar</button>
             </div>
+            <p class="progress-copy" data-i18n="shell.conCodigo">Con un código: tu @ y tus victorias del ranking.</p>
             <div class="ranking-tabs progress-actions">
               <button type="button" class="ranking-tab" id="transfer-start-open" aria-haspopup="dialog" aria-controls="transfer-modal" data-i18n="shell.pasarArroba">Pasar mi @</button>
               <button type="button" class="ranking-tab" id="transfer-claim-open" aria-haspopup="dialog" aria-controls="transfer-modal" data-i18n="shell.tengoCodigo">Tengo un código</button>
             </div>
+            <p class="progress-copy progress-export-warning" data-i18n="shell.noExportes">No exportes con un combate a medias: contaría como derrota.</p>
             <button type="button" class="ranking-tab progress-undo" id="progress-undo" hidden data-i18n="shell.deshacerImportacion">Deshacer la importación</button>
             <p class="player-ig-status progress-status" id="progress-status" role="status"></p>
             <input type="file" id="progress-file" accept="application/json,.json" hidden>

@@ -1,5 +1,6 @@
 const IG_KEY = 'hortelano:player:instagram';
 const IG_DECLINED_KEY = 'hortelano:player:instagram-declined';
+const IG_MOVED_KEY = 'hortelano:player:instagram-moved';
 const DEVICE_KEY = 'hortelano:player:device-id';
 
 const HANDLE_RE = /^[A-Za-z0-9._]{1,30}$/;
@@ -56,6 +57,23 @@ export function setInstagramDeclined(declined = true) {
     if (declined) localStorage.setItem(IG_DECLINED_KEY, '1');
     else localStorage.removeItem(IG_DECLINED_KEY);
   } catch { /* */ }
+}
+
+/** El @ que se fue de aquí a otro navegador, para decirlo una vez en el menú. */
+export function markInstagramMoved(handle) {
+  try {
+    localStorage.setItem(IG_MOVED_KEY, handle);
+  } catch { /* */ }
+}
+
+export function takeInstagramMoved() {
+  try {
+    const handle = normalizeInstagram(localStorage.getItem(IG_MOVED_KEY) || '');
+    localStorage.removeItem(IG_MOVED_KEY);
+    return handle || '';
+  } catch {
+    return '';
+  }
 }
 
 function uuidLite() {

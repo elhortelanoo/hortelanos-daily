@@ -2575,6 +2575,32 @@ body {
   text-decoration: none;
 }
 
+/* Pasar el @ con un código (shell/transfer-ui.js). El código va en una letra normal: en la del menú,
+   la C, el 0 y la D se confunden. */
+.transfer-code,
+.transfer-input { font-family: ui-monospace, Consolas, Menlo, monospace; }
+
+.transfer-code {
+  margin: 0;
+  padding: 12px 8px;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-align: center;
+  color: var(--amber);
+  background: rgba(0, 0, 0, 0.35);
+  border: 2px dashed var(--amber);
+  border-radius: 8px;
+  user-select: all;
+}
+
+.transfer-code.is-expired { opacity: 0.45; text-decoration: line-through; }
+.transfer-left { margin: 0; font-family: var(--font-num); font-size: 16px; text-align: center; color: #e8fff0; }
+.transfer-input { font-size: 18px; text-transform: uppercase; }
+.transfer-input::placeholder { color: rgba(200, 255, 224, 0.35); }
+.transfer-modal [data-transfer-view][hidden] { display: none; }
+.transfer-modal .player-ig-row:focus-within { border-color: var(--green); }
+
 /* Hall of Fame (paso 10): pixel art GBA, paleta corta, sin degradados ni brillos.
    Mismos colores que la tarjeta (runner/share-card.js, PAL). */
 .hof-modal {

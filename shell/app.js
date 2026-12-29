@@ -27,7 +27,7 @@ import {
   setInstagramDeclined,
   setStatusText,
 } from '../shared/ranking-ui.js';
-import { identityErrorMessage, uploadAvatar } from '../shared/ranking-client.js';
+import { identityErrorMessage, takeInstagramMoved, uploadAvatar } from '../shared/ranking-client.js';
 import { createAvatar, setGameNames } from '../shared/player-modal.js';
 import { mountProfilePreview, pickPhoto } from '../shared/avatar-picker.js';
 import { autoFitText } from '../shared/fit-text.js';
@@ -49,6 +49,7 @@ import { createDailyCard, noticesFor } from './daily-card.js';
 import { initWorldVideo } from './world-video.js';
 import { initFeedback, feedbackOpen } from './feedback-ui.js';
 import { copyText } from './feedback.js';
+import { initTransfer, transferOpen } from './transfer-ui.js';
 import { identityHelpOpen, initIdentityHelp, openIdentityHelp } from './identity-help.js';
 import { applyI18n, formatDate, lang, t, tData } from '../shared/i18n.js';
 import { mountLangSwitch } from '../shared/lang-switch.js';
@@ -531,7 +532,10 @@ async function persistInstagram(raw, { statusEl, saveBtn, playLabel = false, pho
         if (statusEl) statusEl.textContent = t('shell.sinConexion');
         return { ok: true, handle, localOnly: true };
       }
-      const current = identity.instagram ? saveInstagram(identity.instagram) : previous;
+      // Traspasado: el @ que nombra el servidor ya no es de aquí.
+      const moved = identity.error === 'identity_transferred';
+      if (moved) { takeInstagramMoved(); showIgCta(); }
+      const current = moved ? '' : identity.instagram ? saveInstagram(identity.instagram) : previous;
       if (statusEl) {
         setStatusText(
           statusEl,
@@ -1399,7 +1403,7 @@ function onKey(event) {
   if (shell.dataset.screen !== 'menu') return;
   if (!games.length) return;
   // El diálogo de importar/deshacer gestiona sus teclas (Esc lo cierra el propio <dialog>).
-  if (progressModalOpen() || hallOfFameOpen() || feedbackOpen() || identityHelpOpen()) return;
+  if (progressModalOpen() || hallOfFameOpen() || feedbackOpen() || identityHelpOpen() || transferOpen()) return;
   // Igual con «Ver más» y la ficha del jugador.
   if (document.querySelector('.ranking-modal[open], .player-modal[open]')) return;
   // Don't steal U / arrows / Enter while editing Instagram (or any field).
@@ -1565,6 +1569,25 @@ initHallOfFame({ catalog: () => (catalogReady ? games : []) });
 initFeedback({ version: () => desktopInfo?.launcherVersion ?? catalogVersion });
 
 initIdentityHelp();
+
+const movedText = (handle) => t('shell.arrobaSeFue', { handle: formatInstagram(handle) });
+{
+  // Se fue mientras se jugaba (lo dijo el servidor al enviar la victoria): se cuenta al volver al menú.
+  const moved = takeInstagramMoved();
+  if (moved && !loadInstagram()) syncIgUi(movedText(moved));
+}
+initTransfer({
+  onClaimed: (handle) => {
+    avatarBust = String(Date.now());
+    syncIgUi(t('shell.sesion', { handle: formatInstagram(handle) }));
+    void refreshShellRanking();
+  },
+  onMoved: (handle) => {
+    takeInstagramMoved();
+    syncIgUi(movedText(handle));
+    void refreshShellRanking();
+  },
+});
 
 initProgressPanel({
   catalog: () => (catalogReady ? games : []),

@@ -1,6 +1,8 @@
 # Publicar la 3.3.0 en la web
 
-**Preparado, sin ejecutar.** Fusionar en `web` publica al momento para todo el mundo. Los comandos valen en PowerShell y en Git Bash, desde `C:\Users\Javier\orca\hortelanos-daily`.
+**Publicada el 29/12/2026:** commit `6aebe36`, etiqueta `web-v35`. Los pasos quedan como registro; para deshacerla, ver «Volver atrás».
+
+Fusionar en `web` publica al momento para todo el mundo. Los comandos valen en PowerShell y en Git Bash, desde `C:\Users\Javier\orca\hortelanos-daily`.
 
 Lo que se publica es la #42 en el commit `fbc5d53afc8fb0d2e65c67bfc4fdb0410986c4be`. Ya lleva dentro la #37 a la #41, la #44, la #45 y la #46.
 

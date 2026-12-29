@@ -6,7 +6,7 @@ Nada está fusionado ni publicado en la web oficial: todo son ramas y PRs en bor
 
 ## Cierre de la 3.3.0 (29/12/2026)
 
-La publicación está preparada, sin ejecutar, en [`docs/publicar-3.3.0/`](publicar-3.3.0/README.md): pasos, mensaje del squash, novedades en español e inglés y cómo volver atrás.
+**Publicada en la web el 29/12/2026** (`6aebe36`, etiqueta `web-v35`), sin versión de escritorio. En [`docs/publicar-3.3.0/`](publicar-3.3.0/README.md): pasos, mensaje del squash, novedades en español e inglés y cómo volver atrás.
 
 - **«Equipos pasados» con una partida en marcha (#46), arreglado.** La fecha y «Ver equipo» se desactivan con el texto «Podrás cambiar de fecha cuando termine la partida.», y vuelven solos al terminar. Probado a x1 y a x2 en Steven, y después sobre la #42 en Cintia (x2) y Gold (x1).
 - **«Luchar» con una partida en marcha (#46), arreglado.** Un clic cambiaba el combate del día por el de práctica. Ahora se desactiva como la fecha y vuelve al terminar, y `fightArchiveTeam` lo comprueba también. Probado con el combate del día empezado en Steven, Red y Cintia, pulsando el botón y forzándolo: sigue la misma partida y lo guardado queda idéntico. La misma prueba sobre el código anterior detecta el fallo. La web oficial (3.2.1) todavía lo tiene.

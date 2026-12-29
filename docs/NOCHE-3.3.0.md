@@ -13,7 +13,7 @@ Cada tarea tiene su worktree en `C:\Users\Javier\orca\hortelanos-daily-330-*`:
 | 3. Tarjeta | `-tarjeta` | `tarjeta-copiar` | hecha, PR #39 en borrador |
 | 4. Logros | `-logros` | `logros-3-3` | hecha, PR #40 en borrador |
 | 5. Estadísticas | `-estadisticas` | `estadisticas` | hecha, PR #41 en borrador |
-| 6. Español / inglés | `-idiomas` | `idiomas` sobre `integracion-3.3.0` | en marcha |
+| 6. Español / inglés | `-idiomas` | `idiomas` sobre `integracion-3.3.0` | hecha, PR #42 en borrador |
 | 7. Estudio | `-noche` | `noche-3.3.0` | hecha: `docs/ESTUDIO-3.3.0.md` |
 
 ## Punto de partida
@@ -41,9 +41,14 @@ Cada tarea tiene su worktree en `C:\Users\Javier\orca\hortelanos-daily-330-*`:
 - **Logros, umbrales:** los niveles de `itemsWon`, `movesWon`, `monthWins` y `noLossStreak` los puse yo a partir de tus propuestas. Se pueden cambiar hasta que se publiquen; después quedan fijos.
 - **Estadísticas, dónde:** una cuarta vista en la ventana del Hall of Fame, con todos los dailies juntos y el de la pestaña debajo.
 - **Estadísticas, días jugados:** la racha de días jugados no sale, porque al lado de la de victorias deja contar derrotas. La Pokédex ya enseña las dos juntas desde antes; no lo he tocado, decide tú.
+- **Idiomas, base de la PR:** va contra `integracion-3.3.0` para que solo se vean los idiomas. Cuando las otras cinco estén en `web`, se cambia la base a `web`.
+- **Idiomas, qué sigue en español:** el combate, las notas de versión de GitHub, el mensaje copiado del buzón de fallos, la insignia del ranking y los errores técnicos.
+- **Idiomas, al cambiar se recarga la página,** y durante una partida el selector está desactivado para no contar un abandono.
 - **Estudio antes de tiempo:** lo escribí mientras se hacía la tarjeta, porque es solo un documento y no toca nada de las demás tareas.
 - **`npm test` en este PC:** `verify` falla en Windows por las rutas de Python (también sin tocar nada) y los tests de Rust exigirían recompilar unos 6 GB por worktree. Esas dos partes se comprueban en la CI de cada PR; el resto, en local.
 
 ## Dudas
 
 - **Compañero de STEVEN en el historial (ya existía, sin tocar).** Al contrastar equipos, algunas lecturas de la RAM en el combate doble daban 6 Pokémon en el primer equipo rival y no 3. Con esa lectura, `rival-variant.js` no reconocería el compañero del día. Se reintenta varias veces; no está confirmado que llegue a fallar.
+- **Título del juego en móvil vertical (ya existía, sin tocar).** Al rival se le corta la cabeza, porque el contenido no cabe en la pantalla del juego. Pasa igual en `web`.
+- **Aviso «Sin conexión» en táctil (ya existía, sin tocar).** Queda por debajo de la pantalla del juego y no se ve.

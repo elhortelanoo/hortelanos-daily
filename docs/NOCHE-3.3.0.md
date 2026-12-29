@@ -4,6 +4,19 @@ Nada está fusionado ni publicado en la web oficial: todo son ramas y PRs en bor
 
 **Para probarla:** https://la-hortehuerta.github.io/hortelanos-daily-pruebas/ lleva la #42 completa. No registres ahí un @: esa web usa el ranking de verdad.
 
+## Segunda tanda (29/12/2026): Steven, botón de la tarjeta y «Jugar»
+
+Todo unido a `integracion-3.3.0` y a la #42. Integración: 56 de 56 suites; #42: 58 de 58.
+
+- **Compañero de STEVEN (#45), arreglado.** Con los equipos ya fusionados se cuenta solo el primero, y los símbolos se piden antes de arrancar el emulador. Con 9 s de retraso a x2 ahora se guarda. También si los símbolos llegan cuando los equipos ya están fusionados.
+- **Días perdidos de STEVEN (#45).** El compañero se calcula por la semilla solo al leer y solo si falta: no se escribe ni se exporta nada. La regla coincide con 25 días leídos de la RAM (ROM 0.1.11 a 0.1.14, los dos modos; el llorón existe desde la 0.1.13) y con los 2 días reales guardados en este PC. El código de la ROM es el mismo desde la 0.1.1. La 0.1.0 elegía de otra forma, así que ahí no se calcula. En los demás juegos, nada.
+- **Botón de la tarjeta (#46), arreglado.** Se cortaba en las cuatro rooms. Medido en las cuatro, de 320×480 a 1280×900; en inglés, solo Steven y Cintia en móvil vertical. ![](capturas-3.3.0/boton-tarjeta-antes-despues.png)
+- **«Jugar» mientras pone «Generando» (#46), arreglado.** A x1 iba a tirones unos segundos. A x2 la partida se congelaba y no se recuperaba. Ahora el botón pone «Preparando…» y espera, con un tope de 90 s. ![](capturas-3.3.0/jugar-preparando.png)
+
+### Pendiente de decidir
+
+**Cambiar la fecha de «Equipos pasados» (o pulsar «Ver equipo») con una partida a x2 en marcha también la congela.** Es la misma causa, por otro camino, y a x1 no pasa. No está arreglado, porque es más que bloquear «Jugar». Propuesta: no generar equipos con una partida en marcha.
+
 ## Tras la revisión de Javier (29/12/2026)
 
 - **Umbrales (#40):** `itemsWon` 15/30/40, `movesWon` 100/200/300 y `monthWins` 15/40/75. El resto de la tabla, aprobada. Un test nuevo falla si `itemsWon` pide más objetos de los que salen; son 43, sacados de las reglas de las rooms con `scripts/gen-battle-items.mjs`.
@@ -20,7 +33,7 @@ Los PS finales se compararon con la RAM en el momento de ganar. Turnos y Pokémo
 | Steven | victoria | 9 | 5/6 |
 | Cintia | victoria | 15 | 4/6 |
 
-### Compañero de STEVEN: diagnóstico, sin arreglar
+### Compañero de STEVEN: diagnóstico (arreglado después en la #45)
 
 **Sí, un día puede quedarse sin compañero, aunque en condiciones normales no pasa.**
 
@@ -43,6 +56,7 @@ Los PS finales se compararon con la RAM en el momento de ganar. Turnos y Pokémo
 | 4 | [#40](https://github.com/elhortelanoo/hortelanos-daily/pull/40) | 13 familias de logros nuevas, con la tabla ya aprobada |
 | 5 | [#41](https://github.com/elhortelanoo/hortelanos-daily/pull/41) | Estadísticas personales |
 | 6 | [#42](https://github.com/elhortelanoo/hortelanos-daily/pull/42) | Español e inglés |
+| Dentro de la #42 | [#45](https://github.com/elhortelanoo/hortelanos-daily/pull/45) y [#46](https://github.com/elhortelanoo/hortelanos-daily/pull/46) | Compañero de Steven; botón de la tarjeta y «Jugar» en espera |
 | Cuando quieras | [#43](https://github.com/elhortelanoo/hortelanos-daily/pull/43) | Estudio, solo un documento |
 
 Cada PR la revisó alguien que no había visto el trabajo, y lo que encontró de peso está corregido.
@@ -51,8 +65,8 @@ Cada PR la revisó alguien que no había visto el trabajo, y lo que encontró de
 
 **Ojo: fusionar en `web` es publicar.** La página se sirve desde esa rama, así que cada fusión sale al momento para todo el mundo. Prueba antes en el móvil. Desde que se publiquen los logros, sus claves quedan fijas.
 
-- **Todo de una vez, lo más fácil:** cambia la base de la #42 a `web` y fusiona solo esa. Ya lleva dentro las otras cinco y no da conflictos. Después se cierran las #37 a #41.
-- **De una en una:** en el orden de la tabla. Solo choca `package.json`, en la #38 y en la #41, porque cada PR añade su test en la misma línea: hay que quedarse con todos. Al final, cambia la base de la #42 a `web`; si choca algo, vale siempre su versión.
+- **Todo de una vez, lo más fácil:** cambia la base de la #42 a `web` y fusiona solo esa. Ya lleva dentro las otras siete. Después se cierran las #37 a #41, la #45 y la #46.
+- **De una en una:** en el orden de la tabla; la #45 y la #46 entran con la #42. Solo choca `package.json`, en la #38 y en la #41, porque cada PR añade su test en la misma línea: hay que quedarse con todos. Al final, cambia la base de la #42 a `web`; si choca algo, vale siempre su versión.
 - **Con squash** en la #40 y en la #42, y con un mensaje corto escrito por ti en vez de la lista de commits.
 
 ### Qué no está
@@ -98,6 +112,8 @@ Cada tarea tiene su worktree en `C:\Users\Javier\orca\hortelanos-daily-330-*`:
 | 7. Estudio | `-estudio` | `estudio-3.3.0` | hecha, PR #43 en borrador |
 | Cuaderno y capturas | `-noche` | `noche-3.3.0` | sin PR, no hace falta fusionarla |
 | Prueba de convivencia | `-integracion` | `integracion-3.3.0` | base de la #42 |
+| Compañero de Steven | `-steven` | `companero-steven` | hecha, PR #45 en borrador |
+| Botón de la tarjeta y «Jugar» | `-tarjeta-jugar` | `tarjeta-y-jugar` | hecha, PR #46 en borrador |
 | Web de pruebas | `-pruebas` | `pruebas-3.3.0` (local), subida a `web-pruebas-ux` | en línea |
 
 ## Punto de partida
@@ -133,7 +149,7 @@ Cada tarea tiene su worktree en `C:\Users\Javier\orca\hortelanos-daily-330-*`:
 
 ## Dudas
 
-- **Compañero de STEVEN en el historial:** resuelta, ver el diagnóstico de arriba. Falta decidir si se arregla.
-- **Título del juego en móvil vertical (ya existía, sin tocar).** Al rival se le corta la cabeza, porque el contenido no cabe en la pantalla del juego. Pasa igual en `web`.
+- **Compañero de STEVEN en el historial:** arreglado en la #45.
+- **Título del juego en móvil vertical:** al rival se le cortaba la cabeza. Arreglado en la #46.
 - **Aviso «Sin conexión» en táctil (ya existía, sin tocar).** Queda por debajo de la pantalla del juego y no se ve.
-- **Botón de la tarjeta tras ganar en Cintia, en móvil vertical.** Queda cortado por el borde de abajo. Tiene la misma pinta que el recorte del título: no cabe todo.
+- **Botón de la tarjeta tras ganar, en móvil vertical:** arreglado en la #46.

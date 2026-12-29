@@ -8,8 +8,8 @@ Cada tarea tiene su worktree en `C:\Users\Javier\orca\hortelanos-daily-330-*`:
 
 | Tarea | Worktree | Rama | Estado |
 |---|---|---|---|
-| 1. Botón x2 | `-x2` | `velocidad-x2` | en marcha |
-| 2. Equipos del rival | `-equipos` | `equipos-rival` | sin empezar |
+| 1. Botón x2 | `-x2` | `velocidad-x2` | hecha, PR #37 en borrador |
+| 2. Equipos del rival | `-equipos` | `equipos-rival` | en marcha |
 | 3. Tarjeta | `-tarjeta` | `tarjeta-copiar` | sin empezar |
 | 4. Logros | `-logros` | `logros-3-3` | sin empezar |
 | 5. Estadísticas | `-estadisticas` | `estadisticas` | sin empezar |
@@ -25,6 +25,10 @@ Cada tarea tiene su worktree en `C:\Users\Javier\orca\hortelanos-daily-330-*`:
 
 - **x2:** se usa el avance rápido del propio emulador, limitado a 2×, en vez de tocar el núcleo. Medido con los ciclos de la GBA: 1,99–2,00×, también con la CPU a un cuarto.
 - **Paste del rival:** sin cabecera `=== [gen3] … ===`, porque al importar un solo equipo Showdown la tomaría por un Pokémon. La generación se dice junto al botón y al copiar.
+
+- **x2, si el dispositivo no llega:** por debajo de 1,4× durante 4 segundos vuelve a x1 solo en esa partida y lo avisa. La elección guardada no cambia.
+- **x2, sonido:** se remuestrea para que no petardee, así que suena más agudo. Nadie lo ha escuchado todavía.
+- **`npm test` en este PC:** `verify` falla en Windows por las rutas de Python (también sin tocar nada) y los tests de Rust exigirían recompilar unos 6 GB por worktree. Esas dos partes se comprueban en la CI de cada PR; el resto, en local.
 
 ## Dudas
 

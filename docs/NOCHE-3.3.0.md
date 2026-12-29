@@ -35,7 +35,7 @@ Cada tarea tiene su worktree en `C:\Users\Javier\orca\hortelanos-daily-330-*`:
 - **Logros, tabla aparte:** las pruebas antiguas fijan la lista exacta de logros. Para no tocarlas, los nuevos van en `ACHIEVEMENTS_33` y la pantalla usa la suma de las dos tablas. Si prefieres una sola, hay que cambiar tres pruebas, y eso lo decides tú.
 - **Logros, umbrales:** los niveles de `itemsWon`, `movesWon`, `monthWins` y `noLossStreak` los puse yo a partir de tus propuestas. Se pueden cambiar hasta que se publiquen; después quedan fijos.
 - **Estadísticas, dónde:** una cuarta vista en la ventana del Hall of Fame, con todos los dailies juntos y el de la pestaña debajo.
-- **Estadísticas, días jugados:** la mejor racha de días jugados solo sale si no supera a las victorias, porque al lado de ellas dejaría contar derrotas.
+- **Estadísticas, días jugados:** la racha de días jugados no sale, porque al lado de la de victorias deja contar derrotas. La Pokédex ya enseña las dos juntas desde antes; no lo he tocado, decide tú.
 - **Estudio antes de tiempo:** lo escribí mientras se hacía la tarjeta, porque es solo un documento y no toca nada de las demás tareas.
 - **`npm test` en este PC:** `verify` falla en Windows por las rutas de Python (también sin tocar nada) y los tests de Rust exigirían recompilar unos 6 GB por worktree. Esas dos partes se comprueban en la CI de cada PR; el resto, en local.
 

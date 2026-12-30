@@ -17,3 +17,10 @@ OK de Javier a las 18:41 para el servidor y la web. El launcher no se publica to
 - Banco: `origin/main` de hortelanos-rooms, bd7efc0. 1.460 filas escritas; la segunda pasada, 0.
 - `--comprobar`: cuadran 6 de 6 días pasados. Ninguno falla, así que no hizo falta mirar equivalencias de especies.
 - Entre esos 6 no hay ninguno de Gold (nadie ha ganado desde que se guardan equipos): comprobado aparte con la ROM publicada, del 25 al 29/12, 5 de 5. Red, igual, 5 de 5.
+
+## 4. Worker — 18:48
+- Versión nueva: `c7ec01a7-9a53-45f7-af66-ac2946074729`.
+- Las 17 respuestas de los rankings, idénticas a las de antes. Por turnos salen también, al final, quienes no tienen turnos guardados.
+- Pokédex: 200 en los cuatro dailies, hasta el 29/12, con 0 combates (cuenta desde el 30/12). Ningún equipo del 30 ni del 31 visible.
+- La web de la 3.4.0 funciona con el servidor nuevo: menú, ranking, marcador y portada del juego, en español e inglés, sin errores.
+- Durante unos segundos tras el despliegue parte de las respuestas aún venían del Worker anterior; después, 12 de 12 del nuevo.

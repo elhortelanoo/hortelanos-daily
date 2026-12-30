@@ -19,7 +19,9 @@ globalThis.localStorage = {
 };
 const quiet = console.warn;
 
-const { battleEndLayout, finalHpFor, readBattleEndFromMemory } = await import('../runner/battle-end.js');
+const {
+  battleEndLayout, finalHpFor, readBattleEndFromMemory, readFightFromMemory, rivalsLayout, rivalTotal, RIVALS_BY_GAME,
+} = await import('../runner/battle-end.js');
 const { BATTLE_RESULTS_BY_ROM } = await import('../runner/legacy/battle-results.js');
 const { teamReaderFor } = await import('../runner/history-team.js');
 const { normalizeDay, normalizeHistory, completeFinal, mergeHistory, emptyHistory, addDay } = await import('../runner/history.js');
@@ -119,14 +121,29 @@ function fakeMemory(regions) {
   };
 }
 
-function battleResults(turnOffset, { faint, counter }) {
+function battleResults(turnOffset, { faint, counter, rivals = 0 }) {
   const b = new Uint8Array(0x40);
   b[0] = faint;
+  b[1] = rivals;
   b[turnOffset] = counter;
   return b;
 }
 
 const FULL = MONS.map((m) => m.max);
+
+/** Equipos rivales en los huecos del manifiesto: 6 en total (3 + 3 si hay dos rivales), `down` a 0 PS. */
+function rivalRegions(manifest, down) {
+  const slots = manifest.battle.opponentParties;
+  const size = 6 / slots.length;
+  return slots.map((slot, n) => {
+    const party = new Uint8Array(600);
+    for (let i = 0; i < size; i++) {
+      const k = n * size + i;
+      party.set(encodeMon({ species: 300 + k, personality: 7000 + k, max: 200, hp: k < down ? 0 : 150 }), i * 100);
+    }
+    return [PARTY + slot * 600, party];
+  });
+}
 
 for (const manifest of manifests) {
   const game = manifest.id;
@@ -186,6 +203,65 @@ for (const manifest of manifests) {
     assert.equal(readBattleEndFromMemory(mem, layout, TEAM), null);
   });
 }
+
+for (const manifest of manifests) {
+  const game = manifest.id;
+  const symbols = { gPlayerParty: PARTY, romSha256: ROM_OF[game] };
+  const layout = battleEndLayout(teamReaderFor(manifest), symbols, manifest);
+  const rivalParties = rivalsLayout(symbols, manifest);
+  const memory = ({ hps = FULL, faint = 0, rivals = 0, down = rivals, counter = 4, parties = rivalRegions(manifest, down) }) => fakeMemory([
+    [PARTY, partyBytes([0, 1, 2, 3, 4, 5], hps)],
+    ...parties,
+    [layout.battleResults, battleResults(layout.turnOffset, { faint, counter, rivals })],
+  ]);
+  const fight = (mem, won) => readFightFromMemory(mem, layout, { won, rivalParties });
+  const DEAD = [0, 0, 0, 0, 0, 0];
+
+  await test(`[${game}] resumen: rivales tumbados al ganar y al perder`, () => {
+    assert.equal(rivalTotal(game), 6);
+    assert.deepEqual(fight(memory({ hps: [0, 0, 57, 310, 256, 280], faint: 2, rivals: 6, counter: 11 }), true), { turns: 12, alive: 4, rivals: 6 });
+    assert.deepEqual(fight(memory({ hps: DEAD, faint: 6, rivals: 4 }), false), { turns: 5, alive: 0, rivals: 4 });
+    assert.deepEqual(fight(memory({ hps: DEAD, faint: 6, rivals: 0 }), false), { turns: 5, alive: 0, rivals: 0 });
+  });
+
+  await test(`[${game}] resumen: el contador que no cuadra con los PS rivales deja rivals en null`, () => {
+    assert.equal(fight(memory({ hps: DEAD, faint: 6, rivals: 4, down: 3 }), false).rivals, null);
+    assert.equal(fight(memory({ hps: DEAD, faint: 6, rivals: 4, parties: rivalRegions(manifest, 4).map(([a]) => [a, new Uint8Array(600)]) }), false).rivals, 4, 'equipos rivales ya borrados: vale el contador');
+    assert.equal(fight(memory({ hps: DEAD, faint: 6, rivals: 4, parties: [] }), false).rivals, 4, 'ilegibles: vale el contador');
+    assert.equal(fight(memory({ hps: DEAD, faint: 6, rivals: 7, parties: [] }), false).rivals, null, 'más de los que lleva');
+    // Doble, como en los combates reales de Steven: el primer hueco con los seis y el otro, una copia vieja.
+    const [first, ...others] = rivalRegions(manifest, 4);
+    for (const [address, old] of others) {
+      for (let i = 0; i < 3; i++) first[1].set(old.slice(i * 100, i * 100 + 100), (3 + i) * 100);
+      const stale = rivalRegions(manifest, 0).find(([a]) => a === address);
+      assert.equal(fight(memory({ hps: DEAD, faint: 6, rivals: 4, parties: [first, stale] }), false).rivals, 4, 'copia vieja del otro rival');
+    }
+    assert.equal(fight(memory({ rivals: 5 }), true).rivals, null, 'ganar sin tumbarlos a todos no puede ser');
+  });
+
+  await test(`[${game}] resumen: PS propios que no cuadran; derrota sin todos a 0; victoria sin nadie en pie`, () => {
+    assert.equal(fight(memory({ hps: DEAD, faint: 3, rivals: 1 }), false), null);
+    assert.deepEqual(fight(memory({ hps: [0, 0, 57, 310, 256, 280], faint: 2, rivals: 1 }), false), { turns: null, alive: null, rivals: 1 });
+    assert.equal(fight(memory({ hps: DEAD, faint: 6, rivals: 6 }), true).alive, null);
+  });
+
+  await test(`[${game}] resumen: contador de turnos en el tope, sin dirección o sin manifiesto v2`, () => {
+    assert.equal(fight(memory({ counter: 255, rivals: 6 }), true).turns, null);
+    assert.equal(fight(fakeMemory([]), true), null);
+    assert.equal(readFightFromMemory(memory({}), null, { won: true }), null);
+    assert.equal(rivalsLayout(symbols, null), null, 'sin manifiesto');
+    assert.equal(rivalsLayout(symbols, { ...manifest, manifestVersion: 1 }), null, 'pack v1');
+    assert.equal(rivalsLayout(symbols, { ...manifest, id: 'dailynuevo' }), null, 'juego sin comprobar');
+    assert.equal(rivalsLayout({}, manifest), null, 'sin gPlayerParty');
+    assert.equal(readFightFromMemory(memory({ rivals: 6 }), layout, { won: true }).rivals, null);
+  });
+}
+
+await test('rivales por juego: la tabla y el total', () => {
+  assert.deepEqual(Object.keys(RIVALS_BY_GAME).sort(), ['dailycintia', 'dailygold', 'dailyred', 'dailysteven']);
+  assert.equal(rivalTotal('dailynuevo'), null);
+  assert.equal(rivalTotal('toString'), null);
+});
 
 await test('PS: un Pokémon sin personalidad o de otra especie queda en null, sin recolocar', () => {
   const party = partyBytes([0, 1, 2, 3, 4, 5], FULL);
@@ -299,9 +375,10 @@ for (const manifest of manifests) {
   const game = manifest.id;
   const symbols = { gPlayerParty: PARTY, romSha256: ROM_OF[game] };
   const layout = battleEndLayout(teamReaderFor(manifest), symbols);
-  const endMemory = (hps, counter, faint) => fakeMemory([
+  const endMemory = (hps, counter, faint, rivals = 6) => fakeMemory([
     [PARTY, partyBytes([2, 1, 0, 3, 4, 5], hps)],
-    [layout.battleResults, battleResults(layout.turnOffset, { faint, counter })],
+    ...rivalRegions(manifest, rivals),
+    [layout.battleResults, battleResults(layout.turnOffset, { faint, counter, rivals })],
   ]);
 
   async function boot({ snapshots = 0, memory, emulator = {}, snapshotMemory = null, finalTimeoutMs } = {}) {
@@ -333,6 +410,46 @@ for (const manifest of manifests) {
     const day = loadHistory().days[DATE];
     assert.equal(day.final.turns, 7);
     assert.deepEqual(day.final.hp.map((x) => x.hp), hps);
+    assert.deepEqual(day.fight, { turns: 7, alive: 4, rivals: 6 });
+    assert.deepEqual(await recorder.fightData(DATE), { turns: 7, aliveCount: 4, rivals: 6 });
+  });
+
+  await test(`[${game}] derrota en combate: el día guarda el resumen (sin final) y fightData lo espera`, async () => {
+    const { recorder, stats } = await boot({ memory: endMemory([0, 0, 0, 0, 0, 0], 8, 6, 3) });
+    daily.markBattleStarted(stats, DATE);
+    await recorder.idle();
+    daily.recordResult(stats, DATE, false);
+    assert.deepEqual(await recorder.fightData(DATE, 'daily'), { turns: 9, aliveCount: 0, rivals: 3 });
+    const day = loadHistory().days[DATE];
+    assert.equal(day.result, 'lost');
+    assert.equal(day.final, undefined);
+    assert.deepEqual(day.fight, { turns: 9, alive: 0, rivals: 3 });
+  });
+
+  await test(`[${game}] lloron: ganado y perdido guardan el resumen en su entrada`, async () => {
+    for (const won of [true, false]) {
+      store.clear();
+      const memory = won ? endMemory(FULL, 2, 0) : endMemory([0, 0, 0, 0, 0, 0], 2, 6, 1);
+      const { recorder } = await boot({ memory });
+      recorder.onBattleStarted({ date: DATE, mode: 'lloron' });
+      await recorder.idle();
+      recorder.onRecorded({ date: DATE, mode: 'lloron', won, end: 'battle' });
+      assert.deepEqual(await recorder.fightData(DATE, 'lloron'), { turns: 3, aliveCount: won ? 6 : 0, rivals: won ? 6 : 1 });
+      assert.deepEqual(await recorder.fightData(DATE, 'daily'), { turns: null, aliveCount: null, rivals: null });
+    }
+  });
+
+  await test(`[${game}] fightData: lectura colgada o emulador roto, ni se cuelga ni lanza`, async () => {
+    const { recorder, stats } = await boot({ snapshotMemory: () => new Promise(() => {}), finalTimeoutMs: 100 });
+    daily.markBattleStarted(stats, DATE);
+    await recorder.idle();
+    daily.recordResult(stats, DATE, false);
+    const t0 = Date.now();
+    assert.deepEqual(await recorder.fightData(DATE, 'daily', { timeoutMs: 20 }), { turns: null, aliveCount: null, rivals: null });
+    assert.ok(Date.now() - t0 < 1000);
+    await recorder.idle();
+    assert.equal(loadHistory().days[DATE].result, 'lost');
+    assert.deepEqual(await recorder.fightData('mal', 'daily'), { turns: null, aliveCount: null, rivals: null });
   });
 
   await test(`[${game}] winData: espera al final en curso y devuelve equipo, turnos y vivos`, async () => {
@@ -343,7 +460,7 @@ for (const manifest of manifests) {
     daily.recordResult(stats, DATE, true);
     // Sin idle(): la lectura del final sigue en curso y winData la espera.
     const data = await recorder.winData(DATE);
-    assert.deepEqual(data, { team: TEAM.map((m) => m.id), turns: 7, aliveCount: 4 });
+    assert.deepEqual(data, { team: TEAM.map((m) => m.id), turns: 7, aliveCount: 4, rivals: 6 });
   });
 
   await test(`[${game}] winData: sin final (memoria sin datos) solo da el equipo`, async () => {
@@ -351,7 +468,7 @@ for (const manifest of manifests) {
     daily.markBattleStarted(stats, DATE);
     await recorder.idle();
     daily.recordResult(stats, DATE, true);
-    assert.deepEqual(await recorder.winData(DATE), { team: TEAM.map((m) => m.id), turns: null, aliveCount: null });
+    assert.deepEqual(await recorder.winData(DATE), { team: TEAM.map((m) => m.id), turns: null, aliveCount: null, rivals: null });
   });
 
   await test(`[${game}] winData: PS parciales (alguno null) dan aliveCount null`, async () => {
@@ -387,11 +504,11 @@ for (const manifest of manifests) {
 
   await test(`[${game}] winData: fecha sin día devuelve todo null`, async () => {
     const { recorder } = await boot({ memory: endMemory(FULL, 3, 0) });
-    assert.deepEqual(await recorder.winData('2026-01-01'), { team: null, turns: null, aliveCount: null });
+    assert.deepEqual(await recorder.winData('2026-01-01'), { team: null, turns: null, aliveCount: null, rivals: null });
   });
 
-  await test(`[${game}] derrota, salir a medias y abandono: sin final y sin leer la memoria`, async () => {
-    for (const [won, end] of [[false, 'battle'], [false, 'left'], [false, 'abandoned']]) {
+  await test(`[${game}] salir a medias y abandono: ni final ni resumen, y sin leer la memoria`, async () => {
+    for (const end of ['left', 'abandoned']) {
       store.clear();
       const memory = endMemory(FULL, 1, 0);
       let resultReads = 0;
@@ -399,9 +516,10 @@ for (const manifest of manifests) {
       const { recorder, stats } = await boot({ memory: counted });
       daily.markBattleStarted(stats, DATE);
       await recorder.idle();
-      daily.recordResult(stats, DATE, won, end);
+      daily.recordResult(stats, DATE, false, end);
       await recorder.idle();
       assert.equal(loadHistory().days[DATE].final, undefined, end);
+      assert.equal(loadHistory().days[DATE].fight, undefined, end);
       assert.equal(resultReads, 0, `${end}: no se leen turnos ni PS`);
     }
   });

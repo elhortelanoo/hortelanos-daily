@@ -130,6 +130,25 @@ await test('exportar: stats e historial por juego, @ normalizado, sin id de disp
   assert.equal(progressFileName('2026-12-12'), 'hortelanos-daily-progreso-2026-12-12.json');
 });
 
+await test('resumen del combate: viaja al exportar, importar y en el espejo de disco', async () => {
+  const fight = { turns: 11, alive: 0, rivals: 4 };
+  const mine = hist('dailyred', { '2026-12-01': day('lost', at('2026-12-01')) });
+  const theirs = hist('dailyred', { '2026-12-01': day('lost', at('2026-12-01'), { fight }), '2026-12-02': day('won', at('2026-12-02'), { fight: { turns: 7, alive: 5, rivals: 6 } }) });
+  const file = parseProgressFile(JSON.stringify(buildProgressFile({ games: [{ id: 'dailyred', stats: stats(1, 1, '2026-12-02'), history: theirs }] })));
+  const plan = planImport({ file, local: { dailyred: localState('dailyred', null, mine) }, catalog, today: TODAY }).games[0];
+  assert.equal(plan.changed, true);
+  assert.deepEqual(plan.history.after.days['2026-12-01'].fight, fight, 'el mismo combate se completa');
+  assert.equal(plan.history.after.days['2026-12-02'].fight.rivals, 6);
+  const key = 'hortelano:dailyred:history';
+  const bag = memoryDisk({ [key]: theirs });
+  historyStore.configureHistory({ key, game: 'dailyred', diskMirror: { load: () => bag.disk.load(key), save: (h) => bag.disk.save(key, h) } });
+  store.set(key, JSON.stringify(mine));
+  await historyStore.hydrateHistoryFromDisk();
+  await historyStore.flushHistory();
+  assert.deepEqual(readLocal(key).days['2026-12-01'].fight, fight);
+  assert.deepEqual(bag.data.get(key).days['2026-12-01'].fight, fight);
+});
+
 await test('exportar: los juegos sin nada se omiten; un @ no válido queda en null', () => {
   const file = buildProgressFile({
     games: [

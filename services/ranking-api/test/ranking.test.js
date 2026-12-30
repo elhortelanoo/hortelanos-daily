@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { dailySeedFor } from '../../../shared/daily-seed.js';
 import { isSpecialDay } from '../src/seed.js';
-import { createHarness } from './harness.js';
+import { createHarness, freezeClock } from './harness.js';
 
 test('Steven and Gold have separate boards with the existing submission rules', async () => {
   const { call, close } = createHarness();
@@ -79,15 +79,19 @@ test('Cintia has its own board and seed, separate from the other ROMs', async ()
 });
 
 test('renaming moves past wins, burns the old @ and is limited to 2 per day', async () => {
+  const date = new Date().toISOString().slice(0, 10);
+  const clock = freezeClock(`${date}T12:00:00Z`);
   const { call, close } = createHarness();
   try {
-    const date = new Date().toISOString().slice(0, 10);
     const device = 'device-owner-01';
     const gold = { game_id: 'dailygold', play_date: date, seed: dailySeedFor('dailyoro:', date), device_id: device };
 
     assert.equal((await call('/identity', { device_id: device, instagram: 'first.name' }))[0], 201);
     assert.equal((await call('/win', { ...gold, instagram: 'first.name' }))[0], 201);
 
+    // An @ that fought today cannot be changed; 23:30 UTC is already tomorrow in Spain.
+    assert.equal((await call('/identity', { device_id: device, instagram: 'second.name' }))[1].error, 'handle_locked_today');
+    clock.set(`${date}T23:30:00Z`);
     // Rename #1: the win follows the player and the board shows the new @.
     const [renamed, r1] = await call('/identity', { device_id: device, instagram: 'second.name' });
     assert.equal(renamed, 200);
@@ -114,6 +118,7 @@ test('renaming moves past wins, burns the old @ and is limited to 2 per day', as
     // Another device can't take an active @.
     assert.equal((await call('/identity', { device_id: 'device-other-02', instagram: 'third.name' }))[1].error, 'instagram_taken');
   } finally {
+    clock.restore();
     close();
   }
 });
@@ -205,7 +210,7 @@ test('isSpecialDay matches the ROM (DailyMax_SeedSpecialDay) and only applies to
 
 test('winning Cintia on an event day gives the badge everywhere and pings the owner once', async () => {
   const RealDate = Date;
-  const FIXED = RealDate.parse('2027-01-01T12:00:00Z');
+  let FIXED = RealDate.parse('2027-01-01T12:00:00Z');
   globalThis.Date = class extends RealDate {
     constructor(...args) { if (args.length) super(...args); else super(FIXED); }
     static now() { return FIXED; }
@@ -240,7 +245,9 @@ test('winning Cintia on an event day gives the badge everywhere and pings the ow
     assert.deepEqual(all.entries[0].badges, ['cintia-event']);
     const [, player] = await call('/player/event.hero');
     assert.deepEqual(player.badges, ['cintia-event']);
-    // Renaming keeps the badge (it follows the device).
+    // Renaming keeps the badge (it follows the device). The next day in Spain: an @ is locked on the
+    // day it fought.
+    FIXED = RealDate.parse('2027-01-01T23:30:00Z');
     assert.equal((await call('/identity', { ...win, instagram: 'event.renamed' }))[0], 200);
     const [, renamed] = await call('/player/event.renamed');
     assert.deepEqual(renamed.badges, ['cintia-event']);

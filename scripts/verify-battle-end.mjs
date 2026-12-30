@@ -1,0 +1,290 @@
+#!/usr/bin/env node
+/**
+ * Comprueba con combates reales lo que runner/battle-end.js lee al acabar: juega el daily de cada
+ * ROM de games/ pulsando botones, muestrea durante el combate gBattleResults y los PS de gParties,
+ * y compara con lo que queda guardado en el historial. Perfil aislado y ninguna petición fuera de
+ * localhost. Necesita Chrome y puppeteer-core (npm i --no-save puppeteer-core); no forma parte de
+ * `npm test`.
+ *
+ *   node scripts/verify-battle-end.mjs [juego ...] [--cases natural,win,lose,half] [--times N]
+ *
+ * Casos:
+ *   natural  sin tocar nada: lo que salga.
+ *   win      PS de los rivales a 1 en la RAM del emulador: se gana.
+ *   lose     PS propios a 1: se pierde.
+ *   half     los tres primeros rivales a 1 PS y, cuando caigan, los propios a 1: derrota a medias.
+ */
+
+import puppeteer from 'puppeteer-core';
+import { spawn } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const args = process.argv.slice(2);
+const option = (name, fallback) => {
+  const i = args.indexOf(name);
+  return i < 0 ? fallback : args.splice(i, 2)[1];
+};
+const cases = option('--cases', 'natural,win,lose,half').split(',');
+const times = Number(option('--times', '2'));
+const minutes = Number(option('--minutes', '8'));
+const games = args.length ? args : ['dailygold', 'dailyred', 'dailysteven', 'dailycintia'];
+const FIRST = Number(option('--day', '0')); // para probar otros días
+const RATIO = Number(option('--ratio', '5')); // avance rápido del emulador, solo aquí (la web va a x2)
+const SHOTS = option('--shots', null); // carpeta donde dejar capturas, para depurar
+const PORT = Number(process.env.VERIFY_PORT || 8873);
+const ROOT = new URL('../', import.meta.url);
+const CHROME = process.env.CHROME_PATH
+  || ['C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((c) => existsSync(c));
+if (!CHROME) { console.error('No encuentro Chrome: define CHROME_PATH.'); process.exit(2); }
+const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+const json = (path) => JSON.parse(readFileSync(new URL(path, ROOT), 'utf8'));
+// Días normales, uno distinto por combate (la semilla del daily sale de la fecha).
+const DAY_ZERO = Date.UTC(2026, 10, 2, 12);
+// En combate: volver a la primera opción del menú y confirmar.
+const PRESSES = ['up', 'left', 'a', 'a', 'a', 'a'];
+// Si nada cambia en un rato: relevo tras caer (bajar en el equipo), movimiento sin PP, menú abierto…
+// Primero B (cierra el submenú o la ficha), luego bajar k huecos y confirmar. El cursor del equipo
+// se recuerda, así que k va cambiando.
+const PARTY = (k) => ['b', 'b', ...Array(k).fill('down'), 'a', 'a'];
+const RESCUES = [
+  PARTY(1), PARTY(2), PARTY(3), ['b', 'b', 'up', 'left', 'a', 'right', 'a'], PARTY(1), PARTY(4), PARTY(2),
+  ['b', 'b', 'up', 'left', 'a', 'down', 'a'], PARTY(5), ['b', 'b', 'up', 'left', 'a', 'down', 'right', 'a'], PARTY(3),
+];
+
+/** Se ejecuta en la página: localiza la RAM del emulador, escribe PS a 1 según el caso y muestrea. */
+async function install({ symbols, slots, rig }) {
+  const { unwrapSaveState } = await import('/runner/archive-party.js');
+  const { readParty } = await import('/runner/battle-end.js');
+  const emu = () => window.hortelano.emulator;
+  const EWRAM = 0x02000000;
+  const offset = symbols.gPlayerParty - EWRAM;
+  const memory = async () => {
+    const { state } = await emu().saveState();
+    return unwrapSaveState(new Uint8Array(await state.arrayBuffer()));
+  };
+  let bases = null;
+  const heap = () => emu().getEmscriptenModule().HEAPU8;
+  async function locate() {
+    const party = (await memory()).read(symbols.gPlayerParty, 600).slice();
+    if (readParty(party).length < 6) return false;
+    const h = heap();
+    const found = [];
+    for (let i = h.indexOf(party[0]); i !== -1; i = h.indexOf(party[0], i + 1)) {
+      let same = true;
+      for (let mon = 0; same && mon < 6; mon++) {
+        for (let j = 0; j < 32; j++) if (h[i + mon * 100 + j] !== party[mon * 100 + j]) { same = false; break; }
+      }
+      if (same && i >= offset) found.push(i - offset);
+    }
+    bases = found.length ? found : null;
+    return Boolean(bases);
+  }
+  // PS a 1 (solo a quien los tiene enteros: nunca se revive ni se sube a nadie).
+  const weaken = (h, at) => {
+    const hp = h[at + 0x56] | (h[at + 0x57] << 8);
+    const max = h[at + 0x58] | (h[at + 0x59] << 8);
+    if (max > 1 && max < 1000 && hp === max) { h[at + 0x56] = 1; h[at + 0x57] = 0; }
+  };
+  let rivalsDownSeen = 0;
+  const timer = setInterval(() => {
+    if (!bases || !emu() || rig === 'natural') return;
+    const h = heap();
+    for (const base of bases) {
+      const own = base + offset;
+      if (rig === 'lose' || (rig === 'half' && rivalsDownSeen >= 3)) for (let i = 0; i < 6; i++) weaken(h, own + i * 100);
+      if (rig === 'win') for (const slot of slots) for (let i = 0; i < 6; i++) weaken(h, own + slot * 600 + i * 100);
+      // half: los tres primeros huecos con Pokémon de los equipos rivales.
+      if (rig === 'half') {
+        let left = 3;
+        for (const slot of slots) {
+          for (let i = 0; i < 6 && left > 0; i++) {
+            const at = own + slot * 600 + i * 100;
+            if (readParty(h.slice(at, at + 100)).length) { weaken(h, at); left -= 1; }
+          }
+        }
+      }
+    }
+  }, 20);
+  window.verify = {
+    stop: () => clearInterval(timer),
+    async sample() {
+      if (!bases && !(await locate())) return null;
+      const mem = await memory();
+      const br = mem.read(symbols.gBattleResults, 22);
+      const own = readParty(mem.read(symbols.gPlayerParty, 600));
+      const parties = slots.map((s) => readParty(mem.read(symbols.gPlayerParty + s * 600, 600)));
+      const rivals = [...new Map(parties.flat().sort((a, b) => b.hp - a.hp).map((m) => [`${m.personality}:${m.species}`, m])).values()];
+      rivalsDownSeen = br[1];
+      return {
+        playerFaints: br[0],
+        counter: br[1],
+        turns: br[21],
+        ownAlive: own.filter((m) => m.hp > 0).length,
+        ownHp: own.reduce((n, m) => n + m.hp, 0),
+        perSlot: parties.map((p) => p.length),
+        rivals: rivals.length,
+        down: rivals.filter((m) => m.hp === 0).length,
+        rivalHp: rivals.reduce((n, m) => n + m.hp, 0),
+        detail: parties.map((p) => p.map((m) => `${m.species}:${m.personality.toString(16)}:${m.hp}/${m.max}`)),
+        species: rivals.map((m) => m.species).sort((a, b) => a - b),
+      };
+    },
+  };
+}
+
+async function fight(browser, game, rig, day) {
+  const manifest = json(`games/${game}/game.manifest.json`);
+  const symbols = json(`games/${game}/archive/symbols.json`);
+  const slots = manifest.battle.opponentParties;
+  const context = await browser.createBrowserContext();
+  try {
+    const page = await context.newPage();
+    await page.setBypassServiceWorker(true);
+    if (SHOTS) {
+      page.on('pageerror', (e) => console.log('pageerror', e.message));
+      page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warn') console.log('console', m.text()); });
+    }
+    await page.setRequestInterception(true);
+    page.on('request', (r) => {
+      const url = new URL(r.url());
+      if (url.protocol.startsWith('http') && url.hostname !== 'localhost') r.abort();
+      else if (url.pathname === '/runner/game-speed.js') {
+        const body = readFileSync(new URL('runner/game-speed.js', ROOT), 'utf8').replace("'2.000000'", `'${RATIO}.000000'`);
+        r.respond({ contentType: 'text/javascript', body });
+      } else r.continue();
+    });
+    await page.evaluateOnNewDocument((now) => {
+      const Real = Date;
+      const shift = now - Real.now();
+      window.Date = class extends Real {
+        constructor(...a) { if (a.length) super(...a); else super(Real.now() + shift); }
+        static now() { return Real.now() + shift; }
+      };
+      localStorage.setItem('hortelano:speed', 'x2');
+      localStorage.setItem('hortelano:ranking-ask', 'never'); // sin @: aquí no se envía nada
+      localStorage.setItem('hortelano:order-tip', 'never'); // la ventana «¿Quién sale primero?» taparía el juego
+    }, DAY_ZERO + day * 86400000);
+    await page.goto(`http://localhost:${PORT}/runner/?game=${game}`, { waitUntil: 'load' });
+    await page.waitForFunction(() => window.hortelano && !document.querySelector('#play').hidden, { timeout: 30000 })
+      .catch(async (err) => {
+        if (SHOTS) await page.screenshot({ path: `${SHOTS}/${game}-fallo.png` });
+        throw err;
+      });
+    await page.evaluate(() => document.querySelector('#play').click());
+    await page.waitForFunction(() => document.querySelector('.app').dataset.state === 'playing', { timeout: 30000 });
+    await wait(1500);
+    await page.evaluate(install, { symbols, slots, rig });
+
+    const historyKey = manifest.client.statsKey.replace(/:stats$/, ':history');
+    const samples = [];
+    const lags = [];
+    let lag = 0;
+    let still = 0;
+    let rescue = 0;
+    let queue = [];
+    let previous = '';
+    const end = Date.now() + minutes * 60000;
+    for (let n = 0; Date.now() < end; n += 1) {
+      const state = await page.evaluate(() => document.querySelector('.app').dataset.state);
+      if (state !== 'playing') break;
+      // Si nada cambia en mucho rato (un menú del que no se sale), botones al azar.
+      // Hasta llegar al combate, solo andar hacia arriba y hablar (lo demás desvía al personaje).
+      let button = n % 4 < 2 ? 'up' : 'a';
+      if (samples.length) {
+        if (!queue.length && still >= 4) {
+          queue = [...RESCUES[rescue % RESCUES.length]];
+          rescue += 1;
+          still = 0;
+        }
+        button = queue.shift() ?? PRESSES[n % PRESSES.length];
+      }
+      await page.evaluate((b, ms) => window.hortelano.emulator?.press(b, 1, ms), button, Math.max(25, 120 / RATIO)).catch(() => {});
+      await wait(Math.max(50, 240 / RATIO));
+      if (n % 3) continue;
+      const t1 = Date.now();
+      const s = await page.evaluate(() => (window.hortelano.emulator ? window.verify.sample() : null))
+        .catch((err) => { if (SHOTS) console.log(err.message); return null; });
+      if (SHOTS && Date.now() - t1 > 1500) console.log("muestra lenta", n, Date.now() - t1);
+      if (SHOTS && n % 45 === 0) {
+        console.log(n, JSON.stringify(s), await page.evaluate(() => window.verify.info?.()));
+        await page.screenshot({ path: `${SHOTS}/${game}-${rig}-${n}.png` }).catch(() => {});
+      }
+      // Antes del combate los equipos rivales aún no están creados.
+      if (!s || !s.rivals) continue;
+      samples.push(s);
+      // Solo lo que cambia cuando pasa algo de verdad en el combate.
+      const now = JSON.stringify([s.ownHp, s.rivalHp, s.turns]);
+      still = now === previous ? still + 1 : 0;
+      previous = now;
+      if (s.down !== s.counter) lag += 1;
+      else if (lag) { lags.push(lag); lag = 0; }
+    }
+    await wait(1500);
+    const saved = await page.evaluate((key) => {
+      window.verify.stop();
+      const h = JSON.parse(localStorage.getItem(key) || 'null');
+      return h && Object.values(h.days)[0];
+    }, historyKey);
+    const last = samples.at(-1) ?? null;
+    return {
+      game, rig, day,
+      result: saved?.result ?? 'sin terminar',
+      end: saved?.end ?? null,
+      fight: saved?.fight ?? null,
+      final: saved?.final ? { turns: saved.final.turns, vivos: saved.final.hp?.filter((m) => m && m.hp > 0).length ?? null } : null,
+      samples: samples.length,
+      mismatches: samples.filter((s) => s.down !== s.counter).length,
+      longestMismatch: Math.max(0, lag, ...lags),
+      unresolved: lag,
+      stuck: lag > 5 ? samples.slice(-lag - 2, samples.length - lag + 1).map((s) => ({ c: s.counter, d: s.down, t: s.turns, detail: s.detail })) : null,
+      mismatchSamples: samples.filter((s) => s.down !== s.counter).slice(0, 3).map((s) => `${s.counter}/${s.down}`),
+      counters: [...new Set(samples.map((s) => s.counter))],
+      downs: [...new Set(samples.map((s) => s.down))],
+      totals: [...new Set(samples.map((s) => `${s.rivals}=[${s.perSlot}]`))],
+      species: last?.species ?? null,
+      last: last && { counter: last.counter, down: last.down, turns: last.turns, ownAlive: last.ownAlive, playerFaints: last.playerFaints },
+    };
+  } finally {
+    await context.close();
+  }
+}
+
+// VERIFY_ROOT: servir otra copia del repo (p. ej. un commit fijo mientras se trabaja en esta).
+const serve = process.env.VERIFY_ROOT ? `${process.env.VERIFY_ROOT}/scripts/serve.mjs` : fileURLToPath(new URL('serve.mjs', import.meta.url));
+const server = spawn(process.execPath, [serve, String(PORT)], { stdio: 'ignore' });
+await wait(700);
+let bad = 0;
+try {
+  // Un navegador por juego, en paralelo: en uno compartido las páginas en segundo plano se frenan.
+  await Promise.all(games.map(async (game, g) => {
+    const browser = await puppeteer.launch({
+      executablePath: CHROME,
+      headless: 'new',
+      args: ['--no-sandbox', '--mute-audio', '--autoplay-policy=no-user-gesture-required'],
+    });
+    try {
+      let day = FIRST + g * 3;
+      for (const rig of cases) {
+        for (let i = 0; i < times; i += 1) {
+          day += 1;
+          const t0 = Date.now();
+          const out = await fight(browser, game, rig, day).catch((err) => ({ game, rig, day, error: err.message }));
+          out.seconds = Math.round((Date.now() - t0) / 1000);
+          // Bien si terminó en combate y lo guardado es lo que se veía en la RAM.
+          // La última muestra puede ser de justo antes de los últimos golpes: por eso «al menos».
+          const ok = out.end === 'battle' && out.fight && out.fight.rivals >= out.last?.counter
+            && (out.result === 'won' ? out.fight.rivals === 6 : out.fight.rivals - out.last.counter <= 1)
+            && out.longestMismatch <= 1;
+          if (!ok) bad += 1;
+          console.log(`${ok ? 'ok  ' : 'MAL '}${JSON.stringify(out)}`);
+        }
+      }
+    } finally {
+      await browser.close();
+    }
+  }));
+} finally {
+  server.kill();
+}
+process.exit(bad ? 1 : 0);

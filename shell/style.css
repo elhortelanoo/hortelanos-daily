@@ -334,6 +334,110 @@ body {
   font-weight: 700;
 }
 
+/* La tira del marcador va encima de la frase, fuera del flujo: su sitio lo sigue midiendo la frase y
+   nada del menú se mueve al aparecer. */
+.tagline-slot { position: relative; width: 100%; }
+.tagline-slot.has-marcador .tagline { visibility: hidden; }
+
+.marcador-strip {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 26px;
+  max-width: 100%;
+  padding: 0 10px;
+  font: 700 14px/1 var(--font-num);
+  white-space: nowrap;
+  color: #fff8e7;
+  cursor: pointer;
+  background: var(--panel-solid);
+  border: 2px solid var(--gold);
+  border-radius: 8px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+
+/* Zona táctil de 44 px sin ocupar sitio. */
+.marcador-strip::after { content: ""; position: absolute; inset: -11px 0 -9px; }
+.marcador-strip:hover { background: #14361f; }
+.marcador-strip:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
+.marcador-strip-more { font-size: 18px; line-height: 1; color: var(--amber); }
+
+/* Panel del marcador: la cabecera se queda y el resto se desplaza. */
+.marcador-modal .marcador-card {
+  display: flex;
+  flex-direction: column;
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
+}
+
+.marcador-card .help-modal-head { flex: none; }
+
+.marcador-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  gap: 14px;
+  padding-right: 6px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: #e8fff0;
+}
+
+.marcador-body:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.marcador-body > *,
+.marcador-section > * { flex: none; margin: 0; }
+.marcador-section { display: flex; flex-direction: column; gap: 8px; }
+.marcador-section h3 { font-size: 15px; letter-spacing: 0.06em; color: var(--amber); }
+.marcador-section h4,
+.marcador-section p,
+.marcador-game dl { margin: 0; }
+.marcador-section h4 { font-size: 14px; letter-spacing: 0.06em; color: #fff8e7; }
+
+.marcador-section .marcador-score { font-family: var(--font-num); font-size: 15px; }
+.marcador-section .marcador-score.is-big { font-size: 20px; font-weight: 700; text-align: center; }
+.marcador-rivals { color: #ff9d8f; white-space: nowrap; }
+.marcador-players { color: var(--green); white-space: nowrap; }
+
+.marcador-bar { display: flex; gap: 2px; height: 12px; overflow: hidden; background: #10291d; border-radius: 6px; }
+.marcador-bar span { flex-basis: 0; min-width: 3px; }
+.marcador-bar-rivals { background: #d9594c; }
+.marcador-bar-players { background: var(--green); }
+
+.marcador-today .marcador-live,
+.marcador-today .marcador-odds,
+.marcador-today .marcador-extreme,
+.marcador-today .marcador-empty { text-align: center; }
+.marcador-note { font-size: 12px; color: var(--muted); }
+.marcador-empty { color: var(--muted); }
+.marcador-extreme span { color: var(--muted); }
+
+.marcador-game {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  background: #10291d;
+  border-left: 4px solid var(--daily);
+  border-radius: 8px;
+}
+
+.marcador-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; }
+.marcador-facts div { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.marcador-facts dt { font-size: 12px; line-height: 1.25; color: #b9dcc7; }
+.marcador-facts dd { margin: 0; font-family: var(--font-num); font-size: 15px; }
+
+.marcador-versus { display: flex; flex-direction: column; gap: 8px; }
+.marcador-versus:empty { display: none; }
+
+/* El Modo Chill, en su propia caja: no se mezcla con el marcador. */
+.marcador-section.marcador-chill { padding: 10px; border: 2px dashed #3f7a58; border-radius: 10px; }
+
 .select-stage {
   display: flex;
   flex-direction: column;
@@ -3449,6 +3553,7 @@ body {
   /* Selector compacto: que quepa entero en la primera pantalla. */
   .select-stage { gap: 10px; }
   .tagline { font-size: 12px; }
+  .marcador-strip { height: 24px; gap: 6px; padding: 0 8px; font-size: 13px; }
   .display-repo { min-height: 44px; margin: 0; padding: 0 8px; }
 
   .trainer-rail { flex-wrap: wrap; gap: 6px; }
@@ -3527,7 +3632,7 @@ body {
   .menu-layout { width: min(100%, 760px); gap: 10px; }
   .brand-logo-box { width: 48px; }
   .brand-logo { width: 100%; padding: 5px; }
-  .tagline { display: none; }
+  .tagline-slot { display: none; }
   .select-stage {
     display: grid;
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);

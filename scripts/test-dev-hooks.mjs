@@ -32,7 +32,7 @@ await test('el paquete construido no lleva dev/ ni el gancho simulateDailyWin', 
   for (const f of walk(out)) {
     if (!/\.(m?js|html)$/.test(f)) continue;
     const text = readFileSync(f, 'utf8');
-    if (text.includes('simulateDailyWin')) hits.push(f);
+    if (text.includes('simulateDailyWin') || text.includes('probar-atajo')) hits.push(f);
   }
   assert.deepEqual(hits, [], 'ningún archivo empaquetado define el gancho');
 });

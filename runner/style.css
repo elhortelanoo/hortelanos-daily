@@ -1473,3 +1473,128 @@ html.fs-lock, html.fs-lock body { overflow: hidden; }
   .masthead .lang-button { min-width: 32px; font-size: 14px; }
   .masthead .lang-note { position: absolute; top: 50px; left: 0; width: 112px; font-size: 10px; text-align: left; }
 }
+
+/* Ranking: avisos, preguntas antes de pelear y lo que sale bajo el resultado (runner/ranking-run.js). */
+.rank-note p { margin: 0; }
+.rank-note > div { flex: 1; display: grid; gap: 6px; min-width: 0; }
+.rank-note .support-link { display: inline-block; }
+
+.played-phrase { font: 600 max(14px, 4.2cqh)/1.25 var(--font-pixel); color: var(--gold); max-width: 30ch; }
+.played-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.played-actions:not(:has(> :not([hidden]))) { display: none; }
+.played-actions .button-card { margin-top: 0; }
+.played-versus { width: min(100%, 340px); }
+.played-versus .versus { padding: 8px 10px; }
+
+.rank-dialog { max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); overflow: auto; width: min(92vw, 360px); }
+.rank-dialog-title { margin: 0 0 10px; font-size: 20px; line-height: 1.25; color: var(--gold); }
+#handle-dialog:not([open]) { display: none; }
+.rank-dialog-text { margin: 0 0 14px; font: 16px/1.4 var(--font-body); }
+.rank-dialog-label { display: block; margin-bottom: 6px; font-size: 15px; }
+.rank-dialog-field { display: flex; align-items: center; gap: 8px; font-size: 20px; }
+.rank-dialog-field input {
+  flex: 1;
+  min-width: 0;
+  min-height: 46px;
+  padding: 0 12px;
+  border: 2px solid var(--line-strong);
+  border-radius: 8px;
+  background: #050616;
+  color: var(--text);
+  font: 16px/1 var(--font-body); /* 16px: iOS no amplía al enfocar */
+}
+.rank-dialog-hint, .rank-dialog-status { margin: 8px 0; font: 13px/1.35 var(--font-body); color: var(--muted); }
+.rank-dialog-status { color: var(--text); }
+.rank-dialog-status:empty { display: none; }
+.rank-dialog-link {
+  min-height: 36px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 600 15px/1 var(--font-pixel);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.rank-dialog-never {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  margin-top: 8px;
+  font: 14px/1.3 var(--font-body);
+  color: var(--muted);
+  cursor: pointer;
+}
+.rank-dialog-never input { width: 18px; height: 18px; accent-color: var(--gold); }
+.versus-dialog { padding: 12px; }
+.versus-dialog .exit-dialog-actions { margin-top: 10px; }
+
+/* A pantalla completa en el ordenador, la nota flota abajo. */
+@media (pointer: fine) {
+  .console:fullscreen .rank-note {
+    position: fixed;
+    z-index: 120;
+    left: 50%;
+    bottom: 12px;
+    width: min(92vw, 420px);
+    margin: 0;
+    transform: translateX(-50%);
+  }
+}
+.app[data-state="playing"] .rank-note.is-quiet { display: none; }
+
+/* Móvil vertical jugando: en el hueco que queda entre el juego y la cruceta. */
+@media (pointer: coarse) and (orientation: portrait) {
+  .app:is([data-state="loading"], [data-state="playing"]) .rank-note {
+    position: relative;
+    grid-area: 2 / 1;
+    align-self: start;
+    z-index: 5;
+    margin: 8px 12px 0;
+    padding: 4px 4px 4px 10px;
+    font-size: 13px;
+    line-height: 1.3;
+  }
+}
+
+/* Móvil horizontal: el juego llena la pantalla. Jugando no se pinta (sale al volver a la portada). */
+@media (pointer: coarse) and (orientation: landscape) {
+  .rank-note {
+    position: absolute;
+    z-index: 5;
+    left: 50%;
+    top: max(6px, env(safe-area-inset-top));
+    width: min(62vw, 440px);
+    margin: 0;
+    padding: 6px 10px;
+    font-size: 13px;
+    transform: translateX(-50%);
+  }
+  .app:is([data-state="loading"], [data-state="playing"]) .rank-note { display: none; }
+  .played-phrase { font-size: max(12px, 4cqh); max-width: 44ch; }
+}
+
+
+/* Móvil vertical: la portada es la página, así que la frase va en píxeles. */
+@media (pointer: coarse) and (orientation: portrait) {
+  .played-phrase { font-size: 18px; }
+}
+
+/* Móvil horizontal: la pregunta del @ compacta, para que quepa sin desplazarse. */
+@media (pointer: coarse) and (orientation: landscape) {
+  .rank-dialog { width: min(92vw, 480px); padding: 10px 14px; }
+  .rank-dialog-title { margin-bottom: 6px; font-size: 17px; }
+  .rank-dialog-text { margin-bottom: 8px; font-size: 14px; }
+  .rank-dialog-hint { display: none; }
+  .rank-dialog-status { margin: 4px 0; font-size: 12px; }
+  .rank-dialog-label { margin-bottom: 2px; font-size: 13px; }
+  .rank-dialog-field input { min-height: 36px; }
+  .rank-dialog .exit-dialog-actions { flex-direction: row; flex-wrap: wrap; gap: 8px; }
+  .rank-dialog .exit-dialog-button { flex: 1 1 140px; min-height: 40px; font-size: 15px; }
+  .rank-dialog-link { min-height: 40px; }
+  .rank-dialog-never { min-height: 32px; margin-top: 2px; }
+  .versus-dialog .versus { padding: 6px 10px; }
+  .versus-dialog .versus > * + * { margin-top: 4px; }
+  .versus-dialog .versus-table th, .versus-dialog .versus-table td { padding: 1px 2px; }
+}

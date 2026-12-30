@@ -124,12 +124,14 @@ test('4.3: a transfer code moves the @ (wins, badge, photo, rename budget) to a 
     assert.deepEqual((await post('/identity', { device_id: OLD, instagram: 'mover' }))[1].error, 'identity_transferred');
 
     // The rename budget travelled with the identity: one more rename today, then the limit.
+    // (23:30 UTC: same budget day, but already tomorrow in Spain, so the @ is no longer locked.)
+    clock.set('2027-01-01T23:30:00Z');
     assert.equal((await post('/identity', { device_id: NEW, instagram: 'mover.new' }))[0], 200);
     assert.equal((await post('/identity', { device_id: NEW, instagram: 'mover.newer' }))[1].error, 'rename_limit');
 
     // An expired code does nothing.
     const [, late] = await post('/identity/transfer/start', { device_id: NEW });
-    clock.set('2027-01-01T12:11:00Z');
+    clock.set('2027-01-01T23:41:00Z');
     assert.deepEqual(await post('/identity/transfer/claim', { device_id: 'late-pc-000001', code: late.code }), [400, { error: 'invalid_code' }]);
 
     // A rename between start and claim voids the code, and nothing moves.

@@ -1007,5 +1007,72 @@ for (const manifest of manifests) {
   });
 }
 
+// ---- Resumen del combate (campo `fight`) ----
+{
+  const { completeFight, normalizeFight } = await import('../runner/history.js');
+  const old = await import('./fixtures/history-web-3.3.1.js');
+  const g = 'dailyred';
+  const FIGHT = { turns: 14, alive: 0, rivals: 4 };
+  const team = Array.from({ length: 6 }, (_, i) => ({ id: i + 1, level: 100, item: false, moves: [1], personality: 100 + i, otId: 7, shiny: null }));
+  const base = { result: 'lost', end: 'battle', at: 5, content: '0.1.0', rom: null, team, teamSource: 'rom' };
+  const one = (entry, date = '2026-12-01') => addDay(emptyHistory(g), date, entry).history;
+  const fightOf = (h) => h.days['2026-12-01'].fight;
+
+  await test('resumen: cada dato se valida por separado y sin ninguno no se guarda', () => {
+    assert.deepEqual(normalizeFight(FIGHT), FIGHT);
+    assert.deepEqual(normalizeFight({ turns: 1, alive: 6, rivals: 12 }), { turns: 1, alive: 6, rivals: 12 });
+    assert.deepEqual(normalizeFight({ turns: 0, alive: 7, rivals: 13 }), null);
+    assert.deepEqual(normalizeFight({ turns: 256, alive: -1, rivals: 0 }), { turns: null, alive: null, rivals: 0 });
+    assert.deepEqual(normalizeFight({ turns: '3', alive: 0.5 }), null);
+    assert.equal(normalizeFight(null), null);
+  });
+
+  await test('resumen: en victorias y derrotas con end "battle", nunca en las demás', () => {
+    assert.deepEqual(fightOf(one({ ...base, fight: FIGHT })), FIGHT);
+    assert.deepEqual(fightOf(one({ ...base, result: 'won', fight: FIGHT })), FIGHT);
+    for (const end of ['left', 'abandoned', 'migrated', null]) assert.equal('fight' in one({ ...base, end, fight: FIGHT }).days['2026-12-01'], false, String(end));
+    assert.equal('fight' in one({ ...base, fight: { turns: null } }).days['2026-12-01'], false);
+    const h = one({ ...base, fight: FIGHT });
+    assert.deepEqual(normalizeHistory(JSON.parse(JSON.stringify(h)), g), h, 'estable al releerlo');
+  });
+
+  await test('resumen: completeFight no sustituye ni escribe en días que no acabaron en combate', () => {
+    const h = one(base);
+    const done = completeFight(h, '2026-12-01', FIGHT);
+    assert.equal(done.changed, true);
+    assert.deepEqual(fightOf(done.history), FIGHT);
+    assert.equal(completeFight(done.history, '2026-12-01', { rivals: 1 }).changed, false);
+    assert.equal(completeFight(one({ ...base, end: 'left' }), '2026-12-01', FIGHT).changed, false);
+    assert.equal(completeFight(h, '2026-12-09', FIGHT).changed, false);
+    assert.equal(completeFight(h, '2026-12-01', {}).changed, false);
+  });
+
+  await test('resumen: la fusión lo completa solo del mismo intento', () => {
+    const here = one(base);
+    const there = one({ ...base, fight: FIGHT });
+    assert.deepEqual(fightOf(mergeHistory(here, there)), FIGHT);
+    assert.deepEqual(fightOf(mergeHistory(there, here)), FIGHT);
+    assert.equal(fightOf(mergeHistory(here, one({ ...base, at: 9, fight: FIGHT }))), undefined, 'otro intento');
+    assert.deepEqual(fightOf(mergeHistory(one({ ...base, at: 1, fight: { rivals: 2 } }), there)), { turns: null, alive: null, rivals: 2 }, 'manda el primero');
+    const noTeam = one({ ...base, at: 1, team: null, teamSource: null });
+    assert.equal(fightOf(mergeHistory(noTeam, there)), undefined, 'se copia el equipo de otro intento, no su resumen');
+  });
+
+  await test('resumen: un launcher anterior lee el historial con `fight` sin perder nada de lo que conocía', () => {
+    let h = one({ ...base, result: 'won', fight: { turns: 9, alive: 4, rivals: 6 }, final: { turns: 9, hp: team.map(() => ({ hp: 5, max: 9 })) }, dayNumber: 3, streak: 2 });
+    h = addDay(h, '2026-12-02', { ...base, fight: FIGHT }).history;
+    h = addDay(h, '2026-12-02', { ...base, mode: 'lloron', fight: FIGHT }).history;
+    h = setPending(h, '2026-12-03', { at: 8, team, teamSource: 'rom' }).history;
+    const saved = JSON.parse(JSON.stringify(h));
+    const without = structuredClone(saved);
+    for (const day of Object.values(without.days)) delete day.fight;
+    const read = old.normalizeHistory(saved, g);
+    assert.deepEqual(JSON.parse(JSON.stringify(read)), without);
+    // Y sigue funcionando con él: fusiona, registra y cierra el pendiente.
+    assert.equal(Object.keys(old.mergeHistory(read, read).days).length, 3);
+    assert.equal(old.recordDay(read, '2026-12-03', { result: 'won', end: 'battle', at: 8 }).added, true);
+  });
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

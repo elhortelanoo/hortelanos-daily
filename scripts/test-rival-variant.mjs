@@ -339,11 +339,11 @@ for (const manifest of manifests) {
     daily.markBattleStarted(stats, DATE);
     await recorder.idle();
     assert.equal(loadHistory().pending?.rival ?? null, null);
-    // Derrota en combate: sin la lectura de turnos y PS, solo queda la del rival.
+    // Derrota en combate: queda la lectura del rival y la del resumen del combate.
     daily.recordResult(stats, DATE, false);
     await recorder.idle();
     assert.deepEqual(loadHistory().days[DATE].rival ?? null, hasVariants ? { v: expected } : null);
-    if (!hasVariants) assert.equal(env.snapshots, 0, 'Red y Gold no leen nada para esto');
+    if (!hasVariants) assert.equal(env.snapshots, 1, 'Red y Gold solo leen el resumen del combate');
   });
 
   if (!hasVariants) continue;

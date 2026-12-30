@@ -84,8 +84,8 @@ const text = (page, sel) => page.$eval(sel, (e) => e.innerText.replace(/\s+/g, '
 const isOpen = (page, id) => page.$eval(id, (d) => d.open);
 const click = (page, sel) => page.$eval(sel, (e) => { e.scrollIntoView({ block: 'center', behavior: 'instant' }); e.click(); });
 const step = (page) => page.$eval('[data-ig-step]:not([hidden])', (e) => e.dataset.igStep);
-/** Pulsa «Jugar» sin @: abre la ventana que lo pide. */
-const play = async (page) => { await click(page, '.trainer-slot'); await page.waitForSelector('#ig-onboard-modal[open]'); };
+/** El botón del menú para poner el @ abre la ventana que lo pide (al lanzar un daily ya no sale). */
+const join = async (page) => { await click(page, '#ig-cta-open'); await page.waitForSelector('#ig-onboard-modal[open]'); };
 const inside = (page, sel) => page.$eval(sel, (e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; });
 
 try {
@@ -106,7 +106,7 @@ try {
       assert.ok(await inside(page, '.identity-help-card'), 'cabe en la pantalla');
       await shot('dialogo-arriba');
       const body = await page.$eval('#identity-help-body', (b) => ({ wide: b.scrollWidth - b.clientWidth, tall: b.scrollHeight - b.clientHeight, list: b.querySelectorAll('li').length, heads: b.querySelectorAll('h3').length }));
-      assert.deepEqual([body.wide, body.list, body.heads], [0, 9, 5]);
+      assert.deepEqual([body.wide, body.list, body.heads], [0, 12, 7]);
       if (size.touch) assert.ok(body.tall > 0, 'en el móvil se desplaza');
       await page.$eval('#identity-help-body', (b) => { b.scrollTop = b.scrollHeight; });
       assert.ok(await inside(page, '#identity-help-dm'), 'se llega al botón');
@@ -119,7 +119,7 @@ try {
       assert.deepEqual(await page.evaluate(() => [window.sameMenu, document.querySelector('#identity-help-modal').open, document.activeElement.id]), [true, false, 'identity-help-open']);
     });
     await test(`${id}: la ventana del @ lleva la línea y el error abre el diálogo encima`, { size, lang }, async (page, shot) => {
-      await play(page);
+      await join(page);
       assert.equal(await step(page), 'ask');
       assert.equal(await text(page, '#ig-onboard-hint'), TEXT[lang].hint);
       await shot('pide-arroba');
@@ -150,7 +150,7 @@ try {
     await test(`${id}: en el navegador de Instagram se avisa antes de pedir el @`, { size, lang, ua: INSTAGRAM }, async (page, shot) => {
       // Aunque ya se cerrara el aviso del menú.
       await page.evaluate(() => localStorage.setItem('hortelano:inapp-notice', '1'));
-      await play(page);
+      await join(page);
       assert.equal(await step(page), 'inapp');
       assert.match(await text(page, '#ig-onboard-modal'), /Chrome .* Safari/);
       assert.equal(await page.$eval('#ig-onboard-hint', (e) => e.hidden), true);

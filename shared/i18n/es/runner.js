@@ -1,5 +1,16 @@
 // Textos de la pantalla del juego en español (tal cual estaban).
 export default {
+  resumeTitle: 'Tienes un combate a medias',
+  resumeText: 'Sigue contra {boss} donde lo dejaste, en el turno {n}.',
+  resumeTextNoTurn: 'Sigue contra {boss} donde lo dejaste.',
+  resumeGo: 'Seguir el combate',
+  resumeQuit: 'Rendirme',
+  resumeSure: 'Si te rindes, cuenta como derrota.',
+  resumeSureYes: 'Sí, rendirme',
+  resumeBack: 'Volver',
+  resuming: 'Retomando el combate…',
+  resumeFailed: 'No se ha podido retomar el combate. Sigue guardado: prueba otra vez.',
+  resumeOtherTab: 'Esta partida está abierta en otra pestaña',
   backMenu: '← Menú',
   backToMenu: 'Volver al menú',
   chooseMode: 'Elige cómo quieres jugar hoy',

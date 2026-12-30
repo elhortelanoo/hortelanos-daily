@@ -1,5 +1,16 @@
 // Textos de la pantalla del juego en inglés.
 export default {
+  resumeTitle: 'You have a battle in progress',
+  resumeText: 'Carry on against {boss} where you left off, on turn {n}.',
+  resumeTextNoTurn: 'Carry on against {boss} where you left off.',
+  resumeGo: 'Resume battle',
+  resumeQuit: 'Forfeit',
+  resumeSure: 'If you forfeit, it counts as a loss.',
+  resumeSureYes: 'Yes, forfeit',
+  resumeBack: 'Back',
+  resuming: 'Resuming your battle…',
+  resumeFailed: "The battle couldn't be resumed. It is still saved: try again.",
+  resumeOtherTab: 'This game is open in another tab',
   backMenu: '← Menu',
   backToMenu: 'Back to the menu',
   chooseMode: 'How do you want to play today?',

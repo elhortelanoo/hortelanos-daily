@@ -1,0 +1,232 @@
+// Sigue el combate fotograma a fotograma: lleva el diario de pulsaciones, pide los save states y, al volver,
+// repite el diario. Se engancha a Module.postMainLoop (se llama tras cada fotograma, también a x2).
+//
+// Coste por fotograma: unas lecturas del montón. El save state va por la fila de siempre; comprimir, el
+// SHA-256 y el almacén quedan fuera del camino del fotograma.
+
+import { unwrapSaveState } from './archive-party.js';
+import { ADDR, u32At } from './live-memory.js';
+import {
+  KEY_NAMES, emptyJournal, keysAt, noteKeys, rebase, replayDone,
+} from './fight-journal.js';
+import { busy, inTurn } from './save-state-queue.js';
+import { sha256Hex } from './resume-roms.js';
+
+const PERIODIC_FRAMES = 1800;
+const JOURNAL_MS = 250;
+const RETRY_FRAMES = 30; // sin intento apuntado todavía, o si el almacén falla
+const SAVE_TIMEOUT_MS = 5000;
+const LOAD_FRAMES = 600;
+
+const pipe = async (bytes, stream) => new Uint8Array(
+  await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer(),
+);
+export const gzip = (bytes) => pipe(bytes, new CompressionStream('gzip'));
+export const gunzip = (bytes) => pipe(bytes, new DecompressionStream('gzip'));
+
+const u32 = (mem, addr) => u32At(mem.read(addr, 4));
+
+/** Lo que dice un save state de sí mismo. */
+export function readState(bytes) {
+  const mem = unwrapSaveState(bytes);
+  return {
+    mem,
+    frame: u32(mem, ADDR.frame),
+    seed: u32(mem, ADDR.status + 16),
+    result: mem.read(ADDR.status + 21, 1)[0],
+    inBattle: (mem.read(ADDR.battleFlags, 1)[0] & 2) !== 0,
+  };
+}
+
+/**
+ * @param {object} opts
+ * @param {object} opts.emu        emulador en marcha
+ * @param {object} opts.live       createLiveMemory, ya localizada
+ * @param {number} opts.seed
+ * @param {{choose: number, chosen: number}} opts.rom  runner/resume-roms.js
+ * @param {object} opts.saved      createSavedFights
+ * @param {string} opts.key
+ * @param {() => object|null} opts.meta  datos de la partida para el guardado; null: aún no se puede
+ * @param {number|null} [opts.turnAt]    dirección de battleTurnCounter
+ */
+export function createFightSaver({ emu, live, seed, rom, saved, key, meta, turnAt = null }) {
+  let mode = 'record'; // 'loading' | 'replay' | 'record' | 'off'
+  let journal = emptyJournal();
+  let dirty = false;
+  let flushed = 0;
+  let lastFrame = null;
+  let prevFunc = 0;
+  let wantSave = false;
+  let saving = false;
+  let savedFrame = null; // null: todavía no hay estado guardado
+  let notBefore = 0;
+  let held = 0;
+  let replay = null;
+  let unhook = null;
+  const timings = []; // ms de cada guardado, para medir
+
+  function press(keys) {
+    for (let i = 0; i < KEY_NAMES.length; i += 1) {
+      if (!(((keys ^ held) >> i) & 1)) continue;
+      try { (keys >> i) & 1 ? emu.pressDown(KEY_NAMES[i]) : emu.pressUp(KEY_NAMES[i]); } catch { /* sin mapa de esa tecla */ }
+    }
+    held = keys;
+  }
+
+  function flush() {
+    if (mode !== 'record' || savedFrame === null || !dirty) return;
+    dirty = false;
+    flushed = performance.now();
+    saved.journal(key, journal);
+  }
+
+  async function save() {
+    saving = true;
+    const startedAt = performance.now();
+    try {
+      const data = meta();
+      const { state } = await inTurn(emu, () => emu.saveState(), SAVE_TIMEOUT_MS);
+      if (mode !== 'record' || !data) return;
+      const bytes = new Uint8Array(await state.arrayBuffer());
+      const info = readState(bytes);
+      if (info.seed !== seed >>> 0 || info.result || !info.inBattle) return;
+      const packed = await gzip(bytes);
+      const record = {
+        v: 1,
+        ...data,
+        seed: seed >>> 0,
+        id: crypto.randomUUID(),
+        prevId: journal.id,
+        frame: info.frame,
+        turn: turnAt ? info.mem.read(turnAt, 1)[0] + 1 : null,
+        sha: await sha256Hex(packed),
+        state: packed,
+      };
+      if (mode !== 'record') return;
+      if (!(await saved.save(key, record, journal)) || mode !== 'record') {
+        notBefore = (lastFrame ?? 0) + PERIODIC_FRAMES;
+        return;
+      }
+      journal = rebase(journal, record.id, record.frame);
+      savedFrame = record.frame;
+      dirty = true;
+      flush();
+      timings.push({ ms: Math.round(performance.now() - startedAt), bytes: bytes.length, packed: packed.length, frame: info.frame });
+    } catch (err) {
+      console.warn('partida: no se pudo guardar', err);
+      notBefore = (lastFrame ?? 0) + RETRY_FRAMES * 10;
+    } finally {
+      saving = false;
+    }
+  }
+
+  function record(frame) {
+    if (noteKeys(journal, frame, live.keys())) dirty = true;
+    journal.seen = frame;
+    const func = live.mainFunc();
+    if (func === rom.chosen && prevFunc !== rom.chosen) { wantSave = true; notBefore = 0; }
+    prevFunc = func;
+    // La pulsación se escribe en el acto; lo visto sin pulsar, cada cuarto de segundo.
+    if (dirty || performance.now() - flushed >= JOURNAL_MS) {
+      dirty = true;
+      flush();
+    }
+    if (saving || frame < notBefore) return;
+    if (!wantSave && savedFrame !== null && frame - savedFrame < PERIODIC_FRAMES) return;
+    if (!live.inBattle() || document.hidden || busy(emu)) return;
+    const status = live.status();
+    if (status.result || status.phase < 1 || status.phase > 2) return;
+    if (!meta()) { notBefore = frame + RETRY_FRAMES; return; }
+    wantSave = false;
+    void save();
+  }
+
+  function finishReplay(frame) {
+    journal = { ...journal, entries: journal.entries.filter(([f]) => f <= frame), seen: frame };
+    press(0);
+    mode = 'record';
+    prevFunc = live.mainFunc();
+    const { onDone } = replay;
+    replay = null;
+    onDone();
+  }
+
+  function frameDone() {
+    if (mode === 'off') return;
+    const frame = live.frame();
+    if (frame === lastFrame) return; // en pausa
+    lastFrame = frame;
+    if (mode === 'record') { record(frame); return; }
+    if (mode === 'loading') {
+      // El juego recién arrancado no está en combate: cuando lo está y en ese fotograma, ya es el estado.
+      const status = live.status();
+      if (live.inBattle() && status.seed === seed >>> 0 && Math.abs(frame - replay.from) <= 3) {
+        mode = 'replay';
+        prevFunc = live.mainFunc();
+        replay.onLoaded();
+      } else {
+        replay.waited += 1;
+        if (replay.waited > LOAD_FRAMES) {
+          const { onFail } = replay;
+          mode = 'off';
+          press(0);
+          onFail();
+        }
+        return;
+      }
+    }
+    const func = live.mainFunc();
+    const menuOpened = func === rom.choose && prevFunc !== rom.choose;
+    prevFunc = func;
+    if (replayDone({ frame, journal, menuOpened, result: live.status().result })) finishReplay(frame);
+    else press(keysAt(journal, frame + 1));
+  }
+
+  const onHidden = () => { if (document.hidden) { dirty = true; flush(); } };
+  const onPageHide = () => { dirty = true; flush(); };
+
+  function attach() {
+    const module = emu.getEmscriptenModule();
+    const before = module.postMainLoop;
+    let active = true;
+    module.postMainLoop = (...args) => {
+      before?.(...args);
+      if (!active) return;
+      try { frameDone(); /*@test*/ } catch (err) { console.warn('partida: fallo en el gancho', err); mode = 'off'; }
+    };
+    document.addEventListener('visibilitychange', onHidden);
+    window.addEventListener('pagehide', onPageHide);
+    unhook = () => {
+      active = false;
+      document.removeEventListener('visibilitychange', onHidden);
+      window.removeEventListener('pagehide', onPageHide);
+    };
+  }
+
+  attach();
+
+  return {
+    timings,
+    get mode() { return mode; },
+    /** Carga el estado y repite el diario. El diario guardado no cambia hasta que acaba. */
+    async resume({ record: from, journal: kept }, { onLoaded, onDone, onFail }) {
+      mode = 'off';
+      const state = await gunzip(from.state);
+      if (!unhook) return; // cerrada mientras se descomprimía
+      journal = rebase(kept, from.id, from.frame);
+      savedFrame = from.frame;
+      lastFrame = null;
+      replay = { from: from.frame, waited: 0, onLoaded, onDone, onFail };
+      press(keysAt(journal, from.frame + 1));
+      mode = 'loading';
+      await emu.loadState(new Blob([state]));
+    },
+    /** Fin de la partida: no se escribe ni se pulsa nada más. */
+    stop() {
+      if (mode === 'loading' || mode === 'replay') press(0);
+      mode = 'off';
+      unhook?.();
+      unhook = null;
+    },
+  };
+}

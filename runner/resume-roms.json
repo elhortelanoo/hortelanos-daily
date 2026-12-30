@@ -1,0 +1,37 @@
+{
+  "_": "Por SHA-256 de la ROM sin parchear: gBattleMainFunc mientras se elige acción (HandleTurnActionSelectionState). Ver runner/resume-roms.js.",
+  "roms": {
+    "e1184cbaa3aec8fd78fa7b173561a7497446ffe3587677303b4e5c3d05a374d5": {
+      "juego": "Daily Red es",
+      "choose": "0x080859ad"
+    },
+    "938a476ea59662209e842c691c24722c2ff12f44ecf1254aade508972840624d": {
+      "juego": "Daily Gold es",
+      "choose": "0x080859ad"
+    },
+    "67ccd3a9d8999e21c074a52d648751b9ef887205caa8885d115a0d2440fef36d": {
+      "juego": "Daily Steven es",
+      "choose": "0x080859ad"
+    },
+    "6817d23970042f3c804d1a2eeaa1b70cd53673ef3c4e5144dc94d6a94f021062": {
+      "juego": "Daily Cintia es",
+      "choose": "0x08085b21"
+    },
+    "03f4fc2bfcc6552a99cd0da722310a16095db91c61d25a8f13d3e03973f4228e": {
+      "juego": "Daily Red en",
+      "choose": "0x08085a05"
+    },
+    "79fcda71fae4aa4c2689d7f608e476c2db2e034c30657b6e654ab56ba53a97be": {
+      "juego": "Daily Gold en",
+      "choose": "0x08085a05"
+    },
+    "cc9f011f8386bbd4c4e805220cf5b6d3fd02f75b1e570d4cb78988b92aaedc48": {
+      "juego": "Daily Steven en",
+      "choose": "0x08085a05"
+    },
+    "42ce11cc9af38b0f11c4593ffe62bb40dd1360426421fc3587fb56377dec507b": {
+      "juego": "Daily Cintia en",
+      "choose": "0x08085b79"
+    }
+  }
+}

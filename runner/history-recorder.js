@@ -30,6 +30,7 @@ import { unwrapSaveState } from './archive-party.js';
 import { battleEndLayout, readBattleEndFromMemory, readFightFromMemory, rivalsLayout } from './battle-end.js';
 import { rivalLayout, readRivalFromMemory } from './rival-variant.js';
 import { warnRomCoverage } from './rom-coverage.js';
+import { inTurn } from './save-state-queue.js';
 
 async function snapshotFromEmulator(emu) {
   const { state } = await emu.saveState();
@@ -37,15 +38,6 @@ async function snapshotFromEmulator(emu) {
 }
 
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
-
-// El emulador no admite dos save states a la vez: uno de los dos no responde nunca. Las lecturas de una misma
-// partida van en fila y con tiempo límite, para que una que se cuelgue no se lleve por delante a las demás.
-const queues = new WeakMap();
-function inTurn(emu, read, ms) {
-  const job = (queues.get(emu) ?? Promise.resolve()).then(() => withTimeout(read(), ms));
-  queues.set(emu, job.catch(() => null));
-  return job;
-}
 
 /**
  * @param {object} opts
@@ -58,14 +50,6 @@ function inTurn(emu, read, ms) {
  *   null o ausente con un pack v1: no se guarda nada y el historial queda como siempre
  * @param {(e: {date: string}) => void} [opts.onTeamSaved]  se guardó el equipo de un día (puede llegar tarde)
  */
-function withTimeout(promise, ms) {
-  let timer;
-  return Promise.race([
-    promise,
-    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`sin respuesta en ${ms} ms`)), ms); }), // i18n-ok: error interno, solo consola
-  ]).finally(() => clearTimeout(timer));
-}
-
 export function createHistoryRecorder({
   manifest,
   getEmulator,

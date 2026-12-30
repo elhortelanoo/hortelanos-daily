@@ -45,6 +45,8 @@ import { mountRivalTeams } from './rival-teams.js';
 import { spindaPixels } from './sprite-variant.js';
 import { loadInstagram } from '../shared/player-profile.js';
 import { createRankingRun } from './ranking-run.js';
+import { createResumeFight } from './resume-fight.js';
+import { sha256Hex } from './resume-roms.js';
 
 // Games built on the pokeemerald-expansion ROM (archive team read from RAM, no preview fallback).
 // v2 packs declare it (`engine.family`); v1 packs come from the frozen list in runner/legacy/games.js.
@@ -202,6 +204,16 @@ let starting = false;
 // Intentos, ranking y lo que se enseña de ellos (runner/ranking-run.js).
 const ranking = createRankingRun({
   gameId, seedFor: (date) => dailySeed(date), recorder: () => historyRecorder, bossName: () => bossName(),
+});
+
+// Combate a medias (docs/COMBATE-A-MEDIAS.md): guardarlo mientras se juega y seguirlo al volver.
+const resume = createResumeFight({
+  gameId,
+  attempt: (date, mode) => ranking.attempt(date, mode),
+  symbols: () => findArchiveSymbols(),
+  emulator: () => emu,
+  onResume: (found) => resumeRun(found),
+  onSurrender: (found) => giveUp(found.record.date, found.record.mode, 'left'),
 });
 
 // Mientras se genera un equipo pasado no se puede empezar una partida (runner/play-gate.js).
@@ -431,7 +443,9 @@ document.addEventListener('visibilitychange', () => speedWatchdog.reset());
 ui.speed.dataset.label = t('runner.speedLabel');
 showSpeed();
 
-function stopEmulator() {
+function stopEmulator({ keepLock = false } = {}) {
+  resume.detach({ keepLock });
+  ui.speed.disabled = false;
   stopSlowWatch();
   clearInterval(speedTimer);
   speedTimer = null;
@@ -545,6 +559,11 @@ function renderTitle() {
   renderModePicker();
   ui.play.hidden = Boolean(result) || !canPlay(mode, status);
   ui.played.hidden = !ui.play.hidden;
+  // Un combate a medias (o abierto en otra pestaña) ocupa el sitio de «Jugar» y del resultado.
+  if (resume.render({ date: titleDate, mode, boss, practice: Boolean(practiceSeed) })) {
+    ui.play.hidden = true;
+    ui.played.hidden = true;
+  }
   ui.practiceNote.hidden = !practiceSeed;
   if (!ui.played.hidden) {
     const daily = mode === MODE_DAILY;
@@ -693,13 +712,38 @@ setInterval(() => {
   if (countdownReady({ state: app.dataset.state, stats, manifest })) updateCountdown();
 }, 1000);
 
+/** «Seguir el combate»: la misma partida, con el estado guardado. */
+let toResume = null; // lo recoge el siguiente startRun
+function resumeRun(found) {
+  if (starting || playGate.closed) return undefined;
+  if (touchQuery.matches) enterFullscreen();
+  selectedMode = found.record.mode;
+  toResume = found;
+  return startRun().catch((err) => { console.error(err); });
+}
+
+/** Cierra sin jugarlo un combate empezado: rendirse ('left') o algo guardado que no se puede seguir. */
+function giveUp(date, mode, end) {
+  runDate = date;
+  runMode = mode;
+  stats = loadStats();
+  fightEnded('left', () => (mode === MODE_DAILY
+    ? recordResult(stats, date, false, end)
+    : historyRecorder?.onRecorded({ date, mode, won: false, end })));
+  resume.detach();
+  renderTitle();
+  setState('title');
+}
+
 async function startRun() {
   if (starting || playGate.closed) return;
+  const found = toResume;
+  toResume = null;
   if (touchQuery.matches) exitGuard.arm({ force: true }); // gesto del usuario: la entrada de historial no se salta
   starting = true;
   try {
     checkBrowser();
-    stopEmulator();
+    stopEmulator({ keepLock: !practiceSeed }); // el candado de «Seguir» no se suelta para volver a pedirlo
     ui.speedNote.hidden = true;
     setState('loading');
     ui.loadingText.textContent = t('runner.loadingDownload');
@@ -713,21 +757,34 @@ async function startRun() {
     });
 
     try { localStorage.setItem(downloadedKey(gameId), manifest.rom.path); } catch { /* sin almacenamiento */ }
-    runDate = today();
+    const saved = found?.record ?? null;
+    runDate = saved?.date ?? today();
     stats = loadStats();
     runMode = practiceSeed ? MODE_DAILY : selectedMode;
-    if (!practiceSeed && !canPlay(runMode, statusFor(runMode, runDate))) {
+    const romSha = practiceSeed || !globalThis.crypto?.subtle ? null : await sha256Hex(files.rom);
+    // La misma partida en dos pestañas, no.
+    if (!practiceSeed && !(await resume.claim(runDate, runMode))) {
+      location.reload();
+      return;
+    }
+    if (saved && romSha !== saved.romSha) {
+      giveUp(runDate, runMode, 'abandoned');
+      return;
+    }
+    if (!practiceSeed && !saved && !canPlay(runMode, statusFor(runMode, runDate))) {
       renderTitle();
       setState('title');
       return;
     }
-    const seed = practiceSeed ?? dailySeed(runDate);
+    const seed = practiceSeed ?? saved?.seed ?? dailySeed(runDate);
+    const wins = saved?.wins ?? stats.wins;
+    const battles = saved?.battles ?? stats.wins + stats.losses;
     const rom = practiceSeed
       ? protocol.injectConfig(files.rom, { seed })
       : protocol.injectConfig(files.rom, {
         seed,
-        wins: stats.wins,
-        battles: stats.wins + stats.losses,
+        wins,
+        battles,
         daily: true,
         mode: runMode,
       });
@@ -738,7 +795,7 @@ async function startRun() {
     ui.meter.style.width = '100%';
 
     // «Ya has jugado con tu @», si la respuesta ha llegado mientras cargaba: antes de gastar el intento.
-    if (!practiceSeed && !(await ranking.confirmLaunch(runDate, runMode))) {
+    if (!practiceSeed && !saved && !(await ranking.confirmLaunch(runDate, runMode))) {
       renderTitle();
       setState('title');
       return;
@@ -767,6 +824,12 @@ async function startRun() {
         input_player1_down: 'down',
         input_player1_left: 'left',
         input_player1_right: 'right',
+        input_player1_l: 'q', // las de fábrica: la repetición del combate a medias las necesita por nombre
+        input_player1_r: 'w',
+        // Sin avisos de «estado guardado» encima del juego.
+        notification_show_save_state: false,
+        notification_show_config_override_load: false,
+        video_font_enable: false,
         ...SPEED_CONFIG,
       },
     });
@@ -778,11 +841,45 @@ async function startRun() {
     otherModeRecorded = false;
     ranking.newRun();
     speedControl.attach(emu);
-    startPoll();
-    applySpeed(speedChoice === 'x2');
-    setState('playing');
-    if (!practiceSeed) orderTip.prepare(runDate);
-    coverUntilDrawn(canvas, showOrderTip);
+    const run = practiceSeed ? null : {
+      emu, seed, date: runDate, mode: runMode, lang: lang(), romSha, wins, battles,
+    };
+    if (!saved) {
+      startPoll();
+      applySpeed(speedChoice === 'x2');
+      setState('playing');
+      if (!practiceSeed) orderTip.prepare(runDate);
+      coverUntilDrawn(canvas, showOrderTip);
+      if (run) void resume.watch(run);
+    } else {
+      // Con la portada de carga puesta y sin mando hasta que el estado esté cargado.
+      uncover();
+      app.dataset.cover = 'on';
+      resume.closeInput();
+      ui.speed.disabled = true;
+      setState('playing');
+      void resume.watch(run, {
+        found,
+        onLoaded: () => {
+          battleSeen = true;
+          otherModeStarted = true; // su combate ya se avisó al historial
+          uncover();
+          startPoll();
+          exitGuard.arm();
+          applySpeed(true);
+        },
+        onDone: () => { ui.speed.disabled = false; applySpeed(speedChoice === 'x2'); },
+        onFail: () => {
+          stopEmulator();
+          giveUp(run.date, run.mode, 'abandoned');
+        },
+        onLost: () => {
+          stopEmulator();
+          ui.errorText.textContent = t('runner.resumeFailed');
+          setState('error');
+        },
+      });
+    }
     applyVolume();
     showVolume();
     startSlowWatch();
@@ -852,6 +949,8 @@ const rankingRun = () => ({ practice: Boolean(practiceSeed), simulating });
 /** `record` apunta el día en stats o historial; el resultado se guarda antes para no perderlo. */
 function fightEnded(outcome, record) {
   ranking.ended(runDate, runMode, outcome, record, rankingRun());
+  // Después de guardar el resultado, nunca antes.
+  if (!practiceSeed && !simulating) resume.clear(runDate, runMode);
 }
 
 function watchGame() {
@@ -1479,7 +1578,7 @@ for (const button of document.querySelectorAll('[data-button]')) {
   };
   button.addEventListener('pointerdown', (event) => {
     event.preventDefault();
-    if (orderTip.takes(button.dataset.button)) return;
+    if (resume.replaying || orderTip.takes(button.dataset.button)) return;
     button.setPointerCapture(event.pointerId);
     button.classList.add('is-down');
     emu?.pressDown(button.dataset.button);
@@ -1513,12 +1612,12 @@ function directionAt(event) {
 
 dpad.addEventListener('pointerdown', (event) => {
   event.preventDefault();
-  if (orderTip.takes('dpad')) return;
+  if (resume.replaying || orderTip.takes('dpad')) return;
   dpad.setPointerCapture(event.pointerId);
   setDirection(directionAt(event));
 });
 dpad.addEventListener('pointermove', (event) => {
-  if (dpad.hasPointerCapture(event.pointerId) && !orderTip.takes('dpad')) setDirection(directionAt(event));
+  if (dpad.hasPointerCapture(event.pointerId) && !resume.replaying && !orderTip.takes('dpad')) setDirection(directionAt(event));
 });
 dpad.addEventListener('pointerup', () => setDirection(null));
 dpad.addEventListener('pointercancel', () => setDirection(null));
@@ -1599,11 +1698,15 @@ async function boot() {
     const hashes = Object.values(loadHistory().days).map((d) => d.pack?.namesHash).filter(Boolean);
     if (hashes.length) await prefetchNames(hashes, { baseUrl: packBase });
   } catch { /* se verán con las tablas legadas o con «#id» */ }
-  stats = settleAbandonedGame(loadedStats);
+  // Antes de dar nada por abandonado: ¿hay un combate de hoy que se pueda seguir?
+  const bootDate = today();
+  const keep = await resume.boot({ date: bootDate, lang: lang(), stats: loadedStats, history: readHistory() });
+  stats = keep.has(MODE_DAILY) ? loadedStats : settleAbandonedGame(loadedStats);
   // Una partida de lloron dejada a medias también gasta el intento de ese modo ese día.
-  history.settleAbandoned(MODE_LLORON);
+  if (!keep.has(MODE_LLORON)) history.settleAbandoned(MODE_LLORON);
   // Lo mismo con los intentos, y se reintenta lo que no llegó a enviarse. No se espera.
-  void ranking.boot();
+  void ranking.boot((date, mode) => date === bootDate && keep.has(mode));
+  if (modes.includes(resume.offered)) selectedMode = resume.offered;
 
   ui.gameTitle.textContent = manifest.name;
   document.title = `${manifest.name} · Hortelano's Daily`;

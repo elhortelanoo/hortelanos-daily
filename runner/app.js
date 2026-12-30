@@ -9,6 +9,7 @@ import { POLL_MS, SPEED_CONFIG, createSpeedControl, createSpeedWatchdog, loadSpe
 import { gameFileUrls, loadGameFiles } from './game-files.js';
 import { onFirstFrame } from './first-frame.js';
 import { createOrderTip } from './order-tip.js';
+import { createPracticeGuard, firstClosedDay } from './practice-guard.js';
 import { registerServiceWorker } from '../shared/sw-register.js';
 import { OFFLINE_NOTE, netNoteKey, showOfflineNote } from './offline-note.js';
 import { downloadedKey, formatMegabytes, measureDownload, needsDownloadNote } from './download-size.js';
@@ -180,6 +181,14 @@ let packBase = null;
 let packEntry = null;
 let protocol = null;
 let practiceSeed = null;
+const practiceGuard = createPracticeGuard({ seedFor: (date) => dailySeed(date) });
+/** Fuera de la práctica: la portada y la dirección vuelven a ser las del día. */
+function leavePractice() {
+  practiceSeed = null;
+  const url = new URL(location.href);
+  url.searchParams.delete('seed');
+  window.history.replaceState(window.history.state, '', url);
+}
 let archiveSeed = null;
 const archiveIconBase = new URL('./archive/dailygold/', import.meta.url);
 let stats = null;
@@ -787,9 +796,10 @@ function giveUp(date, mode, end) {
 
 async function startRun() {
   if (starting || playGate.closed) return;
-  const found = toResume ?? retryFound; // «Reintentar» sigue la misma partida
+  // «Reintentar» sigue la misma partida. Una práctica nunca la hereda.
+  const found = practiceSeed ? null : toResume ?? retryFound;
   toResume = null;
-  retryFound = found;
+  if (!practiceSeed) retryFound = found;
   if (touchQuery.matches) exitGuard.arm({ force: true }); // gesto del usuario: la entrada de historial no se salta
   starting = true;
   try {
@@ -808,6 +818,13 @@ async function startRun() {
     });
 
     try { localStorage.setItem(downloadedKey(gameId), manifest.rom.path); } catch { /* sin almacenamiento */ }
+    // Otra vez aquí: la portada puede llevar abierta desde ayer.
+    if (practiceSeed && !(await practiceGuard.allows(practiceSeed))) {
+      leavePractice();
+      renderTitle();
+      setState('title');
+      return;
+    }
     const saved = found?.record ?? null;
     runDate = saved?.date ?? today();
     stats = loadStats();
@@ -1029,10 +1046,7 @@ function watchGame() {
   if (!status) return;
   if (practiceSeed) {
     if (isExpansionGame() && status.phase === PHASE.FINISHED) {
-      practiceSeed = null;
-      const url = new URL(location.href);
-      url.searchParams.delete('seed');
-      history.replaceState(null, '', url);
+      leavePractice();
       cardTrigger.practiceEnded();
       endDailyGame(1000);
     }
@@ -1143,7 +1157,7 @@ function archiveEnabled() {
 }
 
 function latestArchiveDate() {
-  return addDays(today(), -1);
+  return addDays(firstClosedDay(), -1);
 }
 
 function selectedArchiveDate() {
@@ -1376,6 +1390,12 @@ async function showArchivePreview() {
   ui.archiveStatus.textContent = t('runner.generating');
   setPreviewBusy(true);
   try {
+    const seed = archiveSeed;
+    if (!(await practiceGuard.allows(seed))) {
+      if (requestId === archiveRequest) ui.archiveStatus.textContent = t('runner.pickDate');
+      return;
+    }
+    if (requestId !== archiveRequest) return;
     const party = await playGate.during(() => loadArchiveParty(archiveSeed));
     if (requestId !== archiveRequest) return;
     renderArchiveTeam(party);
@@ -1767,6 +1787,7 @@ async function boot() {
     onBattleStarted: history.onBattleStarted,
     onRecorded: history.onRecorded,
   });
+  if (practiceSeed && !(await practiceGuard.allows(practiceSeed))) leavePractice();
 
   volume = initialVolume(session.get(volumeKey()), session.get(manifest.client.mutedKey));
   lastVolume = rememberVolume(volume, DEFAULT_VOLUME);

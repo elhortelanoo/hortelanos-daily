@@ -90,7 +90,7 @@ let server;
 let browser;
 let worker = null; // caso «marcador»: a quién se le reenvía lo que iría a *.workers.dev
 
-async function newPage(game, { context = null, day = 0, lang = game.lang, size = null, touch = false, speed = 'x2', handle = null, block = null } = {}) {
+async function newPage(game, { context = null, day = 0, lang = game.lang, size = null, touch = false, speed = 'x2', handle = null, block = null, query = '' } = {}) {
   const ctx = context ?? await browser.createBrowserContext();
   const page = await ctx.newPage();
   page.ctx = ctx;
@@ -116,7 +116,7 @@ async function newPage(game, { context = null, day = 0, lang = game.lang, size =
   await page.evaluateOnNewDocument(preload, {
     now: worker ? Date.now() : DAY_ZERO, day, lang, speed, handle, symbols: game.symbols, choose: game.rom.choose, chosen: game.rom.chosen,
   });
-  await page.goto(`${BASE}/runner/?game=${game.id}`, { waitUntil: 'load' });
+  await page.goto(`${BASE}/runner/?game=${game.id}${query}`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.hortelano && document.querySelector('.app').dataset.state === 'title'
     && document.querySelector('#game-title').textContent !== '…', { timeout: 60000 });
   return page;
@@ -580,7 +580,50 @@ async function retryAfter(fail) {
   return { iguales: wanted.length };
 }
 
+/** Una práctica, con un combate a medias guardado: no lo toca, ni el intento, ni stats, ni historial. */
+async function practice(game) {
+  let page = await left(game);
+  await crash(page);
+  const all = (p) => p.evaluate(async () => {
+    const dump = await new Promise((resolve) => {
+      const open = indexedDB.open('hortelano-partida', 1);
+      open.onsuccess = () => {
+        const tx = open.result.transaction(['fights', 'journals']);
+        const out = {};
+        for (const name of ['fights', 'journals']) tx.objectStore(name).getAll().onsuccess = (e) => { out[name] = e.target.result; };
+        tx.oncomplete = () => { open.result.close(); resolve(out); };
+      };
+    });
+    const local = Object.fromEntries(Object.entries(localStorage).filter(([k]) => /partida|attempts|:stats$|:history$/.test(k)));
+    return JSON.stringify({ local, dump }, (k, v) => (v instanceof Uint8Array ? [...v].join() : v));
+  });
+  page = await newPage(game, { context: page.ctx }); // la oferta repone lo que falte: se compara desde aquí
+  const before = await all(page);
+  await page.close();
+  page = await newPage(game, { context: page.ctx, query: '&seed=12345' });
+  assert.ok(await visible(page, '#play') && await visible(page, '#practice-note'));
+  assert.ok(!(await visible(page, '#resume-go')), 'en la práctica no se ofrece seguir');
+  await play(page);
+  for (let i = 0; i < 260; i += 1) {
+    await page.evaluate((b) => window.hortelano.emulator?.press(b, 1, 30), i % 4 < 2 ? 'up' : 'a').catch(() => {});
+    await wait(60);
+  }
+  assert.equal(await page.evaluate(() => document.querySelector('.app').dataset.state), 'playing');
+  assert.equal(await page.evaluate(() => window.T.live), null, 'la práctica no se guarda');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/practica-${game.id}.png` });
+  assert.equal(await all(page), before, 'durante la práctica');
+  await page.close(); // cerrar bien, con pagehide
+  page = await newPage(game, { context: page.ctx });
+  assert.ok(await visible(page, '#resume-go'), 'el combate sigue a medias');
+  assert.equal(await all(page), before, 'después de la práctica');
+  await page.ctx.close();
+}
+
 const CASES = {
+  async practica() {
+    for (const id of ['dailyred', 'dailygold', 'dailysteven', 'dailycintia']) await practice(gameOf(id, 'es'));
+    return { practica: 'ok' };
+  },
   coste: cost,
   reintentar: () => retryAfter({
     set: (page) => { page.block = /\/games\/dailyred\/rom\//; },

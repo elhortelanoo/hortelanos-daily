@@ -18,7 +18,7 @@ const CHECK_TIMEOUT_MS = 4000;
 const LOCK_MS = 30_000;
 const WAIT_RETRY_MS = 300_000;
 // Lo que se espera a los datos de un combate marcado antes de enviarlo sin ellos.
-const MARK_HOLD_MS = 15_000;
+export const MARK_HOLD_MS = 15_000;
 const BACKOFF_MS = [2000, 4000, 8000, 10_000];
 
 const IDENTITY = new Set([

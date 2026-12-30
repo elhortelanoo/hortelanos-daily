@@ -93,6 +93,33 @@ El estado son 516 KB, 31-33 KB comprimido. A 1x guardar no añade hueco; a 4x y 
 Con la CPU a 6x el juego tardaba en arrancar más que la búsqueda de la RAM y no se guardaba nada: ahora no se deja de
 buscar mientras la partida siga en marcha.
 
+## Caminos que empiezan, borran o cierran
+Regla común: nada se borra ni se cierra como abandonado sin haberlo podido mirar, ni con su candado cogido en otra
+pestaña; y sin partida que seguir no se empieza un combate encima de uno sin cerrar.
+
+| camino | qué pasa |
+|---|---|
+| Abrir, partida válida | Se ofrece «Seguir» o «Rendirme»; no se cierra (stats, historial ni intento). |
+| Abrir, partida que no vale (dañada, otra ROM o idioma, sin diario, ya con resultado) | Se borra y se cierra como antes. |
+| Abrir, no se ha podido mirar (tabla de ROM, IndexedDB lenta o con error) y hay rastro (pendiente, intento o diario) | Tres intentos; aviso «No se ha podido comprobar tu combate» con «Reintentar» (recarga) y «Rendirme». |
+| Abrir, IndexedDB que no existe o no se abre nunca y sin diario | No hay partida: se cierra como antes. |
+| Abrir, candado de hoy o de un día anterior cogido y algo sin resultado | «Abierta en otra pestaña»; no se toca nada. Al soltarlo se recarga. |
+| Abrir otro día, candado libre | Se borra y se cierra como abandonada. |
+| «Jugar» (y cualquier `startRun` sin partida) | Con el candado: si ese día y modo tiene intento, pendiente o guardado sin resultado, o queda abierto otro día en otra pestaña, se recarga (una vez por minuto; si no, portada). Nunca un combate nuevo. |
+| «Seguir» y «Reintentar» tras fallar | Con el candado se relee y se comprueba que es lo ofrecido; si no, se recarga. «Reintentar» sigue la misma partida. |
+| «Seguir», otra ROM descargada | Se cierra como abandonada. |
+| «Seguir», el estado no carga en 600 fotogramas | Se cierra como abandonada. |
+| «Seguir», fallo del launcher (gancho, descompresión, RAM no encontrada, tabla) | Pantalla de error con «Reintentar»; sin derrota, sigue guardada, mando suelto. |
+| «Rendirme» | Con el candado se relee; si cambió, se recarga. Si no, derrota y se borra. |
+| Fin del combate / «Salir» en táctil | Se apunta el resultado y después se borra. |
+| Cambio de día con la portada abierta y algo a medias | Se recarga y decide el arranque. |
+| Cambio de idioma en la portada | Bloqueado con algo a medias. Desde el menú se puede: al volver, la partida ya no vale y se cierra. |
+| Página devuelta por «atrás» (bfcache) | Con oferta, combate en marcha o «Jugar» a la vista, se recarga. |
+| Menú y Hall of Fame | No cierran ni borran nada. |
+
+Tiempos: peor caso de la fila al acabar = guardado colgado (3 s) + dos lecturas del final (3 s cada una) = 9 s
+< `CLOSE_WAIT_MS` (10 s) < `MARK_HOLD_MS` (15 s). El diario lleva `rev`, que sube en cada escritura: gana el más nuevo.
+
 ## Límites
 - Si el navegador entero muere en los primeros segundos de un combate, antes del primer guardado, no queda nada: el día
   sale como sin jugar, igual que antes de la 3.5.0.

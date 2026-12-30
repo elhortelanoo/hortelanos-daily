@@ -39,11 +39,13 @@ async function snapshotFromEmulator(emu) {
 
 /**
  * Lo más que se espera al save state del final antes de cerrar el emulador o de enviar el resultado sin
- * sus datos. Cubre el peor caso: una lectura anterior colgada y dos intentos del final (3 s cada uno).
+ * sus datos. Cubre el peor caso: el guardado del combate a medias colgado (SAVE_TIMEOUT_MS) y dos intentos
+ * del final (3 s cada uno). Tiene que quedar por debajo de MARK_HOLD_MS (shared/attempts.js).
  * En un equipo normal el final llega mucho antes y no se espera nada.
  */
 export const CLOSE_WAIT_MS = 10_000;
-const FINAL_TRIES = 2;
+export const FINAL_TRIES = 2;
+export const FINAL_TIMEOUT_MS = 3000;
 
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
@@ -71,7 +73,7 @@ export function createHistoryRecorder({
   retries = 5,
   retryMs = 1000,
   onTeamSaved = null,
-  finalTimeoutMs = 3000,
+  finalTimeoutMs = FINAL_TIMEOUT_MS,
 }) {
   const content = manifest?.contentVersion || null;
   const reader = teamReaderFor(manifest);

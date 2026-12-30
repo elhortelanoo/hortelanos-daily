@@ -41,6 +41,13 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    // Esto es el servidor de desarrollo (runner/practice-guard.js). La web y la app no lo contestan.
+    if (rel === '/__dev') {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end('{"dev":true}');
+      return;
+    }
+
     let path = normalize(join(root, rel));
     if (!path.startsWith(root)) throw Object.assign(new Error('forbidden'), { code: 'EACCES' });
     let st = await stat(path);

@@ -9,6 +9,7 @@
 //           rendirse, danada, idioma, pestanas, manana, salir, chill
 //           marcador  con el Worker de verdad en `wrangler dev --local` (npm ci en services/ranking-api)
 //           coste     mide el coste (ver la función)
+//           reintentar perdido rancias jugarrancia tabla medianoche molestar bfcache  (revisión final)
 //
 // Necesita puppeteer-core y Chrome. MEDIAS_PORT cambia el puerto (de dos procesos a la vez, uno distinto cada uno).
 // MEDIAS_SHOTS=<carpeta> guarda capturas.
@@ -53,9 +54,10 @@ const RESCUES = [PARTY(1), PARTY(2), PARTY(3), PARTY(4), PARTY(5)];
 function preload({ now, lang, symbols, choose, chosen, day, speed, handle }) {
   const Real = Date;
   const shift = now + day * 86400000 - Real.now();
+  const xday = () => Number(localStorage.getItem('xday') || 0) * 86400000; // medianoche a mitad de prueba
   window.Date = class extends Real {
-    constructor(...a) { if (a.length) super(...a); else super(Real.now() + shift); }
-    static now() { return Real.now() + shift; }
+    constructor(...a) { if (a.length) super(...a); else super(Real.now() + shift + xday()); }
+    static now() { return Real.now() + shift + xday(); }
   };
   localStorage.setItem('hortelano:speed', speed);
   localStorage.setItem('hortelano:ranking-ask', 'never');
@@ -65,6 +67,8 @@ function preload({ now, lang, symbols, choose, chosen, day, speed, handle }) {
   const T = window.T = { trace: new Map(), confirms: [], frame: 0, fn: 0, live: null, mode: '', timings: [], ticks: [], rigs: [] };
   let last = null;
   window.__frame = (live, timings, mode) => {
+    // Un fallo del gancho a propósito, a mitad de seguir el combate (se llama dentro de su try).
+    if (window.__boom && (mode === 'loading' || mode === 'replay')) throw new Error('fallo provocado');
     T.live = live; T.timings = timings; T.mode = mode;
     const frame = live.frame();
     if (frame === last) return;
@@ -86,10 +90,11 @@ let server;
 let browser;
 let worker = null; // caso «marcador»: a quién se le reenvía lo que iría a *.workers.dev
 
-async function newPage(game, { context = null, day = 0, lang = game.lang, size = null, touch = false, speed = 'x2', handle = null } = {}) {
+async function newPage(game, { context = null, day = 0, lang = game.lang, size = null, touch = false, speed = 'x2', handle = null, block = null, query = '' } = {}) {
   const ctx = context ?? await browser.createBrowserContext();
   const page = await ctx.newPage();
   page.ctx = ctx;
+  page.block = block; // rutas que no llegan (sin red)
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.message));
   if (process.env.MEDIAS_LOG) page.on('console', (m) => console.log('  consola', m.type(), m.text().slice(0, 200)));
@@ -99,6 +104,7 @@ async function newPage(game, { context = null, day = 0, lang = game.lang, size =
     const url = new URL(r.url());
     if (worker && url.hostname.endsWith('.workers.dev')) { void worker.forward(r, url); return; }
     const file = (path) => readFileSync(new URL(`..${path}`, import.meta.url), 'utf8');
+    if (page.block?.test(url.pathname)) { r.abort(); return; }
     if (url.protocol.startsWith('http') && url.hostname !== 'localhost') r.abort();
     else if (url.pathname === '/runner/game-speed.js') {
       r.respond({ contentType: 'text/javascript', body: file(url.pathname).replace("'2.000000'", `'${RATIO}.000000'`) });
@@ -110,7 +116,7 @@ async function newPage(game, { context = null, day = 0, lang = game.lang, size =
   await page.evaluateOnNewDocument(preload, {
     now: worker ? Date.now() : DAY_ZERO, day, lang, speed, handle, symbols: game.symbols, choose: game.rom.choose, chosen: game.rom.chosen,
   });
-  await page.goto(`${BASE}/runner/?game=${game.id}`, { waitUntil: 'load' });
+  await page.goto(`${BASE}/runner/?game=${game.id}${query}`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.hortelano && document.querySelector('.app').dataset.state === 'title'
     && document.querySelector('#game-title').textContent !== '…', { timeout: 60000 });
   return page;
@@ -269,12 +275,13 @@ async function mash(page, done) {
 const replaying = (page) => page.evaluate(() => !document.querySelector('#resume-banner').hidden);
 
 /** Vuelve a la partida y compara con lo que se vio. `stopEarly`: se corta a mitad de la repetición. */
-async function resume(game, page, before, { stopEarly = false, shot = null, handle = null } = {}) {
+async function resume(game, page, before, { stopEarly = false, shot = null, handle = null, disturb = null } = {}) {
   const next = await newPage(game, { context: page.ctx, handle });
   assert.ok(await visible(next, '#resume-go'), `sin aviso de combate a medias (${game.id} ${game.lang})`);
   assert.ok(!(await visible(next, '#play')), '«Jugar» no debe verse');
   const [saved] = await savedInfo(next);
   if (shot && SHOTS) await next.screenshot({ path: `${SHOTS}/${shot}.png` });
+  if (disturb) await next.evaluate(disturb);
   await click(next, '#resume-go');
   await next.waitForFunction(() => !document.querySelector('#resume-banner').hidden || window.T.mode === 'record', { timeout: 60000 });
   if (stopEarly) return { page: next, saved };
@@ -530,8 +537,252 @@ export default { fetch(request, env, ctx) { clearMarcadorCache(); return worker.
   };
 }
 
+const appState = (page) => page.evaluate(() => document.querySelector('.app').dataset.state);
+const recording = (page) => page.waitForFunction(() => window.T.mode === 'record' && document.querySelector('#resume-banner').hidden, { timeout: 90000 });
+const offered = (page) => page.waitForFunction(() => document.querySelector('#resume-go')?.getClientRects().length > 0, { timeout: 60000 });
+/** Pulsa algo que recarga la página y espera a que la nueva esté en la portada. */
+async function reloads(page, action) {
+  await page.evaluate(() => { window.__vieja = 1; });
+  await action();
+  await page.waitForFunction(() => !window.__vieja && window.hortelano && document.querySelector('.app').dataset.state === 'title'
+    && document.querySelector('#game-title').textContent !== '…', { timeout: 60000 });
+}
+const partidaLocks = (page) => page.evaluate(async () => (await navigator.locks.query()).held.filter((l) => l.name.startsWith('hortelano:partida:')).length);
+const daysOf = async (page, game) => Object.entries((await historyOf(page, game))?.days ?? {}).map(([k, d]) => [k, d.result, d.end]);
+
+/** Combate dejado a medias, abierto de nuevo; `fail` provoca el fallo al seguir. Luego «Reintentar». */
+async function retryAfter(fail) {
+  const game = RED();
+  let page = await left(game);
+  const before = await traceOf(page);
+  const id = (await attemptOf(page, game)).attemptId;
+  await crash(page);
+  page = await newPage(game, { context: page.ctx });
+  const [saved] = await savedInfo(page);
+  await fail.set(page);
+  await click(page, '#resume-go');
+  await page.waitForFunction(() => document.querySelector('.app').dataset.state === 'error', { timeout: 90000 });
+  assert.equal((await attemptOf(page, game)).result, null, 'no es una derrota');
+  assert.equal((await statsOf(page, game)).lastPlayed, null);
+  assert.equal((await savedInfo(page))[0].frame, saved.frame, 'sigue guardada');
+  await fail.clear(page);
+  await click(page, '#retry');
+  await page.waitForFunction(() => window.T.mode === 'replay' || window.T.mode === 'record', { timeout: 60000 });
+  await mash(page, async () => !(await replaying(page)));
+  const after = new Map(await traceOf(page));
+  const wanted = before.filter(([f]) => f > saved.frame && after.has(f));
+  assert.ok(wanted.length > 30, `solo ${wanted.length} fotogramas: no es la misma partida`);
+  assert.equal(wanted.filter(([f, sig]) => after.get(f) !== sig).length, 0);
+  assert.equal((await attemptOf(page, game)).attemptId, id);
+  // El mando no se queda bloqueado: se sigue jugando.
+  await robot(page, (s, d) => d.newConfirms >= 1);
+  await page.ctx.close();
+  return { iguales: wanted.length };
+}
+
+/** Una práctica, con un combate a medias guardado: no lo toca, ni el intento, ni stats, ni historial. */
+async function practice(game) {
+  let page = await left(game);
+  await crash(page);
+  const all = (p) => p.evaluate(async () => {
+    const dump = await new Promise((resolve) => {
+      const open = indexedDB.open('hortelano-partida', 1);
+      open.onsuccess = () => {
+        const tx = open.result.transaction(['fights', 'journals']);
+        const out = {};
+        for (const name of ['fights', 'journals']) tx.objectStore(name).getAll().onsuccess = (e) => { out[name] = e.target.result; };
+        tx.oncomplete = () => { open.result.close(); resolve(out); };
+      };
+    });
+    const local = Object.fromEntries(Object.entries(localStorage).filter(([k]) => /partida|attempts|:stats$|:history$/.test(k)));
+    return JSON.stringify({ local, dump }, (k, v) => (v instanceof Uint8Array ? [...v].join() : v));
+  });
+  page = await newPage(game, { context: page.ctx }); // la oferta repone lo que falte: se compara desde aquí
+  const before = await all(page);
+  await page.close();
+  page = await newPage(game, { context: page.ctx, query: '&seed=12345' });
+  assert.ok(await visible(page, '#play') && await visible(page, '#practice-note'));
+  assert.ok(!(await visible(page, '#resume-go')), 'en la práctica no se ofrece seguir');
+  await play(page);
+  for (let i = 0; i < 260; i += 1) {
+    await page.evaluate((b) => window.hortelano.emulator?.press(b, 1, 30), i % 4 < 2 ? 'up' : 'a').catch(() => {});
+    await wait(60);
+  }
+  assert.equal(await page.evaluate(() => document.querySelector('.app').dataset.state), 'playing');
+  assert.equal(await page.evaluate(() => window.T.live), null, 'la práctica no se guarda');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/practica-${game.id}.png` });
+  assert.equal(await all(page), before, 'durante la práctica');
+  await page.close(); // cerrar bien, con pagehide
+  page = await newPage(game, { context: page.ctx });
+  assert.ok(await visible(page, '#resume-go'), 'el combate sigue a medias');
+  assert.equal(await all(page), before, 'después de la práctica');
+  await page.ctx.close();
+}
+
 const CASES = {
+  async practica() {
+    for (const id of ['dailyred', 'dailygold', 'dailysteven', 'dailycintia']) await practice(gameOf(id, 'es'));
+    return { practica: 'ok' };
+  },
   coste: cost,
+  reintentar: () => retryAfter({
+    set: (page) => { page.block = /\/games\/dailyred\/rom\//; },
+    clear: (page) => { page.block = null; },
+  }),
+  perdido: () => retryAfter({
+    set: (page) => page.evaluate(() => { window.__boom = true; }),
+    clear: (page) => page.evaluate(() => { window.__boom = false; }),
+  }),
+  /** Dos portadas con la oferta; una juega; en la otra, «Rendirme» y «Seguir» viejos. */
+  async rancias() {
+    const game = RED();
+    let page = await left(game);
+    await crash(page);
+    const p1 = await newPage(game, { context: page.ctx });
+    const p2 = await newPage(game, { context: page.ctx });
+    const p3 = await newPage(game, { context: page.ctx });
+    await p1.bringToFront();
+    await click(p1, '#resume-go');
+    await recording(p1);
+    const seen = await robot(p1, (s, d) => d.newConfirms >= 2 && d.hpSinceConfirm && s.frame - s.lastConfirm > 150);
+    const before = await traceOf(p1);
+    await crash(p1);
+    await p3.bringToFront();
+    await click(p3, '#resume-quit');
+    await reloads(p3, () => click(p3, '#resume-yes'));
+    assert.equal((await statsOf(p3, game)).lastPlayed, null, 'el «Rendirme» viejo no apunta nada');
+    await p3.close();
+    await p2.bringToFront();
+    await reloads(p2, () => click(p2, '#resume-go'));
+    assert.ok(await visible(p2, '#resume-go'));
+    const [saved] = await savedInfo(p2);
+    assert.ok(saved.frame >= seen.last.lastConfirm - 2, 'se ofrece lo último que jugó la otra');
+    await click(p2, '#resume-go');
+    await recording(p2);
+    const after = new Map(await traceOf(p2));
+    const wanted = before.filter(([f]) => f > saved.frame && after.has(f));
+    assert.equal(wanted.filter(([f, sig]) => after.get(f) !== sig).length, 0);
+    assert.ok((await look(p2)).frame >= seen.last.lastConfirm);
+    await p2.ctx.close();
+    return { iguales: wanted.length };
+  },
+  /** Portada con «Jugar» de antes de que otra pestaña empezara; y candado suelto al volver a la portada. */
+  async jugarrancia() {
+    const game = RED();
+    const p2 = await newPage(game);
+    const p1 = await left(game, { context: p2.ctx });
+    const id = (await attemptOf(p1, game)).attemptId;
+    await crash(p1);
+    assert.ok(await visible(p2, '#play'));
+    await p2.bringToFront();
+    await reloads(p2, () => click(p2, '#play'));
+    assert.ok(await visible(p2, '#resume-go') && !(await visible(p2, '#play')), 'ofrece seguir, no empieza otro');
+    assert.equal((await attemptOf(p2, game)).attemptId, id);
+    await p2.ctx.close();
+    const q2 = await newPage(game);
+    const q1 = await newPage(game, { context: q2.ctx });
+    await toBattle(game, q1);
+    await robot(q1, (s, d) => s.confirms >= 1 && d.hpSinceConfirm);
+    await crash(q1);
+    const q3 = await newPage(game, { context: q2.ctx });
+    await click(q3, '#resume-quit');
+    await click(q3, '#resume-yes');
+    await q3.waitForFunction(() => !document.querySelector('#played').hidden, { timeout: 15000 });
+    await q2.bringToFront();
+    await click(q2, '#play');
+    await q2.waitForFunction(() => document.querySelector('.app').dataset.state === 'title' && !document.querySelector('#played').hidden, { timeout: 60000 });
+    assert.equal(await partidaLocks(q2), 0, 'el candado se suelta al volver a la portada');
+    await q2.ctx.close();
+    return { jugarVieja: 'ok' };
+  },
+  /** Sin la tabla de ROM no se borra ni se cierra nada: aviso y «Reintentar». */
+  async tabla() {
+    const game = RED();
+    let page = await left(game);
+    await crash(page);
+    page = await newPage(game, { context: page.ctx, block: /resume-roms\.json$/ });
+    const title = await page.evaluate(() => document.querySelector('#resume-title').textContent);
+    assert.equal(title, 'No se ha podido comprobar tu combate');
+    assert.ok(!(await visible(page, '#play')));
+    assert.equal((await statsOf(page, game)).lastPlayed, null);
+    assert.equal((await attemptOf(page, game)).result, null);
+    assert.equal((await savedInfo(page)).length, 1);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/medias-sin-comprobar.png` });
+    page.block = null;
+    await reloads(page, () => click(page, '#resume-go'));
+    await offered(page);
+    assert.equal(await page.evaluate(() => document.querySelector('#resume-title').textContent), 'Tienes un combate a medias');
+    await page.ctx.close();
+    return { sinTabla: 'ok' };
+  },
+  /** Pasa la medianoche con el combate abierto en otra pestaña: no se toca nada y al ganar cuadra todo. */
+  async medianoche() {
+    const game = RED();
+    const p1 = await left(game);
+    const p2 = await newPage(game, { context: p1.ctx });
+    assert.ok(await visible(p2, '#resume-title'));
+    await reloads(p2, () => p2.evaluate(() => localStorage.setItem('xday', '1')));
+    assert.ok(await visible(p2, '#resume-title'), 'sigue avisando de la otra pestaña');
+    assert.ok(!(await visible(p2, '#play')));
+    await wait(1000);
+    assert.equal((await statsOf(p2, game)).lastPlayed, null);
+    assert.deepEqual(await daysOf(p2, game), []);
+    assert.equal((await savedInfo(p2)).length, 1);
+    await p1.bringToFront();
+    await winRig(p1, game);
+    await robot(p1, (s) => s.state !== 'playing', { minutes: 6 });
+    await p1.waitForFunction(() => document.querySelector('.app').dataset.state === 'title', { timeout: 30000 });
+    await wait(1000);
+    const stats = await statsOf(p1, game);
+    assert.deepEqual([stats.wins, stats.losses, stats.dayStreak, stats.lastResult, stats.pending], [1, 0, 1, 'won', null]);
+    assert.deepEqual((await daysOf(p1, game)).map(([, result, end]) => [result, end]), [['won', 'battle']]);
+    assert.equal((await attemptOf(p1, game)).result.outcome, 'won');
+    await p1.ctx.close();
+    return { medianoche: 'ok' };
+  },
+  /** La repetición con la página ocultándose y perdiendo el foco sin parar. */
+  async molestar() {
+    const game = RED();
+    let page = await left(game);
+    const before = await traceOf(page);
+    await crash(page);
+    const r = await resume(game, page, before, { disturb: () => {
+      let on = false;
+      setInterval(() => {
+        on = !on;
+        Object.defineProperty(document, 'hidden', { configurable: true, get: () => on });
+        window.dispatchEvent(new Event('blur'));
+        document.dispatchEvent(new Event('visibilitychange'));
+        if (!on) window.dispatchEvent(new Event('focus'));
+      }, 120);
+    } });
+    await r.page.ctx.close();
+    return r.report;
+  },
+  /** La página vuelve del «atrás» del navegador (bfcache): se recarga. Y el idioma, bloqueado con oferta. */
+  async bfcache() {
+    const game = RED();
+    const back = (page) => reloads(page, () => page.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    }));
+    const langOff = (page) => page.evaluate(() => [...document.querySelectorAll('.lang-button')].every((b) => b.disabled));
+    let page = await newPage(game);
+    assert.equal(await langOff(page), false);
+    await back(page); // portada con «Jugar»
+    await toBattle(game, page);
+    await robot(page, (s, d) => s.confirms >= 1 && d.hpSinceConfirm);
+    await back(page); // combate en marcha
+    assert.ok(await visible(page, '#resume-go'), 'vuelve con la oferta');
+    assert.equal(await langOff(page), true, 'idioma bloqueado con oferta');
+    await back(page); // portada con oferta
+    assert.equal((await statsOf(page, game)).lastPlayed, null);
+    await click(page, '#resume-quit');
+    await click(page, '#resume-yes');
+    await page.waitForFunction(() => !document.querySelector('#played').hidden, { timeout: 15000 });
+    assert.equal(await langOff(page), false, 'sin oferta se puede cambiar');
+    await page.ctx.close();
+    return { bfcache: 'ok' };
+  },
   /** La portada con el aviso, en cada ancho y en los dos idiomas. Comprueba que todo cabe. */
   async capturas() {
     const sizes = [[1149, 800], [1366, 768], [1440, 900], [390, 844, true], [360, 740, true], [844, 390, true]];

@@ -10,7 +10,7 @@ export const KEY_NAMES = ['a', 'b', 'select', 'start', 'right', 'left', 'up', 'd
 /** Fotogramas de más que se repiten tras lo último anotado: el diario se escribe cada 250 ms. */
 export const REPLAY_EXTRA = 30;
 
-export const emptyJournal = () => ({ id: null, entries: [], seen: 0 });
+export const emptyJournal = () => ({ id: null, entries: [], seen: 0, rev: 0 });
 
 export function noteKeys(journal, frame, keys) {
   const { entries } = journal;
@@ -40,6 +40,7 @@ export function rebase(journal, id, frame) {
     id,
     entries: [[frame, keysAt(journal, frame)], ...journal.entries.filter(([f]) => f > frame)],
     seen: Math.max(journal.seen, frame),
+    rev: journal.rev ?? 0,
   };
 }
 
@@ -50,13 +51,14 @@ export function isJournal(value) {
 }
 
 /**
- * De las copias guardadas, la que más lejos llega de las que sirven para ese estado: las escritas sobre él o
+ * De las copias guardadas, la más nueva (`rev` sube en cada escritura; lo visto puede retroceder al volver
+ * de una repetición) de las que sirven para ese estado: las escritas sobre él o
  * sobre el anterior (se cortó entre las dos escrituras; llevan todas las pulsaciones posteriores). null si ninguna.
  */
 export function pickJournal(candidates, record) {
   return candidates
     .filter((j) => isJournal(j) && (j.id === record.id || j.id === record.prevId))
-    .sort((a, b) => b.seen - a.seen || lastKeyFrame(b) - lastKeyFrame(a) || (b.id === record.id) - (a.id === record.id))[0] ?? null;
+    .sort((a, b) => (b.rev ?? 0) - (a.rev ?? 0) || b.seen - a.seen || lastKeyFrame(b) - lastKeyFrame(a) || (b.id === record.id) - (a.id === record.id))[0] ?? null;
 }
 
 /**

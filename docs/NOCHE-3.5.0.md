@@ -13,8 +13,9 @@ Parte 1: `ranking-y-comunidad` (y `movil-350` para los fallos de móvil). Parte 
 - [x] Primera revisión final: nueve fallos del combate a medias, arreglados
 - [x] Arreglo de la práctica
 - [x] [PUBLICAR-3.5.0.md](PUBLICAR-3.5.0.md)
-- [ ] Segunda revisión y todas las pruebas sobre la unión
-- [ ] App de escritorio con datos aparte
+- [x] Segunda revisión: nada que bloquee; sus arreglos, puestos
+- [x] Todas las pruebas sobre la unión
+- [x] App de escritorio compilada aquí, con datos aparte y sin red: cerrar de golpe, volver y seguir; práctica
 
 ## Decisiones
 - Los equipos salen de una tabla privada (`official_teams`) que se carga una vez desde el banco dorado: 1.460 filas y ninguna escritura por
@@ -26,3 +27,9 @@ Parte 1: `ranking-y-comunidad` (y `movil-350` para los fallos de móvil). Parte 
   suerte; se guardan también las pulsaciones y se reproducen al volver.
 - Equipos pasados: «ayer» es el de España o el del aparato, el que vaya más atrasado. En España no cambia nada.
 - Las prácticas de cualquier día siguen funcionando con `npm run serve`.
+
+## Sin probar
+- Móviles reales (iPhone, Android), Safari y Firefox, y quedarse sin batería de verdad.
+- Mac, Linux e instaladores. En Windows, la compilación local, no un lanzador publicado.
+- Nada contra producción: ni la 0012 ni la carga de equipos. No se sabe si el banco coincide con las victorias reales: `--comprobar`.
+- El tirón al guardar, solo medido en este PC con la CPU frenada.

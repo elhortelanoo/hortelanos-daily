@@ -344,6 +344,8 @@ try {
   await Promise.all(RANK_SIZES.flatMap((size) => ['es', 'en'].map((lang) => cardGate(() => test(
     `${size.name} ${lang}: «Primeros» y «Más rápidos», hoy e histórico`, { size, lang, me: LONG }, async (page) => {
       const w = WORDS[lang];
+      // Buscar y pulsar de una vez: al llegar los datos la lista se repinta y el botón de antes ya no está.
+      const tap = (selector) => page.evaluate((s) => document.querySelector(s).click(), selector);
       const shot = async (name) => { if (RANK_SHOTS) await (await page.$('#ranking-panel')).screenshot({ path: `${RANK_SHOTS}/ranking-menu-${size.name}-${lang}-${name}.png` }); };
       const fits = async () => assert.ok(await page.evaluate(() => document.querySelector('#ranking-panel').scrollWidth <= document.querySelector('#ranking-panel').clientWidth
         && document.documentElement.scrollWidth <= innerWidth), 'el panel se desborda');
@@ -354,7 +356,7 @@ try {
       assert.ok(list.every((x) => x.over <= 1), JSON.stringify(list));
       await fits();
       await shot('hoy-primeros');
-      await page.click('.ranking-sort[data-rank-sort="turns"]');
+      await tap('.ranking-sort[data-rank-sort="turns"]');
       await page.waitForFunction(() => /turn/.test(document.querySelector('#ranking-board .ranking-time')?.textContent));
       list = await board(page, '#ranking-board');
       assert.deepEqual(await selectedSort(page), ['turns', w.fast]);
@@ -363,7 +365,7 @@ try {
       assert.ok(list.every((x) => x.over <= 1), JSON.stringify(list));
       await fits();
       await shot('hoy-rapidos');
-      await page.click('.ranking-more');
+      await tap('.ranking-more');
       await page.waitForSelector('#ranking-modal[open]');
       const all = await board(page, '#ranking-modal');
       assert.deepEqual(all.map((x) => x.side), ['11 ', '14 ', '19 ', '23 ', '30 ', '—', '—'].map((n) => (n === '—' ? n : n + w.turns.slice(3))));
@@ -371,14 +373,14 @@ try {
       assert.match(await page.$eval('#ranking-modal-title', (e) => e.textContent), new RegExp(w.fast));
       assert.ok(all.every((x) => x.over <= 1), JSON.stringify(all));
       if (RANK_SHOTS) await page.screenshot({ path: `${RANK_SHOTS}/ranking-menu-${size.name}-${lang}-ver-mas.png` });
-      await page.click('.ranking-modal-close');
-      await page.click('#ranking-tab-all');
+      await tap('.ranking-modal-close');
+      await tap('#ranking-tab-all');
       await page.waitForFunction(() => document.querySelector('#ranking-board .ranking-item') && !document.querySelector('#ranking-board .ranking-first'));
       assert.deepEqual(await selectedSort(page), ['turns', w.fast]);
       assert.equal((await board(page, '#ranking-board'))[0].side, w.turns);
       await fits();
       await shot('historico-rapidos');
-      await page.click('.ranking-sort[data-rank-sort="time"]');
+      await tap('.ranking-sort[data-rank-sort="time"]');
       await page.waitForFunction(() => document.querySelector('.ranking-time').textContent.includes('🏆'));
       assert.deepEqual(await selectedSort(page), ['time', w.wins]);
       await shot('historico-victorias');

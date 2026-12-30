@@ -37,6 +37,7 @@ export default {
   errReleased: 'Ese @ está bloqueado y no se puede usar. Si crees que es un error, avísanos por Instagram para que quede constancia.',
   errTaken: 'Ese @ ya está registrado en otro navegador o dispositivo. Si es tuyo, entra desde donde lo pusiste la primera vez.',
   errTransferred: 'Ese @ se pasó a otro navegador o dispositivo con un código, y aquí ya no funciona. Juega desde allí o tráelo de vuelta con otro código.',
+  errLockedToday: 'Hoy ya has peleado con este @. Podrás cambiarlo mañana.',
   errInvalidCode: 'Ese código no vale: está mal escrito, ha caducado o ya se usó. Revísalo o crea otro en el sitio de antes.',
   errDeviceInUse: 'Este sitio ya tiene su propio @ o victorias en el ranking, y no se pueden juntar dos. Usa el código en un navegador donde no hayas puesto ningún @.',
   errTransferLimit: 'Ya has creado 3 códigos hoy. Si el último no ha caducado, úsalo; si no, prueba mañana.',

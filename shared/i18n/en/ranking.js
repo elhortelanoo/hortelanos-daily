@@ -37,6 +37,7 @@ export default {
   errReleased: 'That @ is blocked and can\'t be used. If you think that\'s a mistake, tell us on Instagram so we have it on record.',
   errTaken: 'That @ is already registered in another browser or device. If it\'s yours, come in from where you first added it.',
   errTransferred: 'That @ was moved to another browser or device with a code, so it no longer works here. Play from there, or bring it back with another code.',
+  errLockedToday: 'You\'ve already battled today with this @. You can change it tomorrow.',
   errInvalidCode: "That code doesn't work: it's mistyped, expired or already used. Check it, or create another one in the old place.",
   errDeviceInUse: "This place already has its own @ or leaderboard wins, and two can't be merged. Use the code in a browser where you haven't added an @.",
   errTransferLimit: "You've already created 3 codes today. If the last one hasn't expired, use it; otherwise try again tomorrow.",

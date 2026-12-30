@@ -5,6 +5,7 @@ import {
   avatarVersion,
   bumpAvatarVersion,
   cacheKey,
+  cachePeek,
   cachePut,
   cached,
   invalidateRanking,
@@ -20,6 +21,7 @@ const CONFIG_URL = new URL('./ranking-config.json', import.meta.url);
 
 let cachedConfig = null;
 let configPromise = null;
+let configFailed = false;
 let health = null;
 let healthRequest = null;
 
@@ -31,8 +33,12 @@ async function loadConfig() {
       const res = await fetch(CONFIG_URL.href, { cache: 'no-cache' });
       if (!res.ok) throw new Error(`config_${res.status}`);
       cachedConfig = await res.json();
+      configFailed = false;
     } catch {
-      cachedConfig = { apiUrl: '', games: ['dailygold'], seedPrefixes: { dailygold: 'dailyoro:' } };
+      // Sin configuración no se queda para siempre: se vuelve a pedir en la siguiente llamada.
+      configFailed = true;
+      configPromise = null;
+      return { apiUrl: '', games: ['dailygold'], seedPrefixes: { dailygold: 'dailyoro:' } };
     }
     return cachedConfig;
   })();
@@ -74,15 +80,24 @@ async function announcedGames(base) {
   return healthRequest;
 }
 
+function configuredIn(config, gameId) {
+  const games = config?.games;
+  return Boolean(apiBase(config))
+    && (Array.isArray(games) && games.length ? games.includes(gameId) : gameId === 'dailygold');
+}
+
+/** ¿Tiene ranking según ranking-config.json? Sin mirar /health; `null` si no se pudo leer. */
+export async function rankingConfigured(gameId) {
+  const config = await loadConfig();
+  if (configFailed && !cachedConfig) return null;
+  return configuredIn(config, gameId);
+}
+
 export async function rankingEnabled(gameId) {
   const config = await loadConfig();
-  const base = apiBase(config);
-  if (!base) return false;
-  const games = config?.games;
-  const configured = Array.isArray(games) && games.length ? games.includes(gameId) : gameId === 'dailygold';
-  if (!configured) return false;
+  if (!configuredIn(config, gameId)) return false;
   if (gameId === ALWAYS_ENABLED_GAME) return true;
-  return (await announcedGames(base)).includes(gameId);
+  return (await announcedGames(apiBase(config))).includes(gameId);
 }
 
 export async function seedPrefixFor(gameId) {
@@ -201,6 +216,7 @@ const IDENTITY_ERRORS = {
   handle_released: 'ranking.errReleased',
   instagram_taken: 'ranking.errTaken',
   identity_transferred: 'ranking.errTransferred',
+  handle_locked_today: 'ranking.errLockedToday',
   invalid_instagram: 'ranking.errInvalidHandle',
   rate_limited: 'ranking.rateLimited',
   invalid_image: 'ranking.errInvalidImage',
@@ -324,36 +340,118 @@ export async function setIdentity({ instagram } = {}) {
   };
 }
 
+/** Datos opcionales de un combate: solo si son válidos (el servidor guarda null si no). */
+function battleDetails({ turns, aliveCount, rivals }) {
+  const details = {};
+  if (Number.isInteger(turns) && turns >= 1 && turns <= 300) details.turns = turns;
+  if (Number.isInteger(aliveCount) && aliveCount >= 0 && aliveCount <= 6) details.alive_count = aliveCount;
+  if (Number.isInteger(rivals) && rivals >= 0 && rivals <= 12) details.rivals_down = rivals;
+  return details;
+}
+
+function attemptBody({ gameId, playDate, seed, mode, deviceId, attemptId }) {
+  return {
+    game_id: gameId,
+    play_date: playDate,
+    seed: String(seed >>> 0),
+    mode,
+    device_id: deviceId ?? getDeviceId(),
+    attempt_id: attemptId,
+  };
+}
+
+/**
+ * POST /attempt: el combate ha empezado (o, con `check`, solo se pregunta si se puede). Sin
+ * `instagram` es anónimo. No mira /health: quién y cuándo reintenta lo decide shared/attempts.js.
+ */
+export async function postAttempt({ instagram, check, ...attempt }, { timeoutMs } = {}) {
+  const body = attemptBody(attempt);
+  const handle = normalizeInstagram(instagram);
+  if (handle) body.instagram = handle;
+  if (check) body.check = true;
+  const result = await request('/attempt', { method: 'POST', body: JSON.stringify(body), timeoutMs, keepalive: true });
+  if (!result.ok && handle) forgetMoved(result, handle);
+  return result;
+}
+
+/** POST /attempt/finish: cómo acabó un combate que no va a /win. */
+export async function postFinish({ result: outcome, turns, aliveCount, rivals, ...attempt }) {
+  const body = { ...attemptBody(attempt), result: outcome, ...battleDetails({ turns, aliveCount, rivals }) };
+  const result = await request('/attempt/finish', { method: 'POST', body: JSON.stringify(body), keepalive: true });
+  if (result.ok) invalidateMarcador(attempt.playDate);
+  return result;
+}
+
+const LIVE_TTL_MS = 60_000;
+const liveInflight = new Map();
+
+/** Datos que cambian solos (marcador, Horte): 60 s en memoria y sessionStorage. Los fallos no se guardan. */
+function live(key, path) {
+  const hit = cachePeek(key);
+  if (hit?.expiresAt > Date.now()) return Promise.resolve(hit.value);
+  if (liveInflight.has(key)) return liveInflight.get(key);
+  const pending = request(path, { cache: 'no-store' })
+    .then((result) => {
+      if (!result.ok || !result.data) return { ok: false, status: result.status, error: result.error };
+      const value = { ok: true, data: result.data };
+      cachePut(key, { expiresAt: Date.now() + LIVE_TTL_MS, value });
+      return value;
+    })
+    .finally(() => { liveInflight.delete(key); });
+  liveInflight.set(key, pending);
+  return pending;
+}
+
+function invalidateMarcador(date) {
+  const key = cacheKey('marcador', '', date);
+  if (cachePeek(key)) cachePut(key, { expiresAt: 0 });
+}
+
+/** GET /marcador: `{ ok, data }` o `{ ok: false }` (sin red o servidor antiguo). */
+export function fetchMarcador(date) {
+  return live(cacheKey('marcador', '', date), `/marcador?${new URLSearchParams({ date })}`);
+}
+
+/** GET /horte: `{ ok, data }` o `{ ok: false }`. */
+export function fetchHorte(gameId, date) {
+  return live(cacheKey('horte', gameId, date), `/horte?${new URLSearchParams({ game: gameId, date })}`);
+}
+
 /**
  * Submit a win. Soft-fails if API is down — never throws for network.
  */
-export async function submitWin({ gameId, playDate, seed, instagram, turns, aliveCount, team }) {
-  if (!(await rankingEnabled(gameId))) return { ok: false, disabled: true };
+export async function submitWin({
+  gameId, playDate, seed, instagram, turns, aliveCount, rivals, team, attemptId, deviceId,
+}) {
+  // Con intento abierto basta con que el juego tenga ranking: un /health lento no retiene la victoria.
+  if (!(await rankingEnabled(gameId)) && !(attemptId && await rankingConfigured(gameId))) {
+    return { ok: false, disabled: true };
+  }
 
   const handle = normalizeInstagram(instagram ?? loadInstagram());
   if (!handle) return { ok: false, error: 'instagram_required' };
 
-  const deviceId = getDeviceId();
   const body = {
     game_id: gameId,
     play_date: playDate,
     seed: String(seed >>> 0),
     instagram: handle,
-    device_id: deviceId,
+    device_id: deviceId ?? getDeviceId(),
+    ...battleDetails({ turns, aliveCount, rivals }),
   };
-  // Datos opcionales de la victoria: solo si son válidos (el servidor guarda null si no).
-  if (Number.isInteger(turns) && turns >= 1 && turns <= 300) body.turns = turns;
-  if (Number.isInteger(aliveCount) && aliveCount >= 0 && aliveCount <= 6) body.alive_count = aliveCount;
   if (Array.isArray(team) && team.length === 6 && team.every((n) => Number.isInteger(n) && n >= 1)) body.team = team;
+  if (attemptId) body.attempt_id = attemptId;
 
   const result = await request('/win', {
     method: 'POST',
     body: JSON.stringify(body),
+    keepalive: true,
   });
 
+  const day = result.data?.day ?? null;
   if (!result.ok) {
     forgetMoved(result, handle);
-    return result;
+    return { ...result, day, retryIn: result.data?.retry_in ?? null };
   }
   const entries = Array.isArray(result.data?.entries) ? result.data.entries : [];
   // My own win changes this ROM's boards and my profile: drop them, then seed today's board with
@@ -366,9 +464,12 @@ export async function submitWin({ gameId, playDate, seed, instagram, turns, aliv
   });
   return {
     ok: true,
+    status: result.status,
     data: result.data,
     entries,
     rank: result.data?.rank ?? null,
+    day,
+    retryIn: null,
   };
 }
 

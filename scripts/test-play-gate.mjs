@@ -58,6 +58,12 @@ const setup = () => {
   assert.match(app, /playGate\.during\(\(\) => loadArchiveParty\(/);
   assert.equal(app.match(/loadArchiveParty\(/g).length, 1);
 }
+{ // ese emulador solo lo arranca «Ver equipo»: ni al entrar, ni al cambiar de modo, de día o de fecha
+  const app = readFileSync(new URL('../runner/app.js', import.meta.url), 'utf8');
+  assert.match(app, /onClick\(ui\.archivePreview, \(\) => \{ showArchivePreview\(\); \}\);/);
+  assert.equal(app.match(/showArchivePreview\(/g).length, 2, 'su definición y el botón');
+  assert.equal(app.match(/playGate\.during\(/g).length, 1, '«Jugar» solo se bloquea mientras se genera');
+}
 { // y al revés: con una partida en marcha ni se cambia la fecha ni se genera nada
   const app = readFileSync(new URL('../runner/app.js', import.meta.url), 'utf8');
   assert.match(app, /return \['loading', 'playing'\]\.includes\(app\.dataset\.state\);/);

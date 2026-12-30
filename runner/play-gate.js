@@ -1,5 +1,6 @@
-// «Jugar» espera a que acabe el emulador que genera el equipo de «Equipos pasados»: con los dos a la
-// vez el juego arranca a tirones y, a x2, se queda congelado al cerrarse el otro.
+// «Jugar» espera a que acabe el emulador que genera el equipo de «Equipos pasados», que solo arranca al
+// pulsar «Ver equipo»: con los dos a la vez el juego arranca a tirones y, a x2, se queda congelado al
+// cerrarse el otro.
 // Lógica pura (sin DOM), probada en scripts/test-play-gate.mjs.
 
 /** Tope por espera: si la generación se cuelga, «Jugar» vuelve igual. */

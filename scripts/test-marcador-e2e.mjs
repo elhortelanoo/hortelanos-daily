@@ -99,15 +99,17 @@ export default { fetch(request, env, ctx) {
   return { name, persist, call, get, sql };
 }
 
-/** El Worker que hay publicado (rama web), sacado con git show a una carpeta temporal. */
+/** El Worker de OLD_WORKER, sacado con git show a una carpeta temporal. */
+// El servidor de la 3.4.0 (fijo: `web` cambia al publicar): el que habrá si la web sale antes que el Worker.
+const OLD_WORKER = '8daeaf0';
 function oldWorkerSources() {
   const dir = `${TMP}/antiguo`;
   const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
-  const files = git('ls-tree', '-r', '--name-only', 'origin/web', 'services/ranking-api/src', 'services/ranking-api/migrations', 'services/ranking-api/wrangler.toml').split('\n').filter(Boolean);
+  const files = git('ls-tree', '-r', '--name-only', OLD_WORKER, 'services/ranking-api/src', 'services/ranking-api/migrations', 'services/ranking-api/wrangler.toml').split('\n').filter(Boolean);
   for (const file of files) {
     const to = join(dir, file.replace('services/ranking-api/', ''));
     mkdirSync(dirname(to), { recursive: true });
-    writeFileSync(to, git('show', `origin/web:${file}`));
+    writeFileSync(to, git('show', `${OLD_WORKER}:${file}`));
   }
   return dir;
 }
@@ -564,18 +566,19 @@ async function cases() {
     await scoreboard(s, before, 'dailycintia', 0, 0);
   });
 
-  await test('servidor antiguo (rama web): la web nueva publica la victoria igual', async () => {
+  await test('servidor de la 3.4.0: la web nueva publica la victoria igual y la Pokédex de todos no rompe nada', async () => {
     const s = await site(0, { handle: 'e2e.antiguo', worker: legacy });
     const page = await s.game();
-    await fight(s, page, { opened: false });
+    await fight(s, page);
     await won(page);
     await settled(page);
-    assert.equal(s.sent('/attempt').at(-1).status, 404);
-    assert.equal(s.sent('/win')[0].body.attempt_id, undefined);
+    assert.equal(s.sent('/attempt').at(-1).status, 201);
+    assert.ok(s.sent('/win')[0].body.attempt_id);
     assert.ok((await ranked('dailygold', legacy)).includes('e2e.antiguo'));
     const menu = await s.page('/shell/');
     await wait(2500);
-    assert.equal(await menu.$eval('#marcador-strip', (e) => e.hidden), true, 'sin marcador con el servidor antiguo');
+    assert.equal(await menu.$eval('#marcador-strip', (e) => e.hidden), false, 'el marcador sigue');
+    assert.equal((await legacy.call('/pokedex?game=dailygold')).status, 404);
   });
 
   await test('Modo Chill: cuenta en Chill y no en el daily ni en el ranking', async () => {

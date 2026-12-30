@@ -29,6 +29,8 @@ Hora de Madrid. OK de Javier a las 12:29. Se apunta cada paso al terminarlo, sin
 - 13:02 · Los cuatro borradores creados y verificados: `SHA256SUMS` correcto y las ocho ROM iguales a la tabla.
 - 13:22 · Borradores de Red, Gold y Cintia jugados enteros en local, en español y en inglés (ganar, perder y Chill), sin red.
 - 13:23 · Publicados `dailyred-v0.3.1` y `dailygold-v0.2.1`. `publish-pack` en seco: los dos bien.
+- 13:30 · PR #60 (Red 0.3.1) fusionada con la CI en verde. 13:33 · comprobado en la web real: versión y ROM inglesa correctas.
+- 13:34 · PR #61 (Gold 0.2.1) fusionada con la CI en verde. Publicado `dailycintia-v0.1.8`. Steven sigue en pruebas.
 
 ## 4. App de escritorio (cerrar y reabrir)
 - 12:32–12:55 · 10 pasadas con el PC cargado: 9 limpias. En la otra el robot se quedó atascado dentro del combate, antes de

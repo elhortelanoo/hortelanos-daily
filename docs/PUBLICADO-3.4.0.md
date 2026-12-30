@@ -26,6 +26,7 @@ Hora de Madrid. OK de Javier a las 12:29. Se apunta cada paso al terminarlo, sin
 ## 3. Packs en inglés
 - 12:36 · hortelanos-rooms #13: «semilla común» relanzada y en verde; fusionada en `main` (500ba8e). 12:37 · lanzados los cuatro
   `release-room` (borradores).
+- 13:02 · Los cuatro borradores creados y verificados: `SHA256SUMS` correcto y las ocho ROM iguales a la tabla.
 
 ## 4. App de escritorio (cerrar y reabrir)
 - 12:32–12:55 · 10 pasadas con el PC cargado: 9 limpias. En la otra el robot se quedó atascado dentro del combate, antes de

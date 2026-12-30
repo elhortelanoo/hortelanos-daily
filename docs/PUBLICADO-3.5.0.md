@@ -8,3 +8,12 @@ OK de Javier a las 18:41 para el servidor y la web. El launcher no se publica to
 - Copia: `traspaso-20261230T174321Z.sql`, en la carpeta privada de copias de Javier; restaurada en memoria, íntegra. El bookmark está al lado.
 - Filas antes: `daily_wins` 54, `device_identities` 234, `device_avatars` 21, `attempts` 143, `battle_counters` 16, `day_teams` 8.
 - Victorias en los rankings: Gold 5, Red 9, Steven 39, Cintia 1. Suman 54, como `daily_wins`.
+
+## 2. Migración 0012 — 18:45
+- Aplicada; no queda ninguna pendiente. Todas las tablas con las mismas filas o más: `attempts` pasa de 143 a 144 porque alguien estaba jugando.
+- Los rankings de los cuatro dailies, iguales, con el Worker anterior todavía puesto.
+
+## 3. Equipos — 18:46
+- Banco: `origin/main` de hortelanos-rooms, bd7efc0. 1.460 filas escritas; la segunda pasada, 0.
+- `--comprobar`: cuadran 6 de 6 días pasados. Ninguno falla, así que no hizo falta mirar equivalencias de especies.
+- Entre esos 6 no hay ninguno de Gold (nadie ha ganado desde que se guardan equipos): comprobado aparte con la ROM publicada, del 25 al 29/12, 5 de 5. Red, igual, 5 de 5.

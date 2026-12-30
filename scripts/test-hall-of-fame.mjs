@@ -2,6 +2,7 @@
 // Hall of Fame y tarjeta (paso 10): solo victorias, la más reciente primero, primera victoria
 // marcada, racha y «DÍA N», y lo que va en la tarjeta. Los cuatro dailies salen de games/*.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 
 const { hallOfFame } = await import('../runner/hall-of-fame.js');
@@ -217,6 +218,13 @@ await test('salas: Red → Rojo Fuego, Gold → Oro, Steven → Esmeralda, Cinti
   assert.ok(HOF_ROOMS.firered.path.includes('pokefirered'));
   assert.ok(HOF_ROOMS.gold.path.includes('pokegold'));
   assert.ok(HOF_ROOMS.emerald.path.includes('pokeemerald'));
+});
+
+await test('sala de Cintia: el Hall of Fame usa la captura; la imagen sin personajes es solo de la tarjeta del menú', () => {
+  assert.equal(hofRoomFor('dailycintia').path, 'backgrounds/hall-of-fame/platino-captura.png');
+  const card = pngInfo('backgrounds/hall-of-fame/platino-tarjeta.png');
+  assert.deepEqual([card.width, card.height], [HOF_ROOMS.platinum.width, HOF_ROOMS.platinum.height]);
+  assert.equal(createHash('sha256').update(card.bytes).digest('hex'), roomSource.files['platino-tarjeta.png'].sha256);
 });
 
 await test('salas: el mismo factor entero para todas, y a ese factor cubren el ancho de la tarjeta', () => {

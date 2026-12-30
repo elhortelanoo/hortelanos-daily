@@ -21,12 +21,21 @@ const DEFAULT_COLOR = '#5cff8a';
 // El manifiesto no dice si el combate es doble. Un daily que no esté aquí sale sin esa etiqueta.
 const DOUBLE = { dailygold: false, dailyred: false, dailysteven: true, dailycintia: false };
 
-// Punto de la sala (en sus píxeles) que queda en el centro de la escena; sin él, el centro. En la de
-// Cintia hay tres personajes junto a la máquina: se enseña el lado derecho, donde no sale ninguno.
-const ROOM_FOCUS_X = { dailycintia: 210 };
+// Sala solo para esta tarjeta, con las medidas de la del Hall of Fame. La de Cintia es la misma captura sin
+// los tres personajes que salen junto a la máquina; el Hall of Fame sigue con la suya.
+const CARD_ROOM = { dailycintia: 'backgrounds/hall-of-fame/platino-tarjeta.png' };
+// Punto de la sala (en sus píxeles) que queda en el centro de la escena; sin él, el centro de la imagen.
+// En la de Cintia, la máquina y el pasillo tienen el centro en x = 127, no en 128.
+const ROOM_FOCUS_X = { dailycintia: 127 };
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const own = (table, id) => (Object.hasOwn(table, id) ? table[id] : undefined);
+
+/** La sala de la tarjeta: la del Hall of Fame, con otra imagen si la tarjeta tiene la suya. */
+function cardRoomFor(id) {
+  const room = hofRoomFor(id);
+  return room && { ...room, path: own(CARD_ROOM, id) ?? room.path };
+}
 
 export function colorFor(game) {
   return own(COLORS, game?.id) ?? [game?.menu?.accent, game?.manifest?.ui?.accent].find((c) => HEX.test(c ?? '')) ?? DEFAULT_COLOR;
@@ -163,7 +172,7 @@ export function createDailyCard({ fallbackSprite }) {
     await packReady(game);
     const canvas = await trainer(game);
     if (ui.scene.dataset.game !== game.id) return; // se ha elegido otro mientras cargaba
-    const room = hofRoomFor(game.id);
+    const room = cardRoomFor(game.id);
     ui.scene.style.backgroundImage = room ? `url("${runnerUrl(room.path)}")` : '';
     ui.scene.style.backgroundSize = room ? `${room.width * ROOM_SCALE}px ${room.height * ROOM_SCALE}px` : '';
     const focus = own(ROOM_FOCUS_X, game.id);
@@ -218,8 +227,9 @@ export function createDailyCard({ fallbackSprite }) {
       for (const game of games) {
         void packReady(game).then(() => {
           void trainer(game);
-          const room = hofRoomFor(game.id);
-          if (room) loadImage(runnerUrl(room.path)).catch(() => {});
+          // La de la tarjeta y la del Hall of Fame, que también tiene que verse sin conexión.
+          const rooms = new Set([cardRoomFor(game.id)?.path, hofRoomFor(game.id)?.path]);
+          for (const path of rooms) if (path) loadImage(runnerUrl(path)).catch(() => {});
         });
       }
     },

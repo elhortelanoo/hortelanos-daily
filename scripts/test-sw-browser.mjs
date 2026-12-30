@@ -150,9 +150,11 @@ try {
       out.push(trainer && Boolean(room) && await loads(room));
     }
     const font = await document.fonts.load('16px "Hortelano Numeros"', '0123').then((f) => f.length === 1, () => false);
-    return { out, medal: await loads(new URL('assets/medalla.png', location.href).href), font };
+    // La tarjeta de Cintia lleva otra imagen que su Hall of Fame: tienen que estar las dos.
+    const hof = await loads(new URL('../runner/backgrounds/hall-of-fame/platino-captura.png', location.href).href);
+    return { out, hof, medal: await loads(new URL('assets/medalla.png', location.href).href), font };
   }).catch((e) => String(e));
-  check('O6 SIN CONEXIÓN las cuatro tarjetas, la medalla y los números', offlineCards.out?.length === 4 && offlineCards.out.every(Boolean) && offlineCards.medal && offlineCards.font, JSON.stringify(offlineCards));
+  check('O6 SIN CONEXIÓN las cuatro tarjetas, la sala de Cintia del Hall of Fame, la medalla y los números', offlineCards.hof && offlineCards.out?.length === 4 && offlineCards.out.every(Boolean) && offlineCards.medal && offlineCards.font, JSON.stringify(offlineCards));
   await p.close(); await ctx.close();
   await ctl('offline=0');
 

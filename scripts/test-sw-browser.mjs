@@ -21,13 +21,16 @@ await wait(1200);
 const ctl = async (q) => (await fetch(`${BASE}/__ctl?${q}`)).json();
 const stats = async () => (await fetch(`${BASE}/__stats`)).json();
 
-const b = await puppeteer.launch({ executablePath: CHROME, headless: 'new', args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+// Aquí se juega un daily de verdad: sin acceso al ranking real, o cada pasada sumaría combates al marcador.
+const b = await puppeteer.launch({ executablePath: CHROME, headless: 'new', args: ['--no-sandbox', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 let ok = 0; const fails = [];
 const check = (n, c, e = '') => { if (c) ok++; else { fails.push(n); console.log('  FALLO', n, e); } };
 const h = (x) => createHash('sha1').update(x).digest('hex').slice(0, 10);
 
 async function openPage(ctx, { touch = true, w = 390, hh = 844 } = {}) {
   const p = await ctx.newPage();
+  // La pregunta del @ se prueba en test-intentos-browser.
+  await p.evaluateOnNewDocument(() => { try { localStorage.setItem('hortelano:ranking-ask', 'never'); } catch { /* página sin almacenamiento */ } });
   if (touch) await p.emulate({ viewport: { width: w, height: hh, deviceScaleFactor: 1, isMobile: true, hasTouch: true }, userAgent: ANDROID });
   else await p.setViewport({ width: 1280, height: 800 });
   p.__errs = [];

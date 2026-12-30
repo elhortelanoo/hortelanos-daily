@@ -68,7 +68,8 @@ Luego el cliente tendría que enviar header `x-hortelano-submit` (aún no cablea
 | POST | `/win` | Upsert victoria (`turns`, `alive_count`, `team`, `rival_variant` opcionales) |
 | POST | `/identity/transfer/start` | PC antiguo: pide un código de traspaso de un solo uso (10 min) |
 | POST | `/identity/transfer/claim` | PC nuevo: canjea el código y se lleva el `@`, victorias, insignia y foto |
-| GET | `/stats/pokemon?game=[&date=]` | Especies más presentes en equipos ganadores |
+| GET | `/stats/pokemon?game=[&date=]` | Especies más presentes en equipos ganadores (solo días anteriores a hoy en España) |
+| GET | `/pokedex?game=` | Pokédex de todos: combates y victorias por Pokémon; necesita la migración 0012 y `npm run admin:equipos` ([contrato](../../docs/MARCADOR.md)) |
 | GET | `/stats/today[?date=]` | Victorias del día por ROM y jugadores distintos |
 | GET | `/poll/current` | Encuesta abierta (o la última cerrada) con recuentos |
 | POST | `/vote` | Votar en la encuesta abierta (un voto por dispositivo y por `@`) |

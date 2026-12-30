@@ -559,6 +559,13 @@ const CASES = {
         }
         await page.close();
       }
+      // Y repitiendo: el rótulo, sin avisos del emulador encima. El primero en escritorio, el segundo en móvil.
+      const [w, h, touch] = lang === 'es' ? [1366, 768, false] : [390, 844, true];
+      const page = await newPage(game, { context: first.ctx, size: [w, h], touch });
+      await click(page, '#resume-go');
+      await page.waitForFunction(() => !document.querySelector('#resume-banner').hidden, { timeout: 60000 });
+      await wait(250);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/medias-repitiendo-${w}x${h}-${lang}.png` });
       await first.ctx.close();
     }
     return out;

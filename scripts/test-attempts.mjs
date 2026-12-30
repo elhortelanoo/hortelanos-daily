@@ -644,3 +644,44 @@ test('marcador y Horte: 60 s de caché, silencio en error y un /win invalida', a
   assert.equal(to('/marcador').length, 3);
   assert.equal(client.identityErrorMessage('handle_locked_today'), 'Hoy ya has peleado con este @. Podrás cambiarlo mañana.');
 });
+
+test('mark: se guarda sin enviar; finish la completa con los datos', async () => {
+  const w = world();
+  const a = w.tab();
+  await a.begin(FIGHT);
+  calls = [];
+  assert.equal(a.mark({ ...FIGHT, outcome: 'won' }), true);
+  await a.flush();
+  assert.equal(calls.length, 0, 'ni flush() la envía mientras faltan los datos');
+  assert.deepEqual(a.peek(FIGHT).result, { outcome: 'won', partial: true });
+  const r = await a.finish({ ...FIGHT, outcome: 'won', turns: 9 });
+  assert.equal(r.sent, true);
+  assert.equal(to('/win').length, 1);
+  assert.equal(to('/win')[0].body.turns, 9);
+  await w.clock.advance(60_000);
+  assert.equal(to('/win').length, 1, 'sin doble envío');
+});
+
+test('mark y la página se cierra: la victoria sale al volver a abrir, una vez', async () => {
+  const w = world();
+  const a = w.tab();
+  await a.begin(FIGHT);
+  a.mark({ ...FIGHT, outcome: 'won' });
+  a.dispose();
+  calls = [];
+  const b = w.tab();
+  await b.flush();
+  await b.flush();
+  assert.equal(to('/win').length, 1);
+  assert.ok(to('/win')[0].body.attempt_id);
+});
+
+test('mark sin finish: a los 15 s se envía sin datos', async () => {
+  const w = world();
+  const a = w.tab();
+  await a.begin(FIGHT);
+  calls = [];
+  a.mark({ ...FIGHT, outcome: 'won' });
+  await w.clock.advance(16_000);
+  assert.equal(to('/win').length, 1);
+});

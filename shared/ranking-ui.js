@@ -18,7 +18,6 @@ import {
   setInstagramDeclined,
   submitWin,
 } from './ranking-client.js';
-import { isInAppBrowser } from '../shell/install-notice.js';
 import { createAvatar, openExternalLink, openPlayerModal } from './player-modal.js';
 
 const PREVIEW_LIMIT = 5;
@@ -312,73 +311,6 @@ export async function loadAllTimeRankingInto(boardEl, statusEl, gameId, options 
     emptyTitle: t(result.ok ? 'ranking.noWinsTitle' : 'ranking.loadFailed'),
     emptyCopy: t(result.ok ? 'ranking.noWinsCopy' : 'ranking.checkConnection'),
   });
-  return result;
-}
-
-export async function promptInstagramIfNeeded() {
-  let handle = loadInstagram();
-  if (handle) return handle;
-  let raw = null;
-  if (typeof window !== 'undefined') {
-    const lines = [t('ranking.prompt'), t('shell.ayudaYaPuesto')];
-    if (isInAppBrowser(navigator.userAgent)) lines.unshift(`${t('shell.instalarInapp')}.`);
-    raw = window.prompt(lines.join('\n\n'), '@');
-  }
-  handle = saveInstagram(raw || '');
-  if (!handle) return null;
-  const identity = await setIdentity({ instagram: handle });
-  if (!identity.ok && ['rename_limit', 'handle_released', 'instagram_taken', 'identity_transferred'].includes(identity.error)) {
-    clearInstagram();
-    if (typeof window !== 'undefined') {
-      // alert() can't hold a link, so print the address for blocked @s.
-      const extra = identityErrorNeedsContact(identity.error)
-        ? `\n\n${t('ranking.contactAlert', { handle: SUPPORT_HANDLE, url: SUPPORT_DM_URL })}`
-        : '';
-      window.alert(identityErrorMessage(identity.error) + extra);
-    }
-    return null;
-  }
-  return handle;
-}
-
-export async function submitWinAndRefresh({ gameId, playDate, seed, boardEl, statusEl }) {
-  if (!(await rankingEnabled(gameId))) return { ok: false, disabled: true };
-
-  let handle = loadInstagram();
-  if (!handle) handle = await promptInstagramIfNeeded();
-  if (!handle) {
-    if (statusEl) statusEl.textContent = t('ranking.addHandle');
-    return { ok: false, error: 'instagram_required' };
-  }
-
-  if (statusEl) statusEl.textContent = t('ranking.sending');
-  const result = await submitWin({ gameId, playDate, seed, instagram: handle });
-  if (!result.ok) {
-    if (statusEl) {
-      const map = {
-        instagram_taken: identityErrorMessage('instagram_taken'),
-        handle_released: identityErrorMessage('handle_released'),
-        identity_transferred: identityErrorMessage('identity_transferred'),
-        rename_limit: identityErrorMessage('rename_limit'),
-        seed_mismatch: t('ranking.seedMismatch'),
-        rate_limited: t('ranking.rateLimited'),
-        day_full: t('ranking.dayFull'),
-        network: t('ranking.noNetwork'),
-        timeout: t('ranking.slow'),
-      };
-      setStatusText(statusEl, map[result.error] || t('ranking.publishFailed'), result.error);
-    }
-    return result;
-  }
-
-  if (boardEl) {
-    renderRankingList(boardEl, result.entries, { highlight: normalizeInstagram(handle) });
-  }
-  if (statusEl) {
-    statusEl.textContent = result.rank
-      ? t('ranking.published', { rank: result.rank })
-      : t('ranking.publishedPlain');
-  }
   return result;
 }
 

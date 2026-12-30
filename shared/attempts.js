@@ -15,6 +15,8 @@ const STALE_MS = 30_000;
 const CHECK_TIMEOUT_MS = 4000;
 const LOCK_MS = 30_000;
 const WAIT_RETRY_MS = 300_000;
+// Lo que se espera a los datos de un combate marcado antes de enviarlo sin ellos.
+const MARK_HOLD_MS = 15_000;
 const BACKOFF_MS = [2000, 4000, 8000, 10_000];
 
 const IDENTITY = new Set([
@@ -85,6 +87,7 @@ export function createAttempts({
   const delivering = new Map(); // key → envío del resultado en vuelo
   const fighting = new Map(); // key → función que suelta el candado de la pelea
   const tries = new Map();
+  const marked = new Set(); // resultado guardado con mark(), a la espera de sus datos
   let memory = {};
   let unsaved = false; // el almacenamiento falló: manda la copia en memoria
   let disposed = false;
@@ -170,7 +173,12 @@ export function createAttempts({
   function notice(code, entry, result) {
     try {
       onNotice({
-        code, gameId: entry.gameId, date: entry.date, mode: entry.mode, ...(result ? { result } : {}),
+        code,
+        gameId: entry.gameId,
+        date: entry.date,
+        mode: entry.mode,
+        ...(entry.result ? { outcome: entry.result.outcome } : {}),
+        ...(result ? { result } : {}),
       });
     } catch (err) {
       console.warn('attempts: el aviso falló', err);
@@ -565,32 +573,72 @@ export function createAttempts({
     }
   }
 
+  /** La entrada de ese combate (creada si hace falta) y si el resultado nuevo sustituye al guardado. */
+  function entryFor({ gameId, date, mode, seed, outcome }) {
+    const key = keyOf({ gameId, date, mode });
+    prune(key);
+    let entry = read(key);
+    if (!entry) {
+      if (seed === undefined || seed === null) return { key, entry: null };
+      // Sin begin() no hay intento: una victoria con @ va a /win como la de la versión anterior.
+      entry = insert(key, { ...newEntry({ gameId, date, mode, seed }), attemptId: null });
+    }
+    // El primer resultado manda, salvo que se hubiera dado por abandonada y en realidad se ganó.
+    const replaces = !entry.result || (outcome === 'won' && entry.result.outcome === 'left');
+    return { key, entry, replaces };
+  }
+
+  /**
+   * Guarda el resultado YA, sin esperar a sus datos ni enviarlo: si la página se cierra justo después,
+   * sale al volver a abrir. Quien marca llama luego a finish(); si no llega, se envía sin datos.
+   */
+  function mark({ gameId, date, mode, seed, outcome }) {
+    try {
+      const { key, replaces } = entryFor({ gameId, date, mode, seed, outcome });
+      if (!replaces) return false;
+      update(key, (e) => {
+        e.result = { outcome, partial: true };
+        e.done = null;
+      });
+      marked.add(key);
+      endFight(key);
+      later(`result:${key}`, MARK_HOLD_MS, () => {
+        marked.delete(key);
+        deliver(key);
+      });
+      return true;
+    } catch (err) {
+      console.warn('attempts: no se pudo guardar el resultado', err);
+      return false;
+    }
+  }
+
   function finish({ gameId, date, mode, seed, outcome, turns, aliveCount, rivals, team }) {
     try {
-      const key = keyOf({ gameId, date, mode });
-      prune(key);
-      let entry = read(key);
-      if (!entry) {
-        if (seed === undefined || seed === null) return Promise.resolve(summary({ error: 'no_attempt' }));
-        // Sin begin() no hay intento: una victoria con @ va a /win como la de la versión anterior.
-        entry = insert(key, { ...newEntry({ gameId, date, mode, seed }), attemptId: null });
-      }
-      const result = { outcome, turns, aliveCount, rivals, team };
-      // El primer resultado manda, salvo que se hubiera dado por abandonada y en realidad se ganó.
-      if (!entry.result || (outcome === 'won' && entry.result.outcome === 'left')) {
+      const { key, entry, replaces } = entryFor({ gameId, date, mode, seed, outcome });
+      if (!entry) return Promise.resolve(summary({ error: 'no_attempt' }));
+      const completes = entry.result?.partial && entry.result.outcome === outcome && !entry.done;
+      if (replaces || completes) {
         update(key, (e) => {
-          e.result = result;
+          e.result = { outcome, turns, aliveCount, rivals, team };
           e.done = null;
         });
       } else if (outcome === 'won' && entry.done?.noHandle && instagramOf()) {
         update(key, (e) => { e.done = null; });
       }
+      marked.delete(key);
       endFight(key);
       return deliver(key);
     } catch (err) {
       console.warn('attempts: no se pudo cerrar el intento', err);
       return Promise.resolve(summary({ error: 'internal' }));
     }
+  }
+
+  /** Copia de lo guardado de ese combate, o null. */
+  function peek({ gameId, date, mode }) {
+    const entry = read(keyOf({ gameId, date, mode }));
+    return entry ? JSON.parse(JSON.stringify(entry)) : null;
   }
 
   async function settleLeft({ gameId, date, mode }) {
@@ -615,7 +663,7 @@ export function createAttempts({
   async function flush() {
     try {
       prune();
-      const keys = Object.entries(load()).filter(([, e]) => e.result && !e.done).map(([key]) => key);
+      const keys = Object.entries(load()).filter(([key, e]) => e.result && !e.done && !marked.has(key)).map(([key]) => key);
       return await Promise.all(keys.map(deliver));
     } catch (err) {
       console.warn('attempts: no se pudo reintentar', err);
@@ -639,5 +687,5 @@ export function createAttempts({
     fighting.clear();
   }
 
-  return { check, begin, finish, flush, settleLeft, dispose };
+  return { check, begin, mark, finish, peek, flush, settleLeft, dispose };
 }

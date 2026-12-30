@@ -24,3 +24,13 @@ Hora de Madrid. OK de Javier a las 12:29. Se apunta cada paso al terminarlo, sin
   cero), selector de idioma e histórico. Los rankings siguen respondiendo idéntico. Sin errores.
 
 ## 3. Packs en inglés
+- 12:36 · hortelanos-rooms #13: «semilla común» relanzada y en verde; fusionada en `main` (500ba8e). 12:37 · lanzados los cuatro
+  `release-room` (borradores).
+
+## 4. App de escritorio (cerrar y reabrir)
+- 12:32–12:55 · 10 pasadas con el PC cargado: 9 limpias. En la otra el robot se quedó atascado dentro del combate, antes de
+  reabrir nada; se está mirando aparte.
+- 12:58 · Causa de la diferencia de aquella vez: con el PC cargado, la prueba mata la app a la fuerza y el navegador interno puede
+  no guardar lo último. La app lo recupera de su copia en disco, que tiene las claves en otro orden: **mismos datos, bytes
+  distintos**. No se pierde nada. Prueba nueva en `test-history-recorder.mjs` (copia atrasada o ausente). La comprobación mira
+  ahora los datos, y se repiten las 10 pasadas.

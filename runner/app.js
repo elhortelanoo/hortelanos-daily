@@ -24,7 +24,7 @@ import {
 import { createNamesDiskStore, createStatsDiskMirror } from '../shell/desktop.js';
 import { previewTeamForSeed } from './team-preview.js';
 import { createHistoryRecorder } from './history-recorder.js';
-import { isExpansionPack, isPackV2 } from './pack-v2.js';
+import { isExpansionPack, isPackV2, localizedManifest, packHasLocale } from './pack-v2.js';
 import { loadPackV2 } from './pack-loader.js';
 import { prefetchNames, useNamesDisk } from './names-cache.js';
 import { createCardTrigger } from './card-trigger.js';
@@ -1528,7 +1528,10 @@ async function boot() {
   packBase = new URL(`../games/${gameId}/`, import.meta.url).href;
   const res = await fetch(new URL('game.manifest.json', packBase));
   if (!res.ok) throw new Error(t('runner.noPack', { id: gameId }));
-  manifest = await res.json();
+  const packManifest = await res.json();
+  manifest = localizedManifest(packManifest, lang()); // con su ROM en el idioma de la página, si la trae
+  if (packHasLocale(packManifest, lang())) $('order-tip-switch').textContent = t('runner.orderSwitch');
+  else langSwitch.showNote('comun.battleNote');
 
   const compat = checkGameCompat(manifest, await getLauncherVersion());
   if (!compat.ok) {
@@ -1544,7 +1547,7 @@ async function boot() {
   if (isPackV2(manifest)) {
     // Escritorio: las tablas de nombres también se copian a app_data/names/<hash>.json.
     useNamesDisk(await createNamesDiskStore().catch(() => null));
-    packEntry = await loadPackV2({ manifest, packBase });
+    packEntry = await loadPackV2({ manifest: packManifest, packBase });
   } else packEntry = null;
 
   protocol = getProtocolAdapter(manifest.protocolId);

@@ -32,6 +32,7 @@ Los de v1 se mantienen tal cual. Los nuevos o cambiados:
 | `rival.variants` | no | Variantes del equipo del rival (ver abajo). |
 | `ui` | no | `bossImage`, `hofRoom` (rutas dentro del zip) y `accent` (`#rrggbb`). |
 | `rules` | no | `minBst` (`daily`, `lloron`), `gen` y `legendaryOdds`. Son informativas: el lanzador no reproduce el generador de equipos; el archivo de días pasados usa la ROM. |
+| `locales` | no | ROM del mismo daily en otro idioma. Hoy solo `en`: `{ "rom", "symbols" }`, rutas dentro del zip (ver abajo). |
 | `compat.minLauncherVersion` | sí | Versión del lanzador que trae el lector v2 (la `3.2.0` para los packs de prueba). |
 | `compat.runnerAdapters` | sí | Adaptadores de protocolo que necesita el pack. |
 
@@ -45,6 +46,17 @@ Cada variante describe un equipo posible del rival, para que el historial sepa c
 - `stamp`: qué dibuja el sello. Una sola de estas formas: `{ "species": n }` (sprite frontal), `{ "trainers": ["a", "b"] }` (imágenes de entrenador del lanzador) o `{ "image": "assets/x.png" }` (imagen del pack).
 - `hideOnCard` (opcional): si es `true`, el sello solo sale en el Hall of Fame, nunca en la tarjeta del día. Las variantes ocultas **no** se publican en la configuración pública del ranking.
 - `achievement` (opcional): `id`, `title` y `desc` del logro que desbloquea esa variante.
+
+### `locales`
+
+```json
+"locales": { "en": { "rom": "rom/dailymaximo-en.gba.gz", "symbols": "archive/symbols-en.json" } }
+```
+
+- `rom.path`, `archive.symbols` y `archive.names` son **siempre los españoles**. Un lanzador que no conoce `locales` juega en español.
+- Con la página en ese idioma, el juego usa esa ROM y esos símbolos (`localizedManifest`, en `runner/pack-v2.js`). Lo demás es igual para todos: semilla, modos, claves del progreso, nombres del historial y ranking.
+- `runner/pack-loader.js` registra el SHA-256 de todas las ROM como el mismo pack, para que un día jugado en un idioma se vea igual en el otro.
+- `sw.js` guarda una sola ROM por daily: al cambiar de idioma se descarga la otra y se borra la anterior.
 
 ## Qué tabla del lanzador sustituye cada campo
 
@@ -104,6 +116,7 @@ Antes de sustituir la carpeta instalada, `install_content_pack` (`src-tauri/src/
 - `manifestVersion === 2` y que el manifiesto cumple `pack-v2.schema.json`;
 - que `symbols.romSha256` coincide con la ROM, y que `gBattleResults`, `gPlayerParty` y `gPlayerPartyCount` existen (más `gDailyMaxArchive` en la expansión);
 - que `archive.names`, `ui.*` y `stamp.image` existen dentro del zip;
+- si hay `locales`, que existen los dos archivos de cada idioma, que el SHA-256 de esa ROM es el de sus símbolos, que estos llevan las mismas direcciones obligatorias y que la ROM lleva `rom.configMagic`;
 - que `archive.spriteSet` es uno de los que conoce el lanzador (si no, hay que actualizar antes el lanzador);
 - que `protocolId` está en `launcher.minProtocolAdapters` y que `contentVersion` sube y coincide con la etiqueta.
 

@@ -1,5 +1,5 @@
 // Carga lo que un pack v2 trae aparte del manifiesto y lo apunta en el registro (pack-v2.js):
-//   - archive/symbols.json (direcciones de RAM y SHA-256 de la ROM),
+//   - archive/symbols.json (direcciones de RAM y SHA-256 de la ROM) y el SHA-256 de las ROM de `locales`,
 //   - archive/names-es.json (nombres en español de esa ROM, con su hash para el historial),
 //   - ui.bossImage y ui.hofRoom (imágenes del propio pack).
 // Con un pack v1 no hace nada. Cada pieza falla por separado y sin lanzar: lo que no llegue, se
@@ -27,6 +27,7 @@ async function getBytes(fetchFn, url) {
 }
 
 /**
+ * `manifest`: el del pack, tal cual (sin pasar por localizedManifest).
  * @param {{ manifest: object, packBase: string, fetchFn?: typeof fetch }} opts
  * @returns {Promise<object|null>} la entrada del registro, o null si el manifiesto no es v2
  */
@@ -35,10 +36,12 @@ export async function loadPackV2({ manifest, packBase, fetchFn = globalThis.fetc
   const base = packBase.endsWith('/') ? packBase : `${packBase}/`;
   const at = (rel) => new URL(rel, base);
 
-  let symbols = null;
-  if (manifest.archive?.symbols) {
-    try { symbols = JSON.parse(new TextDecoder().decode(await getBytes(fetchFn, at(manifest.archive.symbols)))); } catch (err) { warn('sin símbolos', err); } // i18n-ok: consola
-  }
+  const readSymbols = async (path) => {
+    if (!path) return null;
+    try { return JSON.parse(new TextDecoder().decode(await getBytes(fetchFn, at(path)))); } catch (err) { warn('sin símbolos', err); return null; } // i18n-ok: consola
+  };
+  const [symbols, ...localeSymbols] = await Promise.all([manifest.archive?.symbols, ...Object.values(manifest.locales ?? {}).map((l) => l?.symbols)].map(readSymbols));
+  const localeRoms = localeSymbols.map((s) => s?.romSha256);
 
   let names = null;
   let namesHash = null;
@@ -63,5 +66,5 @@ export async function loadPackV2({ manifest, packBase, fetchFn = globalThis.fetc
     } catch (err) { warn('sin sala del Hall of Fame (fondo liso)', err); } // i18n-ok: consola
   }
 
-  return registerPack({ manifest, symbols, names, namesHash, ui, baseUrl: base });
+  return registerPack({ manifest, symbols, localeRoms, names, namesHash, ui, baseUrl: base });
 }

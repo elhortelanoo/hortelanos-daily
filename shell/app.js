@@ -54,6 +54,7 @@ import { initTransfer, transferOpen } from './transfer-ui.js';
 import { identityHelpOpen, initIdentityHelp, openIdentityHelp } from './identity-help.js';
 import { applyI18n, formatDate, lang, t, tData } from '../shared/i18n.js';
 import { mountLangSwitch } from '../shared/lang-switch.js';
+import { someWithoutLocale } from '../runner/pack-v2.js';
 
 window.__hortelanoShellReady = true;
 
@@ -150,6 +151,11 @@ const dailyCard = createDailyCard({ fallbackSprite: (game) => { const spr = spri
 
 let marcador = null;
 let games = [];
+/** Cambia la lista de dailies y, con ella, el aviso de que algún combate sigue en español. */
+function setGames(list) {
+  games = list;
+  langSwitch.showNote(someWithoutLocale(games, 'en') ? 'comun.battleNoteMenu' : null);
+}
 let catalogReady = false;
 let selected = 0;
 let booting = true;
@@ -1184,7 +1190,7 @@ async function installPendingPacks(pending) {
     for (const id of installed) updatedThisSession.add(id);
     const base = await loadCatalogFromFetch();
     const catalog = await enrichFromDesktop(base);
-    games = catalog.games;
+    setGames(catalog.games);
     catalogReady = true;
     renderList();
     return failureNotice(failed, (id) => games.find((g) => g.id === id)?.name, (err) => playerText(errorText(err)));
@@ -1610,14 +1616,14 @@ initProgressPanel({
 
 loadCatalogFromFetch()
   .then(async (catalog) => {
-    games = catalog.games;
+    setGames(catalog.games);
     catalogReady = true;
     restoreSelectedIndex();
     whenDesktopReady(800)
       .then(() => enrichFromDesktop({ games }))
       .then((enriched) => {
         if (!enriched?.games?.length) return;
-        games = enriched.games;
+        setGames(enriched.games);
         restoreSelectedIndex();
         if (shell.dataset.screen === 'menu') {
           renderList();

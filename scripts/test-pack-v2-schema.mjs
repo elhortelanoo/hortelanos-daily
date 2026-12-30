@@ -153,6 +153,15 @@ test('cada caso de prueba cubre su fila de las tablas por SHA', () => {
   }
 });
 
+test('locales es opcional; si está, lleva la ROM y los símbolos ingleses y nada más', () => {
+  const { manifest } = fixtures.dailysteven;
+  const en = { rom: 'rom/x-en.gba.gz', symbols: 'archive/symbols-en.json' };
+  assert.deepEqual(validate(schema, { ...manifest, locales: { en } }), []);
+  for (const locales of [{}, { en: { rom: en.rom } }, { en: { ...en, names: 'archive/names.json' } }, { en: { ...en, rom: '../x.gz' } }, { fr: en }, { en, fr: en }]) {
+    assert.notDeepEqual(validate(schema, { ...manifest, locales }), [], JSON.stringify(locales));
+  }
+});
+
 test('symbols.json de v2 lleva siempre gBattleResults, gPlayerParty y gPlayerPartyCount', () => {
   for (const id of IDS) {
     const { manifest, symbols } = fixtures[id];

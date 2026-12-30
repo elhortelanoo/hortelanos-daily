@@ -27,6 +27,7 @@
     "rival": { "$ref": "#/$defs/rival" },
     "ui": { "$ref": "#/$defs/ui" },
     "rules": { "$ref": "#/$defs/rules" },
+    "locales": { "$ref": "#/$defs/locales" },
     "compat": { "$ref": "#/$defs/compat" }
   },
   "allOf": [
@@ -204,6 +205,23 @@
         },
         "gen": { "enum": [3, 4] },
         "legendaryOdds": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "locales": {
+      "description": "ROM del mismo daily en otros idiomas. rom.path y archive.symbols son siempre los españoles; archive.names vale para todas.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["en"],
+      "properties": {
+        "en": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["rom", "symbols"],
+          "properties": {
+            "rom": { "$ref": "#/$defs/packPath" },
+            "symbols": { "$ref": "#/$defs/packPath" }
+          }
+        }
       }
     },
     "compat": {

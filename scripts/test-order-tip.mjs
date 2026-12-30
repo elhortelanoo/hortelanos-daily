@@ -150,4 +150,10 @@ for (const a of [0, 1]) { // mando de consola: A cierra, y el juego no la ve has
     assert.match(listener.slice(0, 260), /orderTip\.takes\([\s\S]*setPointerCapture/);
   }
 }
+{ // el nombre de la opción es el del menú de la ROM: SWITCH solo con la ROM en inglés
+  const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+  assert.match(read('runner/index.html'), /<span id="order-tip-switch">CAMBIAR<\/span>/);
+  assert.match(read('runner/app.js'), /if \(packHasLocale\(packManifest, lang\(\)\)\) \$\('order-tip-switch'\)\.textContent = t\('runner\.orderSwitch'\);/);
+  assert.equal((await import('../shared/i18n/en/runner.js')).default.orderSwitch, 'SWITCH');
+}
 console.log('order-tip: ok');

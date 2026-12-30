@@ -7,13 +7,17 @@
 //   casos:  <juego>:<es|en>   el recorrido completo en esa ROM
 //           chrome            matar el proceso de Chrome con perfil en disco
 //           rendirse, danada, idioma, pestanas, manana, salir, chill
+//           marcador  con el Worker de verdad en `wrangler dev --local` (npm ci en services/ranking-api)
+//           coste     mide el coste (ver la función)
 //
 // Necesita puppeteer-core y Chrome. MEDIAS_PORT cambia el puerto (de dos procesos a la vez, uno distinto cada uno).
 // MEDIAS_SHOTS=<carpeta> guarda capturas.
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer-core';
 import { spawn, execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseResumeRoms } from '../runner/resume-roms.js';
@@ -46,7 +50,7 @@ const PARTY = (k) => ['b', 'b', ...Array(k).fill('down'), 'a', 'a'];
 const RESCUES = [PARTY(1), PARTY(2), PARTY(3), PARTY(4), PARTY(5)];
 
 /** En la página, antes de que cargue nada: fecha fija y la traza de cada fotograma. */
-function preload({ now, lang, symbols, choose, chosen, day, speed }) {
+function preload({ now, lang, symbols, choose, chosen, day, speed, handle }) {
   const Real = Date;
   const shift = now + day * 86400000 - Real.now();
   window.Date = class extends Real {
@@ -57,7 +61,8 @@ function preload({ now, lang, symbols, choose, chosen, day, speed }) {
   localStorage.setItem('hortelano:ranking-ask', 'never');
   localStorage.setItem('hortelano:order-tip', 'never');
   localStorage.setItem('hortelano:lang', lang);
-  const T = window.T = { trace: new Map(), confirms: [], frame: 0, fn: 0, live: null, mode: '', timings: [], ticks: [] };
+  if (handle) localStorage.setItem('hortelano:player:instagram', handle);
+  const T = window.T = { trace: new Map(), confirms: [], frame: 0, fn: 0, live: null, mode: '', timings: [], ticks: [], rigs: [] };
   let last = null;
   window.__frame = (live, timings, mode) => {
     T.live = live; T.timings = timings; T.mode = mode;
@@ -79,8 +84,9 @@ function preload({ now, lang, symbols, choose, chosen, day, speed }) {
 
 let server;
 let browser;
+let worker = null; // caso «marcador»: a quién se le reenvía lo que iría a *.workers.dev
 
-async function newPage(game, { context = null, day = 0, lang = game.lang, size = null, touch = false, speed = 'x2' } = {}) {
+async function newPage(game, { context = null, day = 0, lang = game.lang, size = null, touch = false, speed = 'x2', handle = null } = {}) {
   const ctx = context ?? await browser.createBrowserContext();
   const page = await ctx.newPage();
   page.ctx = ctx;
@@ -91,6 +97,7 @@ async function newPage(game, { context = null, day = 0, lang = game.lang, size =
   await page.setRequestInterception(true);
   page.on('request', (r) => {
     const url = new URL(r.url());
+    if (worker && url.hostname.endsWith('.workers.dev')) { void worker.forward(r, url); return; }
     const file = (path) => readFileSync(new URL(`..${path}`, import.meta.url), 'utf8');
     if (url.protocol.startsWith('http') && url.hostname !== 'localhost') r.abort();
     else if (url.pathname === '/runner/game-speed.js') {
@@ -101,7 +108,7 @@ async function newPage(game, { context = null, day = 0, lang = game.lang, size =
   });
   if (size) await page.setViewport({ width: size[0], height: size[1], hasTouch: touch, isMobile: touch });
   await page.evaluateOnNewDocument(preload, {
-    now: DAY_ZERO, day, lang, speed, symbols: game.symbols, choose: game.rom.choose, chosen: game.rom.chosen,
+    now: worker ? Date.now() : DAY_ZERO, day, lang, speed, handle, symbols: game.symbols, choose: game.rom.choose, chosen: game.rom.chosen,
   });
   await page.goto(`${BASE}/runner/?game=${game.id}`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.hortelano && document.querySelector('.app').dataset.state === 'title'
@@ -123,11 +130,13 @@ async function play(page) {
 const look = (page) => page.evaluate(() => {
   const T = window.T;
   const live = T.live;
+  const state = document.querySelector('.app').dataset.state;
+  if (state !== 'playing') return { state };
   if (!live?.ready || !window.hortelano.emulator) return null;
   return {
     frame: T.frame, fn: T.fn, inBattle: live.inBattle(), choosing: T.inBattle !== false && T.choosing,
     confirms: T.confirms.length, lastConfirm: T.confirms.at(-1) ?? 0, sig: T.trace.get(T.frame) ?? null,
-    state: document.querySelector('.app').dataset.state,
+    state,
   };
 });
 const hpOf = (sig) => (sig ? sig.split(',').filter((_, i) => i >= 3 && i <= 9 && i % 2 === 1).join() : '');
@@ -135,7 +144,9 @@ const speciesOf = (sig) => (sig ? sig.split(',').filter((_, i) => i >= 2 && i <=
 
 /** Juega hasta que `until(estado, datos)`; devuelve lo visto. */
 async function robot(page, until, { minutes = 4, weaken = false, slots = [1] } = {}) {
-  const seen = { hp: 0, switches: 0, weakened: false, rescues: 0 };
+  const seen = { hp: 0, switches: 0, weakened: 0, rescues: 0, newConfirms: 0 };
+  let base = null; // elecciones ya contadas al empezar (la repetida al cargar incluida)
+  let rigged = -1;
   let queue = [];
   let still = 0;
   let previous = '';
@@ -147,6 +158,8 @@ async function robot(page, until, { minutes = 4, weaken = false, slots = [1] } =
     const s = await look(page);
     if (s && s.state !== 'playing') return { ...seen, ended: true, last: s };
     if (s) {
+      base ??= s.confirms;
+      seen.newConfirms = s.confirms - base;
       if (s.confirms !== lastConfirms) {
         lastConfirms = s.confirms;
         hpAtConfirm = hpOf(s.sig);
@@ -160,15 +173,16 @@ async function robot(page, until, { minutes = 4, weaken = false, slots = [1] } =
         species = now;
       }
       // Los propios en pista, a 1 PS: el primer golpe los tumba y hay relevo. Antes de elegir, así va en el estado.
-      if (weaken && !seen.weakened && s.inBattle && s.choosing) {
-        seen.weakened = await page.evaluate(() => {
+      if (weaken && !seen.switchSinceConfirm && s.confirms !== rigged && s.inBattle && s.choosing) {
+        rigged = s.confirms;
+        seen.weakened += await page.evaluate(() => {
           const live = window.T.live;
           let done = false;
           for (const b of [0, 2]) {
             const at = 0x020004f4 + b * 140 + 42;
             if (live.u16(at) > 1) { live.read(at, 2).set([1, 0]); done = true; }
           }
-          if (done) window.T.rig = window.T.frame;
+          if (done) window.T.rigs.push(window.T.frame);
           return done;
         });
       }
@@ -191,13 +205,14 @@ async function robot(page, until, { minutes = 4, weaken = false, slots = [1] } =
     await page.evaluate((b, ms) => window.hortelano.emulator?.press(b, 1, ms), button, Math.max(25, 120 / RATIO)).catch(() => {});
     await wait(Math.max(50, 240 / RATIO));
   }
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/fallo-${PORT}.png` });
   throw new Error(`el robot no llegó: ${JSON.stringify({ ...seen, last: await look(page) })}`);
 }
 
 // Los fotogramas en los que la prueba escribe en la RAM (tumbar a los propios) no salen del juego ni del
 // diario: el de la escritura y el siguiente no se comparan.
 const traceOf = (page) => page.evaluate(() => [...window.T.trace]
-  .filter(([f]) => window.T.rig === undefined || f < window.T.rig || f > window.T.rig + 1));
+  .filter(([f]) => !window.T.rigs.some((rig) => f >= rig && f <= rig + 1)));
 
 /** Mata la pestaña de golpe: el proceso de la página muere sin pagehide ni nada. */
 async function crash(page) {
@@ -250,8 +265,8 @@ async function mash(page, done) {
 const replaying = (page) => page.evaluate(() => !document.querySelector('#resume-banner').hidden);
 
 /** Vuelve a la partida y compara con lo que se vio. `stopEarly`: se corta a mitad de la repetición. */
-async function resume(game, page, before, { stopEarly = false, shot = null } = {}) {
-  const next = await newPage(game, { context: page.ctx });
+async function resume(game, page, before, { stopEarly = false, shot = null, handle = null } = {}) {
+  const next = await newPage(game, { context: page.ctx, handle });
   assert.ok(await visible(next, '#resume-go'), `sin aviso de combate a medias (${game.id} ${game.lang})`);
   assert.ok(!(await visible(next, '#play')), '«Jugar» no debe verse');
   const [saved] = await savedInfo(next);
@@ -311,6 +326,10 @@ const winRig = (page, game) => page.evaluate(({ party, slots }) => {
 
 // --- Casos ------------------------------------------------------------------------------------
 
+/** La última acción elegida antes de matar la pestaña va dentro del estado guardado. */
+const chosenInside = (r, seen) => assert.ok(r.saved.frame >= seen.last.lastConfirm - 2,
+  `el guardado (${r.saved.frame}) es anterior a la última elección (${seen.last.lastConfirm})`);
+
 async function full(game) {
   const out = { rom: `${game.id} ${game.lang}` };
   let page = await newPage(game);
@@ -323,21 +342,23 @@ async function full(game) {
   await crash(page);
   let r = await resume(game, page, before, { shot: `repeticion-${game.id}-${game.lang}` });
   out.golpe = r.report;
+  chosenInside(r, seen);
   page = r.page;
   assert.equal((await attemptOf(page, game)).attemptId, id, 'cambió el attempt_id');
   assert.equal(r.saved.attemptId, id);
   // 2. Turno entero con un Pokémon caído y su relevo, hasta el menú siguiente.
-  seen = await robot(page, (s, d) => d.switches > 0 && s.confirms >= 1 && s.choosing && s.frame - s.lastConfirm > 100, { weaken: true, minutes: 5 });
+  seen = await robot(page, (s, d) => d.newConfirms >= 1 && d.switchSinceConfirm && s.choosing && s.frame - s.lastConfirm > 100, { weaken: true, minutes: 6 });
   before = await traceOf(page);
   await crash(page);
   // 3. Se vuelve a matar a mitad de la repetición, y se sigue otra vez.
   r = await resume(game, page, before, { stopEarly: true });
   await crash(r.page);
   r = await resume(game, r.page, before);
-  out.relevo = { ...r.report, cambiosVistos: seen.switches };
+  out.relevo = { ...r.report, cambiosVistos: seen.switches, eleccionesNuevas: seen.newConfirms };
+  chosenInside(r, seen);
   page = r.page;
   // 4. Segundo plano: se escribe el diario en el acto; se mata estando oculta.
-  await robot(page, (s, d) => s.confirms >= 1 && d.hpSinceConfirm && s.frame - s.lastConfirm > 100);
+  seen = await robot(page, (s, d) => s.frame - s.lastConfirm > 100 && ((d.newConfirms >= 1 && d.hpSinceConfirm) || (d.newConfirms >= 3 && s.choosing)));
   await page.evaluate(() => {
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
     document.dispatchEvent(new Event('visibilitychange'));
@@ -347,6 +368,7 @@ async function full(game) {
   await crash(page);
   r = await resume(game, page, before);
   out.oculto = r.report;
+  chosenInside(r, seen);
   page = r.page;
   // 5. Se acaba de verdad y queda como un combate normal.
   await winRig(page, game);
@@ -453,8 +475,138 @@ async function cost() {
   return { cpu, ...out };
 }
 
+/** El Worker de verdad con su D1 local en una carpeta temporal (como scripts/test-marcador-e2e.mjs). */
+async function startWorker(port) {
+  const api = fileURLToPath(new URL('../services/ranking-api', import.meta.url)).replaceAll('\\', '/');
+  const wrangler = `${api}/node_modules/wrangler/bin/wrangler.js`;
+  const tmp = mkdtempSync(join(tmpdir(), 'medias-d1-')).replaceAll('\\', '/');
+  const env = { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false', WRANGLER_LOG_PATH: `${tmp}/logs` };
+  delete env.CLOUDFLARE_API_TOKEN;
+  delete env.CLOUDFLARE_ACCOUNT_ID;
+  execFileSync(process.execPath, [wrangler, 'd1', 'migrations', 'apply', 'hortelanos-daily-ranking', '--local', '--persist-to', tmp, '--config', `${api}/wrangler.toml`], { cwd: api, env, stdio: 'pipe' });
+  writeFileSync(`${tmp}/entry.js`, `import worker from '${api}/src/index.js';
+import { clearMarcadorCache } from '${api}/src/marcador.js';
+export default { fetch(request, env, ctx) { clearMarcadorCache(); return worker.fetch(request, env, ctx); } };
+`);
+  const child = spawn(process.execPath, [wrangler, 'dev', `${tmp}/entry.js`, '--config', `${api}/wrangler.toml`, '--local', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', String(port + 100), '--persist-to', tmp], { cwd: api, env, stdio: 'ignore' });
+  const origin = `http://127.0.0.1:${port}`;
+  const call = (path, init) => fetch(origin + path, init);
+  for (let i = 0; i < 200; i += 1) {
+    try { if ((await call('/health')).status === 200) break; } catch { /* aún no */ }
+    await wait(300);
+  }
+  const d1 = `${tmp}/v3/d1/miniflare-D1DatabaseObject`;
+  const file = readdirSync(d1).find((f) => f.endsWith('.sqlite') && f !== 'metadata.sqlite');
+  const log = [];
+  return {
+    log,
+    async forward(request, url) {
+      const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
+      try {
+        if (request.method() === 'OPTIONS') return await request.respond({ status: 204, headers: cors });
+        if (url.pathname.startsWith('/avatar/')) return await request.respond({ status: 404, headers: cors });
+        const body = request.method() === 'POST' ? request.postData() ?? (await request.fetchPostData()) : undefined;
+        const res = await call(url.pathname + url.search, { method: request.method(), body, headers: { 'content-type': 'application/json', 'cf-connecting-ip': '10.0.0.1' } });
+        const text = await res.text();
+        log.push({ path: url.pathname, status: res.status, body: body ? JSON.parse(body) : null, data: text });
+        return await request.respond({ status: res.status, contentType: 'application/json', headers: cors, body: text });
+      } catch { return undefined; }
+    },
+    get: async (path) => (await call(path)).json(),
+    sql(text) {
+      const db = new DatabaseSync(`${d1}/${file}`);
+      try {
+        db.exec('PRAGMA busy_timeout = 5000');
+        return /^\s*SELECT/i.test(text) ? db.prepare(text).all() : db.exec(text);
+      } finally { db.close(); }
+    },
+    stop() {
+      if (process.platform === 'win32') { try { execFileSync('taskkill', ['/F', '/T', '/PID', String(child.pid)], { stdio: 'ignore' }); } catch { /* ya no está */ } } else child.kill();
+    },
+  };
+}
+
 const CASES = {
   coste: cost,
+  /** La portada con el aviso, en cada ancho y en los dos idiomas. Comprueba que todo cabe. */
+  async capturas() {
+    const sizes = [[1149, 800], [1366, 768], [1440, 900], [390, 844, true], [360, 740, true], [844, 390, true]];
+    const out = {};
+    for (const lang of ['es', 'en']) {
+      const game = gameOf('dailycintia', lang);
+      const first = await left(game);
+      await crash(first);
+      for (const [w, h, touch = false] of sizes) {
+        const page = await newPage(game, { context: first.ctx, size: [w, h], touch });
+        await wait(1200);
+        for (const step of ['ask', 'sure']) {
+          if (step === 'sure') await click(page, '#resume-quit');
+          await wait(200);
+          const fit = await page.evaluate(() => {
+            const card = document.querySelector('.card-title').getBoundingClientRect();
+            const buttons = [...document.querySelectorAll('.resume button')].filter((b) => b.getClientRects().length);
+            return {
+              scroll: document.documentElement.scrollWidth - window.innerWidth,
+              fuera: buttons.filter((b) => { const r = b.getBoundingClientRect(); return r.left < card.left - 1 || r.right > card.right + 1 || (card.height && (r.bottom > card.bottom + 1 || r.top < card.top - 1)); }).length,
+              botones: buttons.length,
+              bajo: Math.round(Math.max(...buttons.map((b) => b.getBoundingClientRect().bottom)) - window.innerHeight),
+            };
+          });
+          assert.equal(fit.botones, 2, `${w} ${lang} ${step}`);
+          assert.ok(fit.scroll <= 0 && fit.fuera === 0, `no cabe a ${w}x${h} ${lang} ${step}: ${JSON.stringify(fit)}`);
+          out[`${w}x${h}-${lang}-${step}`] = fit.bajo;
+          if (SHOTS) await page.screenshot({ path: `${SHOTS}/medias-portada-${w}x${h}-${lang}${step === 'sure' ? '-rendirse' : ''}.png` });
+        }
+        await page.close();
+      }
+      await first.ctx.close();
+    }
+    return out;
+  },
+  /** Mismo intento de principio a fin; contado como rival pasadas 2 h y corregido al ganar. */
+  async marcador() {
+    const game = RED();
+    const handle = 'medias_prueba';
+    worker = await startWorker(Number(process.env.MEDIAS_WORKER_PORT || 8986));
+    try {
+      let page = await newPage(game, { handle });
+      await toBattle(game, page);
+      await robot(page, (s, d) => s.confirms >= 1 && d.hpSinceConfirm && s.frame - s.lastConfirm > 100);
+      const before = await traceOf(page);
+      const id = (await attemptOf(page, game)).attemptId;
+      await crash(page);
+      const date = new Intl.DateTimeFormat('en-CA').format(new Date());
+      const rows = () => worker.sql("SELECT attempt_id, result, opened_at FROM attempts WHERE game_id = 'dailyred'");
+      assert.deepEqual(rows().map((r) => [r.attempt_id, r.result]), [[id, null]]);
+      const counted = async () => {
+        const g = (await worker.get(`/marcador?date=${date}`)).games.dailyred;
+        return { fights: g.fights, rivals: g.rivals, players: g.players };
+      };
+      const recent = await counted();
+      worker.sql(`UPDATE attempts SET opened_at = opened_at - ${3 * 3600_000}`);
+      const old = await counted();
+      assert.deepEqual(old, { fights: 1, rivals: 1, players: 0 }, 'pasadas 2 h cuenta para el rival');
+      const r = await resume(game, page, before, { handle });
+      page = r.page;
+      await winRig(page, game);
+      await robot(page, (s) => s.state !== 'playing', { minutes: 6 });
+      await page.waitForFunction(() => document.querySelector('.app').dataset.state === 'title', { timeout: 30000 });
+      for (let i = 0; i < 60 && !worker.log.some((e) => e.path === '/win' && e.status === 200); i += 1) await wait(500);
+      const attempts = worker.log.filter((e) => e.path === '/attempt' && !e.body.check);
+      assert.deepEqual([...new Set(attempts.map((e) => e.body.attempt_id))], [id], 'un solo attempt_id');
+      const win = worker.log.find((e) => e.path === '/win');
+      assert.equal(win.body.attempt_id, id);
+      assert.equal(win.status, 200, win.data);
+      assert.deepEqual(rows().map((row) => [row.attempt_id, row.result]), [[id, 'won']]);
+      const after = await counted();
+      assert.deepEqual(after, { fights: 1, rivals: 0, players: 1 }, 'el marcador se corrige');
+      await page.ctx.close();
+      return { recienDejado: recent, pasadas2h: old, alGanar: after };
+    } finally {
+      worker.stop();
+      worker = null;
+    }
+  },
   async rendirse() {
     const game = RED();
     let page = await left(game);

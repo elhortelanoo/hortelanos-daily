@@ -1485,6 +1485,7 @@ html.fs-lock, html.fs-lock body { overflow: hidden; }
 .played-actions .button-card { margin-top: 0; }
 .played-versus { width: min(100%, 340px); }
 .played-versus .versus { padding: 8px 10px; }
+.played-versus .versus > .versus-verdict { margin-top: 10px; }
 
 .rank-dialog { max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); overflow: auto; width: min(92vw, 360px); }
 .rank-dialog-title { margin: 0 0 10px; font-size: 20px; line-height: 1.25; color: var(--gold); }

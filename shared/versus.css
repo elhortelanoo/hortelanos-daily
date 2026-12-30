@@ -1,12 +1,5 @@
 /* Caja «Tú contra Horte» (shared/versus.js), en el menú y en la pantalla de juego. */
-@font-face {
-  font-family: "Hortelano Numeros";
-  src: url("../shell/assets/fonts/numeros-Jersey10.woff2") format("woff2");
-  font-display: swap;
-  unicode-range: U+30-39;
-  size-adjust: 128%;
-}
-
+/* Los números: el menú declara «Hortelano Numeros»; en la pantalla de juego ya los trae «Pixelify Sans». */
 .num { font-family: "Hortelano Numeros", "Pixelify Sans", system-ui, sans-serif; }
 
 .versus {

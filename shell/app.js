@@ -53,13 +53,13 @@ import { initTransfer, transferOpen } from './transfer-ui.js';
 import { identityHelpOpen, initIdentityHelp, openIdentityHelp } from './identity-help.js';
 import { applyI18n, formatDate, lang, t, tData } from '../shared/i18n.js';
 import { mountLangSwitch } from '../shared/lang-switch.js';
+import { someWithoutLocale } from '../runner/pack-v2.js';
 
 window.__hortelanoShellReady = true;
 
 applyI18n();
 // Cambiar de idioma recarga: se vuelve al menú, sin la intro, con el mismo daily elegido.
 const langSwitch = mountLangSwitch(document.getElementById('lang-switch'), {
-  note: 'comun.battleNoteMenu',
   beforeReload: () => {
     try {
       sessionStorage.setItem(SKIP_BOOT_KEY, '1');
@@ -149,6 +149,11 @@ const LINES = [
 const dailyCard = createDailyCard({ fallbackSprite: (game) => { const spr = spriteFor(game); return spr.fallback || spr.animated; } });
 
 let games = [];
+/** Cambia la lista de dailies y, con ella, el aviso de que algún combate sigue en español. */
+function setGames(list) {
+  games = list;
+  langSwitch.showNote(someWithoutLocale(games, 'en') ? 'comun.battleNoteMenu' : null);
+}
 let catalogReady = false;
 let selected = 0;
 let booting = true;
@@ -1184,7 +1189,7 @@ async function installPendingPacks(pending) {
     for (const id of installed) updatedThisSession.add(id);
     const base = await loadCatalogFromFetch();
     const catalog = await enrichFromDesktop(base);
-    games = catalog.games;
+    setGames(catalog.games);
     catalogReady = true;
     renderList();
     return failureNotice(failed, (id) => games.find((g) => g.id === id)?.name, (err) => playerText(errorText(err)));
@@ -1598,14 +1603,14 @@ initProgressPanel({
 
 loadCatalogFromFetch()
   .then(async (catalog) => {
-    games = catalog.games;
+    setGames(catalog.games);
     catalogReady = true;
     restoreSelectedIndex();
     whenDesktopReady(800)
       .then(() => enrichFromDesktop({ games }))
       .then((enriched) => {
         if (!enriched?.games?.length) return;
-        games = enriched.games;
+        setGames(enriched.games);
         restoreSelectedIndex();
         if (shell.dataset.screen === 'menu') {
           renderList();

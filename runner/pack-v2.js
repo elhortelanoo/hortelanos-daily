@@ -70,6 +70,11 @@ export function packHasLocale(manifest, language) {
   return Boolean(own?.rom && own.symbols);
 }
 
+/** ¿Hay algún daily del catálogo sin ROM en ese idioma? Los que no tienen el pack leído no cuentan. */
+export function someWithoutLocale(games, language) {
+  return games.some(({ manifest }) => manifest && !packHasLocale(manifest, language));
+}
+
 /** El manifiesto con la ROM y los símbolos de ese idioma. Sin ellos en `locales`, el mismo manifiesto. */
 export function localizedManifest(manifest, language) {
   if (!packHasLocale(manifest, language)) return manifest;

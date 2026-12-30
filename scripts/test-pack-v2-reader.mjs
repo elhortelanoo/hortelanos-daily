@@ -545,6 +545,15 @@ await test('pack-loader: cada pieza falla por separado y sin lanzar; con un pack
 const EN_ROM = 'cd'.repeat(32);
 const TWO = { ...NEW.manifest, rom: { path: 'rom/nuevo.gba.gz', configMagic: 'M' }, locales: { en: { rom: 'rom/nuevo-en.gba.gz', symbols: 'archive/symbols-en.json' } } };
 
+await test('someWithoutLocale: el aviso del menú, solo si algún daily no trae ROM inglesa', () => {
+  const { locales, ...ONE } = TWO;
+  assert.ok(locales.en);
+  assert.equal(P.someWithoutLocale([{ manifest: TWO }, { manifest: TWO }], 'en'), false);
+  assert.equal(P.someWithoutLocale([{ manifest: TWO }, { manifest: ONE }], 'en'), true);
+  assert.equal(P.someWithoutLocale([{ manifest: TWO }, { manifest: null }], 'en'), false, 'un pack sin leer no cuenta');
+  assert.equal(P.someWithoutLocale([], 'en'), false);
+});
+
 await test('localizedManifest: cambia solo la ROM y los símbolos, y solo si el pack trae ese idioma', () => {
   const before = structuredClone(TWO);
   const en = P.localizedManifest(TWO, 'en');

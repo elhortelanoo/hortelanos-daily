@@ -10,3 +10,12 @@ Hora de Madrid. OK de Javier a las 12:29. Se apunta cada paso al terminarlo, sin
 - En marcha: 10 pasadas de cerrar y reabrir la app de escritorio con el PC cargado (paso 4).
 
 ## 1. Servidor
+- 12:32 · Copia completa hecha y comprobada (fuera del repo, con su punto de restauración). Versión activa del Worker para volver
+  atrás: `9e5314bd-429e-452f-b149-2f5dc71bb46e`. Pruebas del servidor en verde. Solo faltaba la 0011, ensayada antes sobre la copia.
+- 12:33 · Migración 0011 aplicada. `daily_wins`: 53 antes y 53 después. `device_identities`: 214 y 214.
+- 12:33 · Worker desplegado: `5e0ea0c1-d3c7-4cff-892f-1cd63c0baa67`, sin `REQUIRE_ATTEMPT_FROM`.
+- 12:35 · Los cuatro rankings (hoy, cinco fechas en total y de siempre) responden **idéntico** a antes de empezar. `/marcador` y
+  `/horte` responden, a cero. Los recuentos siguen en 53 y 214.
+
+## 2. Web
+- 12:35 · La web publicada hasta ahora funciona con el servidor nuevo: ranking de hoy e histórico, sin errores.

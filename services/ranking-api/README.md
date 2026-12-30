@@ -127,7 +127,7 @@ npm run admin:publicar-horte -- dailygold             # ensayo local
 npm run admin:publicar-horte -- dailygold --remote    # producción
 ```
 
-**Filas de D1 por combate** (`node scripts/medir-filas.mjs`, leídas / escritas): anónimo perdido 15 / 8; con `@` perdido 15 / 9 (14 / 13 la primera vez del `@`); con `@` ganado 34 / 25; borrar un intento viejo 4 / 1; `GET /marcador` sin caché con 300 combates abiertos 629 / 0. `/attempt/finish` lee además una fila por combate abierto en las últimas 2 h.
+**Filas de D1 por combate** (`node scripts/medir-filas.mjs`, leídas / escritas): anónimo perdido 14 / 8; con `@` perdido 14 / 9 (13 / 13 la primera vez del `@`); con `@` ganado 33 / 25; borrar un intento viejo 4 / 1; `GET /marcador` sin caché con 300 combates abiertos 629 / 0.
 
 ## Seguridad (ya en el Worker)
 

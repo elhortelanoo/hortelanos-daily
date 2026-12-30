@@ -489,8 +489,8 @@ async function handleWin(request, env, ctx) {
       }
       const entries = await listEntries(env.DB, gameId, playDate);
       const rank = entries.findIndex((e) => e.instagram === existingDevice.instagram) + 1;
-      // `day` only for launchers that send their fight (and null for Horte's).
-      const fought = attemptId ? await readAttempt(env.DB, gameId, playDate, 'daily', deviceId) : null;
+      // `day` only when this device has a fight (and null for Horte's).
+      const fought = await readAttempt(env.DB, gameId, playDate, 'daily', deviceId);
       const day = existingDevice.instagram === HORTE_HANDLE
         ? { day: null }
         : fought && { day: await dayStats(env.DB, gameId, playDate, 'daily') };
@@ -509,9 +509,10 @@ async function handleWin(request, env, ctx) {
     }
 
     const fight = await readAttempt(env.DB, gameId, playDate, 'daily', deviceId);
+    // Without `attempt_id` (the client lost it) the win belongs to the device's fight anyway.
     const close = fight && {
-      gameId, playDate, mode: 'daily', deviceId, attemptId, result: 'won', turns, rivalsDown, aliveCount,
-      token: newId(),
+      gameId, playDate, mode: 'daily', deviceId, attemptId: fight.attempt_id, result: 'won', turns, rivalsDown,
+      aliveCount, token: newId(),
     };
     if (!fight) {
       if (attemptId) return fail('attempt_missing', 409);
@@ -519,7 +520,7 @@ async function handleWin(request, env, ctx) {
       const from = String(env.REQUIRE_ATTEMPT_FROM || '').trim();
       if (DATE_RE.test(from) && playDate >= from) return fail('attempt_required', 409);
     } else {
-      if (fight.attempt_id !== attemptId) return fail('already_played', 409);
+      if (attemptId && fight.attempt_id !== attemptId) return fail('already_played', 409);
       if (fight.instagram === null) {
         // Counts on the scoreboard, but a fight started without @ does not enter the ranking.
         let { result } = fight;

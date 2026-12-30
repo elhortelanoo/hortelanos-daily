@@ -8,7 +8,7 @@
 
 import { ALLOWED_GAMES, expectedSeed } from './seed.js';
 import { clientIp } from './client-ip.js';
-import { addFightSql, UNFINISHED_AFTER_MS } from './counters.js';
+import { addFightSql } from './counters.js';
 import { HORTE_HANDLE } from './horte.js';
 import {
   ALIVE_RANGE, DEVICE_RE, GAME_RE, RATE, RIVALS_DOWN_RANGE, TURNS_RANGE, addUtcDays, fail, isAllowedPlayDate,
@@ -48,20 +48,18 @@ export async function readAttempt(db, gameId, playDate, mode, deviceId) {
 export async function dayStats(db, gameId, playDate, mode, cutStreak = 0) {
   const row = await db
     .prepare(
-      `SELECT streak, best_streak, wins, started,
-         (SELECT COUNT(*) FROM attempts INDEXED BY idx_attempts_open
-          WHERE opened_at > ?4 AND play_date = ?2 AND game_id = ?1 AND mode = ?3
-            AND result IS NULL AND counted = 1) AS unfinished
+      `SELECT streak, best_streak, wins, losses, lefts
        FROM battle_counters WHERE game_id = ?1 AND play_date = ?2 AND mode = ?3`,
     )
-    .bind(gameId, playDate, mode, Date.now() - UNFINISHED_AFTER_MS)
+    .bind(gameId, playDate, mode)
     .first();
   const wins = row?.wins || 0;
   return {
     streak: row?.streak || 0,
     best_streak: row?.best_streak || 0,
     wins,
-    fights: row ? Math.max(wins, row.started - row.unfinished) : 0,
+    // Finished fights only: the open ones are left to /marcador.
+    fights: wins + (row?.losses || 0) + (row?.lefts || 0),
     cut_streak: cutStreak,
   };
 }

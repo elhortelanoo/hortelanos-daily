@@ -133,7 +133,7 @@ test('/win with a fight: too_soon writes nothing, then counts once', () => scene
   const before = snapshot(query);
   assert.deepEqual(await call('/win', win('a', 'ana', { turns: 30 })), [409, { error: 'too_soon', retry_in: 18 }]);
   assert.deepEqual(await call('/win', win('a', 'ana', { attempt_id: tryId('z') })), [409, { error: 'already_played' }]);
-  assert.deepEqual(await call('/win', win('a', 'ana', { attempt_id: undefined })), [409, { error: 'already_played' }]);
+  assert.deepEqual(await call('/win', win('a', 'ana', { attempt_id: undefined })), [409, { error: 'too_soon', retry_in: 18 }]);
   assert.deepEqual(await call('/win', win('b', 'beto')), [409, { error: 'attempt_missing' }]);
   assert.deepEqual(snapshot(query), before);
 
@@ -154,6 +154,40 @@ test('/win with a fight: too_soon writes nothing, then counts once', () => scene
   const [, finished] = await call('/attempt/finish', finish('a', 'lost'));
   assert.equal(finished.result, 'won');
   assert.ok(!JSON.stringify([body, retry, finished]).includes('pc-a'));
+}));
+
+test('/win without attempt_id (lost by the client) is judged with the fight of the device', () => scene(async ({ call, query, at }) => {
+  const lost = (who, ig) => win(who, ig, { attempt_id: undefined });
+  await call('/attempt', fight('a', { instagram: 'ana' }));
+  await call('/attempt', fight('b'));
+  await call('/attempt', fight('c', { instagram: 'carla' }));
+  await call('/attempt/finish', finish('c', 'lost'));
+  at('12:00:05');
+  const before = snapshot(query);
+  assert.deepEqual(await call('/win', lost('a', 'ana')), [409, { error: 'too_soon', retry_in: 25 }]);
+  assert.deepEqual(snapshot(query), before);
+  assert.deepEqual(await call('/win', lost('c', 'carla')), [409, { error: 'attempt_closed' }]);
+  const [anonymous, answer] = await call('/win', lost('b', 'beto'));
+  assert.deepEqual([anonymous, answer.error, answer.day.wins], [409, 'attempt_anonymous', 1]);
+
+  at('12:00:30');
+  const [status, body] = await call('/win', lost('a', 'ana'));
+  assert.equal(status, 201, JSON.stringify(body));
+  assert.deepEqual(body.day, { streak: 0, best_streak: 1, wins: 2, fights: 3, cut_streak: 0 });
+  assert.deepEqual(query('SELECT instagram, verified FROM daily_wins'), [{ instagram: 'ana', verified: 1 }]);
+  assert.deepEqual(query(`SELECT result FROM attempts WHERE device_id = '${pc('a')}'`), [{ result: 'won' }]);
+  const [again, retry] = await call('/win', lost('a', 'ana'));
+  assert.deepEqual([again, retry.already, retry.day.wins], [200, true, 2]);
+  assert.equal(counters(query).wins, 2);
+}));
+
+test('day.fights counts finished fights only; /marcador also counts the ones left open', () => scene(async ({ call, at }) => {
+  await call('/attempt', fight('open'));
+  at('15:00:00');
+  await call('/attempt', fight('a'));
+  assert.equal((await call('/attempt/finish', finish('a', 'lost')))[1].day.fights, 1);
+  const [, marcador] = await call(`/marcador?date=${DAY}`);
+  assert.equal(marcador.games.dailygold.fights, 2);
 }));
 
 test('/win: anonymous and closed fights are not ranked', () => scene(async ({ call, query, at }) => {

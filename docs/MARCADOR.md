@@ -48,6 +48,7 @@ Un dato imposible queda en null, nunca rechaza (`turns` 1–300, `rivals_down` 0
 - Sin intento: 404 `attempt_missing`. Otro `attempt_id`: 409 `already_played`.
 - `won` solo vale para intentos anónimos y para el Modo Chill; en un daily con @: 409 `use_win`.
 - `day` = `{ streak, best_streak, wins, fights, cut_streak }`: el daily y el modo de ese intento tras sumar.
+  `fights` = victorias + derrotas + abandonos de ese día: los combates sin acabar no entran (en `/marcador` sí).
   `cut_streak` es la racha que corta una victoria (0 si no). En los intentos de Horte, `day: null`.
 
 ## POST /win
@@ -58,7 +59,8 @@ Admite además `rivals_down` y `attempt_id`. Orden:
    - no hay y no viene `attempt_id`: launcher antiguo, **se acepta como antes** (salvo `REQUIRE_ATTEMPT_FROM`,
      variable apagada: con fecha `AAAA-MM-DD`, desde ese `play_date` responde 409 `attempt_required`);
    - no hay y viene `attempt_id`: 409 `attempt_missing`;
-   - otro `attempt_id`: 409 `already_played`;
+   - viene un `attempt_id` distinto: 409 `already_played`;
+   - hay intento y no viene `attempt_id` (el cliente lo perdió): se trata con ese intento, igual que si viniera;
    - anónimo: se cierra como ganado (cuenta en el marcador) y 409 `attempt_anonymous`, con `day`;
    - ya cerrado: 409 `attempt_closed`;
    - abierto hace menos de 30 s: 409 `too_soon` con `retry_in` (segundos). **No cierra nada**: el cliente reintenta;

@@ -4,6 +4,7 @@
 // combate se sustituyen AQUÍ, interceptando esos dos módulos: en el juego no hay ningún atajo.
 // Necesita puppeteer-core y Chrome:  npm i --no-save puppeteer-core ; CHROME_PATH=<chrome> npm run test:intentos-browser
 // Con INTENTOS_SHOTS=<carpeta> guarda además las capturas. INTENTOS_SOLO=<texto> corre solo los que lo lleven.
+// INTENTOS_PARTE=1/3 corre un caso de cada tres: con otro INTENTOS_TEST_PORT, las partes van a la vez.
 import puppeteer from 'puppeteer-core';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -19,6 +20,8 @@ const BASE = `http://localhost:${PORT}`;
 const SHOTS = process.env.INTENTOS_SHOTS || null;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const ONLY = process.env.INTENTOS_SOLO || '';
+const [PART, PARTS] = (process.env.INTENTOS_PARTE || '1/1').split('/').map(Number);
+let turn = 0;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const SIZES = {
@@ -168,6 +171,8 @@ async function session({ size = 'pc', lang = 'es', handle = 'me.player', orderTi
 
 async function test(name, options, fn) {
   if (ONLY && !name.includes(ONLY)) return;
+  turn += 1;
+  if (turn % PARTS !== PART % PARTS) return;
   const s = await session(options);
   try {
     await fn(s);

@@ -25,14 +25,15 @@ export function madridDay(now = new Date()) {
 /** Primer día que aún no se puede practicar: hoy, aquí o en España, el que vaya más atrasado. */
 export const firstClosedDay = (now = new Date()) => earliest([today(now), madridDay(now)]);
 
-/** ¿Es la semilla de un día sin pasar? `clocks`: la hora del aparato y, si se sabe, la de verdad. Puro. */
-export function isClosedSeed(seed, { seedFor, clocks }) {
+/** Las semillas de los días sin pasar. `clocks`: la hora del aparato y, si se sabe, la de verdad. Puro. */
+export function closedSeeds({ seedFor, clocks }) {
+  const seeds = new Set();
   const end = addDays(latest(clocks.map((now) => today(now))), DAYS_AHEAD);
-  for (let date = earliest(clocks.map(firstClosedDay)); date <= end; date = addDays(date, 1)) {
-    if (seedFor(date) === seed) return true;
-  }
-  return false;
+  for (let date = earliest(clocks.map(firstClosedDay)); date <= end; date = addDays(date, 1)) seeds.add(seedFor(date));
+  return seeds;
 }
+
+export const isClosedSeed = (seed, options) => closedSeeds(options).has(seed);
 
 const limited = (request, init) => request(init.url, { method: init.method, cache: 'no-store', signal: AbortSignal.timeout(TIMEOUT_MS) });
 

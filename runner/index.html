@@ -133,7 +133,13 @@
                   <button class="button button-quiet button-card" id="share-card" type="button" hidden data-i18n="runner.shareCard">Tarjeta para compartir</button>
                   <button class="button button-quiet button-card" id="versus-open" type="button" hidden data-i18n="marcador.vsTitulo">Tú contra Horte</button>
                 </div>
+                <button class="button button-quiet button-card" id="random-more" type="button" hidden data-i18n="runner.randomMore">¿Quieres más? Combate al azar</button>
                 <div class="played-versus" id="played-versus" hidden></div>
+              </div>
+              <div class="practice-end" id="practice-end" hidden>
+                <p class="played-result" id="practice-end-text" role="status"></p>
+                <button class="button button-play" id="random-again" type="button" data-i18n="runner.randomAgain">Otro combate</button>
+                <button class="button button-quiet" id="practice-back" type="button" data-i18n="runner.practiceBack">Volver al daily</button>
               </div>
               <p class="card-note" id="practice-note" hidden data-i18n="runner.practiceNote">Partida de práctica: no se guardan los resultados.</p>
             </div>
@@ -218,6 +224,10 @@
 
     <section class="archive" id="archive" aria-label="Equipos pasados" data-i18n-attr="aria-label:runner.pastTeams" hidden>
       <h2 class="guide-heading" data-i18n="runner.pastTeams">Equipos pasados</h2>
+      <div class="archive-random">
+        <button class="button button-run" id="random-fight" type="button" data-i18n="runner.randomFight">Combate al azar</button>
+        <p data-i18n="runner.randomNote">Un equipo nuevo cada vez, sin límite. No cuenta para nada.</p>
+      </div>
       <p class="archive-lead" data-i18n="runner.archiveLead">El equipo de hoy solo está en el emulador de arriba. Aquí puedes ver y practicar con fechas ya cerradas (hasta ayer). Esas partidas no gastan el intento diario ni guardan resultado.</p>
       <div class="archive-controls">
         <label class="archive-date-label" for="archive-date" data-i18n="runner.archiveDate">Fecha</label>

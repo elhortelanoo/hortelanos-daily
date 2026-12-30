@@ -44,6 +44,7 @@
     "test:history-legacy": "node scripts/test-history-legacy.mjs",
     "test:mixed-history": "node scripts/test-mixed-history.mjs",
     "test:sw-browser": "node scripts/test-sw-browser.mjs",
+    "test:sw-publish-browser": "node scripts/test-sw-publish-browser.mjs",
     "test:hof-browser": "node scripts/test-hof-loading-browser.mjs",
     "test:dex-todos": "node scripts/test-dex-todos.mjs",
     "test:dex-todos-browser": "node scripts/test-dex-todos-browser.mjs",
@@ -75,8 +76,9 @@
     "test:order-tip": "node scripts/test-order-tip.mjs",
     "test:campamento": "node scripts/test-campamento.mjs",
     "test:play-gate": "node scripts/test-play-gate.mjs",
-    "test:practice": "node scripts/test-practice-guard.mjs",
+    "test:practice": "node scripts/test-practice-guard.mjs && node scripts/test-random-battle.mjs",
     "test:practice-browser": "node scripts/test-practice-browser.mjs",
+    "test:random-browser": "node scripts/test-random-browser.mjs",
     "test:medias": "node scripts/test-medias.mjs",
     "test:medias-browser": "node scripts/test-medias-browser.mjs"
   },

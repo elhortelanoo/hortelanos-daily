@@ -6,7 +6,11 @@
  * localhost. Necesita Chrome y puppeteer-core (npm i --no-save puppeteer-core); no forma parte de
  * `npm test`.
  *
- *   node scripts/verify-battle-end.mjs [juego ...] [--cases natural,win,lose,half] [--times N]
+ *   node scripts/verify-battle-end.mjs [juego ...] [--cases natural,win,lose,half] [--times N] [--throttle N] [--slow-save MS]
+ *
+ * --throttle N  (con «win») frena la CPU N veces (CDP) cuando solo queda un rival: un PC muy lento. Desde ahí
+ *               no se muestrea (para no competir por el saveState) y se exige que el final quede guardado.
+ * --slow-save MS  lo mismo sin depender del equipo: cada saveState tarda además MS desde ese momento.
  *
  * Casos:
  *   natural  sin tocar nada: lo que salga.
@@ -33,6 +37,9 @@ const games = args.length ? args : ['dailygold', 'dailyred', 'dailysteven', 'dai
 const FIRST = Number(option('--day', '0')); // para probar otros días
 const RATIO = Number(option('--ratio', '5')); // avance rápido del emulador, solo aquí (la web va a x2)
 const SHOTS = option('--shots', null); // carpeta donde dejar capturas, para depurar
+const THROTTLE = Number(option('--throttle', '0'));
+const SLOW_SAVE = Number(option('--slow-save', '0'));
+const SLOW = THROTTLE || SLOW_SAVE;
 const PORT = Number(process.env.VERIFY_PORT || 8873);
 // VERIFY_ROOT: probar otra copia del repo (p. ej. un commit fijo mientras se trabaja en esta).
 const ROOT = process.env.VERIFY_ROOT
@@ -75,7 +82,10 @@ async function install({ symbols, slots, rig, battleMons, monBytes }) {
   const raw = emu().saveState.bind(emu());
   let chain = Promise.resolve();
   emu().saveState = () => {
-    const next = chain.then(() => raw());
+    const next = chain.then(async () => {
+      if (window.slowSave) await new Promise((r) => { setTimeout(r, window.slowSave); });
+      return raw();
+    });
     chain = next.catch(() => {});
     return next;
   };
@@ -252,6 +262,7 @@ async function fight(browser, game, rig, day) {
     let rescue = 0;
     let previous = '';
     const end = Date.now() + minutes * 60000;
+    let throttled = false;
     for (let n = 0; Date.now() < end; n += 1) {
       const state = await page.evaluate(() => document.querySelector('.app').dataset.state);
       if (state !== 'playing') break;
@@ -268,7 +279,7 @@ async function fight(browser, game, rig, day) {
       }
       await page.evaluate((b, ms) => window.hortelano.emulator?.press(b, 1, ms), button, Math.max(25, 120 / RATIO)).catch(() => {});
       await wait(Math.max(50, 240 / RATIO));
-      if (n % 3) continue;
+      if (n % 3 || throttled) continue;
       const t1 = Date.now();
       const s = await page.evaluate(() => (window.hortelano.emulator ? window.verify.sample() : null))
         .catch((err) => { if (SHOTS) console.log(err.message); return null; });
@@ -280,6 +291,11 @@ async function fight(browser, game, rig, day) {
       // Antes del combate los equipos rivales aún no están creados.
       if (!s || !s.rivals) continue;
       samples.push(s);
+      if (SLOW && s.down >= 5) {
+        if (THROTTLE) await (await page.createCDPSession()).send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });
+        if (SLOW_SAVE) await page.evaluate((ms) => { window.slowSave = ms; }, SLOW_SAVE);
+        throttled = true;
+      }
       // Solo lo que cambia cuando pasa algo de verdad en el combate.
       const now = JSON.stringify([s.ownHp, s.rivalHp, s.turns, s.counter]);
       still = now === previous ? still + 1 : 0;
@@ -287,7 +303,8 @@ async function fight(browser, game, rig, day) {
       if (s.down !== s.counter) lag += 1;
       else if (lag) { lags.push(lag); lag = 0; }
     }
-    await wait(1500);
+    // Con la CPU frenada, lo que tarde en guardarse tiene margen de sobra.
+    await wait(SLOW ? 8000 : 1500);
     const saved = await page.evaluate((key) => {
       window.verify.stop();
       const h = JSON.parse(localStorage.getItem(key) || 'null');
@@ -348,7 +365,9 @@ try {
           out.seconds = Math.round((Date.now() - t0) / 1000);
           // Bien si terminó en combate y lo guardado es lo que se veía en la RAM.
           // La última muestra puede ser de justo antes de los últimos golpes: por eso «al menos».
-          const ok = out.end === 'battle' && out.fight && out.fight.rivals >= out.last?.counter
+          const ok = SLOW
+            ? out.result === 'won' && out.fight?.rivals === 6 && out.fight.turns >= 1 && out.final?.turns === out.fight.turns
+            : out.end === 'battle' && out.fight && out.fight.rivals >= out.last?.counter
             && (out.result === 'won'
               ? out.fight.rivals === 6 && out.fight.turns >= 1 && out.fight.alive >= 1 && out.fight.alive <= 6
                 && (out.final === null || out.final.vivos === null

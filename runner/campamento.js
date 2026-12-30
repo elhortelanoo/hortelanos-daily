@@ -27,7 +27,8 @@ export const CAMP_LAYERS = Object.fromEntries(['escena', 'frente', 'atlas', 'esp
     var reduce = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
     var estrellas = []; for (var i = 0; i < 46; i++) estrellas.push([Math.round(azar(4, 545)), Math.round(azar(3, 178)), azar(0, 6.28), azar(.05, .16)]);
     var FW = 22, FHh = 46, llama = new Float32Array(FW * FHh);
-    var tinte = document.createElement('canvas'); tinte.width = tinte.height = 64; var tg = tinte.getContext('2d');
+    // Algún rival pasa de 64 de alto (Steven lleva el contorno del pelo): el lienzo tiene que dar para él entero.
+    var tinte = document.createElement('canvas'); tinte.width = 64; tinte.height = 72; var tg = tinte.getContext('2d');
 
     function medir() {
       var cw = cv.parentNode.offsetWidth, ch = cv.parentNode.offsetHeight; if (!cw || !ch) return;
@@ -90,8 +91,8 @@ export const CAMP_LAYERS = Object.fromEntries(['escena', 'frente', 'atlas', 'esp
       if (S.rival && op.conRival !== false) {
         var rw = S.rival.width, rh = S.rival.height, rx = FX + 26, ry = 353 - rh;
         g.fillStyle = 'rgba(4,2,16,.5)'; g.fillRect(rx + 14, 350, rw - 24, 3); g.fillRect(rx + 18, 353, rw - 32, 1);
-        tg.globalCompositeOperation = 'source-over'; tg.clearRect(0, 0, 64, 64); tg.drawImage(S.rival, 0, 0);
-        tg.globalCompositeOperation = 'source-atop'; var q = tg.createLinearGradient(0, 0, 60, 0); q.addColorStop(0, 'rgba(255,130,40,.34)'); q.addColorStop(.5, 'rgba(60,30,110,.12)'); q.addColorStop(1, 'rgba(20,20,90,.42)'); tg.fillStyle = q; tg.fillRect(0, 0, 64, 64);
+        tg.globalCompositeOperation = 'source-over'; tg.clearRect(0, 0, 64, tinte.height); tg.drawImage(S.rival, 0, 0);
+        tg.globalCompositeOperation = 'source-atop'; var q = tg.createLinearGradient(0, 0, 60, 0); q.addColorStop(0, 'rgba(255,130,40,.34)'); q.addColorStop(.5, 'rgba(60,30,110,.12)'); q.addColorStop(1, 'rgba(20,20,90,.42)'); tg.fillStyle = q; tg.fillRect(0, 0, 64, tinte.height);
         g.drawImage(tinte, 0, 0, rw, rh, rx, ry, rw, rh);
       }
       var col = ['#7a1420', '#c8321e', '#f26a1b', '#ffb52e', '#ffe98a'];

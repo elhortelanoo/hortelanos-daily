@@ -36,6 +36,14 @@ async function snapshotFromEmulator(emu) {
   return unwrapSaveState(new Uint8Array(await state.arrayBuffer()));
 }
 
+/**
+ * Lo más que se espera al save state del final antes de cerrar el emulador o de enviar el resultado sin
+ * sus datos. Cubre el peor caso: una lectura anterior colgada y dos intentos del final (3 s cada uno).
+ * En un equipo normal el final llega mucho antes y no se espera nada.
+ */
+export const CLOSE_WAIT_MS = 10_000;
+const FINAL_TRIES = 2;
+
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 // El emulador no admite dos save states a la vez: uno de los dos no responde nunca. Las lecturas de una misma
@@ -145,16 +153,20 @@ export function createHistoryRecorder({
     const syms = await symbols();
     const layout = battleEndLayout(reader, syms, manifest);
     if (!layout || getEmulator() !== emu) return null;
-    let mem;
-    try {
-      // Con tiempo límite: si el emulador se cierra a mitad del save state y este no responde,
-      // la captura no debe quedarse colgada (bloquearía idle()).
-      mem = await inTurn(emu, async () => snapshotMemory(emu), finalTimeoutMs);
-    } catch (err) {
-      console.warn('Historial: no se pudo leer el final del combate', err);
-      return null;
+    // La copia sale de este emulador: vale aunque su partida se haya cerrado mientras llegaba (PC lento).
+    let mem = null;
+    for (let attempt = 0; !mem && attempt < FINAL_TRIES && getEmulator() === emu; attempt++) {
+      try {
+        // Con tiempo límite: si el emulador se cierra a mitad del save state y este no responde,
+        // la captura no debe quedarse colgada (bloquearía idle()). Un save state anterior que siga
+        // colgado puede quedarse con la respuesta de este: por eso se pide una segunda vez.
+        mem = await inTurn(emu, async () => snapshotMemory(emu), finalTimeoutMs);
+      } catch (err) {
+        console.warn('Historial: no se pudo leer el final del combate', err);
+      }
     }
-    if (getEmulator() !== emu) return null;
+    const current = getEmulator();
+    if (!mem || (current && current !== emu)) return null; // con otra partida ya en marcha no se toca nada
     await capturing.get(slot(date, mode))?.catch(() => null);
     let final = null;
     if (won) {
@@ -323,7 +335,7 @@ export function createHistoryRecorder({
      * curso del equipo y del final de esa fecha, y devuelve { team, turns, aliveCount, rivals }.
      * Todo null si el historial está desactivado o el dato no está o no es fiable.
      */
-    async winData(date, { timeoutMs = 5000 } = {}) {
+    async winData(date, { timeoutMs = CLOSE_WAIT_MS } = {}) {
       const empty = { team: null, turns: null, aliveCount: null, rivals: null };
       if (!enabled) return empty;
       try {
@@ -349,7 +361,7 @@ export function createHistoryRecorder({
      * Resumen del combate de esa fecha y modo, ganado o perdido: espera (con tope, sin lanzar
      * nunca) a la lectura en curso y devuelve { turns, aliveCount, rivals }, null en lo que falte.
      */
-    async fightData(date, mode = MODE_DAILY, { timeoutMs = 5000 } = {}) {
+    async fightData(date, mode = MODE_DAILY, { timeoutMs = CLOSE_WAIT_MS } = {}) {
       const empty = { turns: null, aliveCount: null, rivals: null };
       if (!enabled) return empty;
       try {
@@ -370,6 +382,11 @@ export function createHistoryRecorder({
       let timer;
       await Promise.race([job, new Promise((resolve) => { timer = setTimeout(resolve, timeoutMs); })]);
       clearTimeout(timer);
+    },
+
+    /** Antes de cerrar el emulador: que el final del combate en curso termine de leerse (con tope). */
+    async beforeClose(date, mode = MODE_DAILY, { timeoutMs = CLOSE_WAIT_MS } = {}) {
+      await settled([`final:${slot(date, normalizeMode(mode))}`], timeoutMs);
     },
 
     /** Espera a que terminen las lecturas en curso, sin empezar ninguna (tests y cierre). */

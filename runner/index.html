@@ -53,10 +53,16 @@
     </div>
 
     <section class="console" id="console" aria-label="Juego" data-i18n-attr="aria-label:runner.gameRegion">
-      <!-- Dentro de la consola para que también se vea en pantalla completa. -->
-      <div class="slow-note speed-note" id="speed-note" role="status" hidden>
-        <p data-i18n="runner.speedNote">Este dispositivo no llega a x2: sigues a velocidad normal</p>
-        <button class="slow-note-close" id="speed-note-close" type="button" aria-label="Cerrar aviso" data-i18n-attr="aria-label:runner.closeNotice">✕</button>
+      <!-- Dentro de la consola para que también se vea en pantalla completa. Los avisos se apilan. -->
+      <div class="float-notes">
+        <div class="slow-note speed-note" id="net-note" role="status" hidden>
+          <p id="net-note-text"></p>
+          <button class="slow-note-close" id="net-note-close" type="button" aria-label="Cerrar aviso" data-i18n-attr="aria-label:runner.closeNotice">✕</button>
+        </div>
+        <div class="slow-note speed-note" id="speed-note" role="status" hidden>
+          <p data-i18n="runner.speedNote">Este dispositivo no llega a x2: sigues a velocidad normal</p>
+          <button class="slow-note-close" id="speed-note-close" type="button" aria-label="Cerrar aviso" data-i18n-attr="aria-label:runner.closeNotice">✕</button>
+        </div>
       </div>
 
       <!-- Avisos del ranking (runner/ranking-run.js): nunca bloquean ni tapan el juego. -->

@@ -27,6 +27,8 @@ Hora de Madrid. OK de Javier a las 12:29. Se apunta cada paso al terminarlo, sin
 - 12:36 · hortelanos-rooms #13: «semilla común» relanzada y en verde; fusionada en `main` (500ba8e). 12:37 · lanzados los cuatro
   `release-room` (borradores).
 - 13:02 · Los cuatro borradores creados y verificados: `SHA256SUMS` correcto y las ocho ROM iguales a la tabla.
+- 13:22 · Borradores de Red, Gold y Cintia jugados enteros en local, en español y en inglés (ganar, perder y Chill), sin red.
+- 13:23 · Publicados `dailyred-v0.3.1` y `dailygold-v0.2.1`. `publish-pack` en seco: los dos bien.
 
 ## 4. App de escritorio (cerrar y reabrir)
 - 12:32–12:55 · 10 pasadas con el PC cargado: 9 limpias. En la otra el robot se quedó atascado dentro del combate, antes de
@@ -35,3 +37,5 @@ Hora de Madrid. OK de Javier a las 12:29. Se apunta cada paso al terminarlo, sin
   no guardar lo último. La app lo recupera de su copia en disco, que tiene las claves en otro orden: **mismos datos, bytes
   distintos**. No se pierde nada. Prueba nueva en `test-history-recorder.mjs` (copia atrasada o ausente). La comprobación mira
   ahora los datos, y se repiten las 10 pasadas.
+- 13:22 · Segunda tanda de 10: 9 limpias, y en la otra el robot perdió el combate. En dos pasadas se dio el caso real (cierre a la
+  fuerza con la copia del navegador atrasada) y la app recuperó todo. Tercera tanda en marcha, con el robot corregido.

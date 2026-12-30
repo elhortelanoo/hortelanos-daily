@@ -21,7 +21,7 @@ export default {
   buscandoNotas: 'Looking for notes on GitHub…',
   sinNotasCargadas: 'No notes loaded yet. Open the menu on desktop to check GitHub.',
   sinNotas: 'No notes for this release.',
-  notasIdioma: 'Release notes come from GitHub and are in Spanish.',
+  notasIdioma: 'Release notes come from GitHub. Some are only in Spanish.',
   creditos: 'Credits: {list}',
   sinUpdates: 'Desktop · updates unavailable',
   packsAlDia: 'Desktop v{v} · packs up to date',

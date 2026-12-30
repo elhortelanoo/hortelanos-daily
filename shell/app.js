@@ -954,7 +954,9 @@ function notesForDisplay(raw) {
     .filter((line) => !CREDIT_LINE.test(line))
     .join('\n')
     .trim();
-  const match = text.match(/##\s*Novedades\s*\n([\s\S]*?)(?=\n##\s|$)/i);
+  // Desde la 3.4.0 las notas del launcher traen también la parte en inglés.
+  const match = (lang() === 'es' ? null : text.match(/##\s*What['’]s new\s*\n([\s\S]*?)(?=\n##\s|$)/i))
+    ?? text.match(/##\s*Novedades\s*\n([\s\S]*?)(?=\n##\s|$)/i);
   if (match) {
     text = match[1].trim();
   } else {
@@ -1057,7 +1059,7 @@ function paintChangelogModal() {
     return;
   }
 
-  // Las notas las escribe quien publica, en español: en inglés se avisa.
+  // Las notas las escribe quien publica y no siempre están en inglés: se avisa.
   if (lang() !== 'es') {
     const p = document.createElement('p');
     p.className = 'changelog-credits';

@@ -1,13 +1,21 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import worker from '../src/index.js';
+import currentWorker from '../src/index.js';
 import { clearMarcadorCache } from '../src/marcador.js';
+
+// Shared by every harness of a test file: the rate limiter lives in the Worker module.
+let ips = 0;
+const nextIp = () => {
+  ips += 1;
+  return `10.${(ips >> 16) & 255}.${(ips >> 8) & 255}.${ips & 255}`;
+};
 
 /**
  * Runs the real Worker against in-memory SQLite (same queries as D1).
  * `upTo` applies only the migrations up to that number; `migrate()` applies the rest later.
+ * `worker` swaps in another build of the Worker (the migration test runs the previous one).
  */
-export function createHarness(extraEnv = {}, { upTo = Infinity } = {}) {
+export function createHarness(extraEnv = {}, { upTo = Infinity, worker = currentWorker } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   clearMarcadorCache();
   // Every migration, in order (new ones are picked up without editing this list).
@@ -56,14 +64,12 @@ export function createHarness(extraEnv = {}, { upTo = Infinity } = {}) {
       };
     },
   };
-  let ip = 0;
   const call = async (pathname, body) => {
     // A fresh IP per call: these tests are about rules, not about the soft rate limiter.
-    ip += 1;
     const response = await worker.fetch(new Request('https://ranking.test' + pathname, {
       method: body ? 'POST' : 'GET',
       body: body ? JSON.stringify(body) : undefined,
-      headers: { 'content-type': 'application/json', 'cf-connecting-ip': `192.0.2.${ip % 250}` },
+      headers: { 'content-type': 'application/json', 'cf-connecting-ip': nextIp() },
     }), { DB, ...extraEnv });
     return [response.status, await response.json()];
   };
@@ -71,6 +77,13 @@ export function createHarness(extraEnv = {}, { upTo = Infinity } = {}) {
   const raw = (pathname) => worker.fetch(new Request('https://ranking.test' + pathname, {
     headers: { 'cf-connecting-ip': '198.51.100.7' },
   }), { DB });
+  // Status and exact body text of a GET, each from its own address.
+  const text = async (pathname) => {
+    const response = await worker.fetch(new Request('https://ranking.test' + pathname, {
+      headers: { 'cf-connecting-ip': nextIp() },
+    }), { DB, ...extraEnv });
+    return [response.status, await response.text()];
+  };
   // Seed rows the API can't create (wins on past days).
   const exec = (sql) => sqlite.exec(sql);
   // Read rows straight from the database (to check what was stored).
@@ -80,7 +93,7 @@ export function createHarness(extraEnv = {}, { upTo = Infinity } = {}) {
     .prepare(`EXPLAIN QUERY PLAN ${sql.replace(/\?\d+/g, '?')}`)
     .all()
     .map((row) => row.detail);
-  return { call, raw, exec, query, plan, sqlLog, migrate, close: () => sqlite.close() };
+  return { call, raw, text, DB, exec, query, plan, sqlLog, migrate, close: () => sqlite.close() };
 }
 
 /**

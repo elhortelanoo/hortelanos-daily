@@ -268,7 +268,12 @@ export async function handleAttempt(request, env, ctx, identity) {
     }
 
     if (instagram) {
-      const claimed = await identity.claimIdentity(db, { deviceId, instagram, day: utcToday() });
+      const claim = () => identity.claimIdentity(db, { deviceId, instagram, day: utcToday() });
+      // The same request sent twice can collide on the first @: the second try finds it set.
+      const claimed = await claim().catch((err) => {
+        if (/UNIQUE|constraint/i.test(String(err?.message || err))) return claim();
+        throw err;
+      });
       if (!claimed.ok) return identity.identityErrorResponse(claimed);
     }
 

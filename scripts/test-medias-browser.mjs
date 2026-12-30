@@ -591,12 +591,12 @@ const CASES = {
       await winRig(page, game);
       await robot(page, (s) => s.state !== 'playing', { minutes: 6 });
       await page.waitForFunction(() => document.querySelector('.app').dataset.state === 'title', { timeout: 30000 });
-      for (let i = 0; i < 60 && !worker.log.some((e) => e.path === '/win' && e.status === 200); i += 1) await wait(500);
+      for (let i = 0; i < 60 && !worker.log.some((e) => e.path === '/win' && e.status === 201); i += 1) await wait(500);
       const attempts = worker.log.filter((e) => e.path === '/attempt' && !e.body.check);
       assert.deepEqual([...new Set(attempts.map((e) => e.body.attempt_id))], [id], 'un solo attempt_id');
       const win = worker.log.find((e) => e.path === '/win');
       assert.equal(win.body.attempt_id, id);
-      assert.equal(win.status, 200, win.data);
+      assert.equal(win.status, 201, win.data);
       assert.deepEqual(rows().map((row) => [row.attempt_id, row.result]), [[id, 'won']]);
       const after = await counted();
       assert.deepEqual(after, { fights: 1, rivals: 0, players: 1 }, 'el marcador se corrige');

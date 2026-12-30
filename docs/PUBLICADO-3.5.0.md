@@ -37,3 +37,6 @@ OK de Javier a las 18:41 para el servidor y la web. El launcher no se publica to
 
 ## 6. Launcher — sin publicar
 - Rama `lanzador-3.5.0`, PR #66 en borrador: versión 3.5.0 y notas en español e inglés. 44 grupos de pruebas en verde. Sin etiqueta ni release: espera a que Javier pruebe el combate a medias en su móvil.
+
+## 7. Launcher — publicación (OK de Javier a las 19:06)
+- 19:08 · PR #66 fusionada en `web` con la CI en verde (7b42476). Etiqueta `v3.5.0` en ese commit; compilando el borrador.

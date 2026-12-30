@@ -64,6 +64,19 @@ export function packSpriteSet(manifest) {
   return typeof set === 'string' && set ? set : null;
 }
 
+/** ¿Trae el pack la ROM en ese idioma? (`locales`; la española es siempre `rom.path`). */
+export function packHasLocale(manifest, language) {
+  const own = isPackV2(manifest) && Object.hasOwn(manifest.locales ?? {}, language) ? manifest.locales[language] : null;
+  return Boolean(own?.rom && own.symbols);
+}
+
+/** El manifiesto con la ROM y los símbolos de ese idioma. Sin ellos en `locales`, el mismo manifiesto. */
+export function localizedManifest(manifest, language) {
+  if (!packHasLocale(manifest, language)) return manifest;
+  const { rom, symbols } = manifest.locales[language];
+  return { ...manifest, rom: { ...manifest.rom, path: rom }, archive: { ...manifest.archive, symbols } };
+}
+
 /** Referencia del pack que se guarda en cada día del historial: nunca datos, solo de qué pack salen. */
 export function packRef(manifest, namesHash = null) {
   if (!isPackV2(manifest) || typeof manifest.id !== 'string' || typeof manifest.contentVersion !== 'string') return null;
@@ -98,9 +111,10 @@ const byGame = new Map();
  * Apunta un pack v2 ya leído. `names` es el contenido de archive/names-es.json, `namesHash` el
  * SHA-256 de sus bytes, `baseUrl` la carpeta del pack (para resolver sus imágenes) y `ui` lo que
  * el lanzador leyó de `manifest.ui`: { bossImage: URL, hofRoom: { path: URL, width, height } }.
+ * `localeRoms`: SHA-256 de sus ROM en otros idiomas; un día jugado con cualquiera es del mismo pack.
  * Devuelve la entrada, o null si el manifiesto no es v2.
  */
-export function registerPack({ manifest, symbols = null, names = null, namesHash = null, ui = null, baseUrl = null }) {
+export function registerPack({ manifest, symbols = null, localeRoms = [], names = null, namesHash = null, ui = null, baseUrl = null }) {
   if (!isPackV2(manifest) || typeof manifest.id !== 'string') return null;
   const rom = typeof symbols?.romSha256 === 'string' && SHA256_RE.test(symbols.romSha256) ? symbols.romSha256 : null;
   const entry = {
@@ -117,7 +131,7 @@ export function registerPack({ manifest, symbols = null, names = null, namesHash
     ref: packRef(manifest, namesHash),
   };
   byGame.set(entry.game, entry);
-  if (rom) byRom.set(rom, entry);
+  for (const sha of [rom, ...localeRoms]) if (SHA256_RE.test(sha ?? '')) byRom.set(sha, entry);
   return entry;
 }
 

@@ -540,6 +540,55 @@ await test('pack-loader: cada pieza falla por separado y sin lanzar; con un pack
   } finally { console.warn = quiet; }
 });
 
+// ---------------------------------------------------------------------------- ROM en otros idiomas
+
+const EN_ROM = 'cd'.repeat(32);
+const TWO = { ...NEW.manifest, rom: { path: 'rom/nuevo.gba.gz', configMagic: 'M' }, locales: { en: { rom: 'rom/nuevo-en.gba.gz', symbols: 'archive/symbols-en.json' } } };
+
+await test('localizedManifest: cambia solo la ROM y los símbolos, y solo si el pack trae ese idioma', () => {
+  const before = structuredClone(TWO);
+  const en = P.localizedManifest(TWO, 'en');
+  assert.deepEqual(en, { ...TWO, rom: { ...TWO.rom, path: 'rom/nuevo-en.gba.gz' }, archive: { ...TWO.archive, symbols: 'archive/symbols-en.json' } });
+  assert.deepEqual(TWO, before, 'el manifiesto del pack no se toca');
+  assert.equal(P.packHasLocale(TWO, 'en'), true);
+  for (const [manifest, language] of [[TWO, 'es'], [TWO, 'toString'], [NEW.manifest, 'en'], [v1('dailygold'), 'en'],
+    [{ ...TWO, manifestVersion: undefined }, 'en'], [{ ...TWO, locales: { en: { rom: 'rom/x.gz' } } }, 'en']]) {
+    assert.equal(P.localizedManifest(manifest, language), manifest, 'el mismo objeto');
+    assert.equal(P.packHasLocale(manifest, language), false);
+  }
+});
+
+await test('pack-loader: las ROM de los dos idiomas son el mismo pack, y un día de cualquiera se ve igual', async () => {
+  const symbolsEn = { ...NEW.symbols, romSha256: EN_ROM };
+  const loader = (files) => async (url) => {
+    const body = files[new URL(url).pathname.split('/dailynuevo/')[1]];
+    const bytes = body instanceof Uint8Array ? body : new TextEncoder().encode(JSON.stringify(body ?? null));
+    return { ok: body !== undefined, status: body === undefined ? 404 : 200, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) };
+  };
+  const files = { 'archive/symbols.json': NEW.symbols, 'archive/symbols-en.json': symbolsEn, 'archive/names-es.json': NAMES_BYTES };
+  const manifest = { ...TWO, ui: undefined };
+  const entry = await loadPackV2({ manifest, packBase: 'https://x.test/games/dailynuevo', fetchFn: loader(files) });
+  assert.equal(entry.rom, NEW_ROM);
+  assert.equal(P.packForRom(NEW_ROM), entry);
+  assert.equal(P.packForRom(EN_ROM), entry);
+  assert.equal(RV.variantInfo(EN_ROM, 'uno')?.label, 'Equipo uno');
+  for (const pack of [entry.ref, undefined]) {
+    const [es, en] = [NEW_ROM, EN_ROM].map((rom) => teamView(day({ rom, pack }), manifest));
+    assert.deepEqual(en, es);
+    assert.ok(en.every((mon) => mon.sprite));
+  }
+  // Si faltan los símbolos ingleses, el pack español se carga igual.
+  P.forgetPacks();
+  const quiet = console.warn;
+  console.warn = () => {};
+  try {
+    const { 'archive/symbols-en.json': _, ...onlyEs } = files;
+    const spanish = await loadPackV2({ manifest, packBase: 'https://x.test/games/dailynuevo', fetchFn: loader(onlyEs) });
+    assert.equal(P.packForRom(NEW_ROM), spanish);
+    assert.equal(P.packForRom(EN_ROM), null);
+  } finally { console.warn = quiet; }
+});
+
 // ---------------------------------------------------------------------------- los packs v1 siguen igual
 
 await test('games/: sin registrar ningún pack, los turnos salen del manifiesto y los símbolos reales', () => {

@@ -12,8 +12,8 @@ export default {
   closeNotice: 'Close notice',
   orderTitle: 'Who goes first?',
   orderText: 'You can reorder your team before the battle.',
-  orderPokemon: 'POKéMON', // como en el menú de la ROM, que está en español
-  orderSwitch: 'CAMBIAR',
+  orderPokemon: 'POKéMON', // como en el menú de la ROM
+  orderSwitch: 'SWITCH', // solo con la ROM en inglés; con la española se queda el CAMBIAR del HTML
   orderOk: 'Got it',
   orderNever: 'Don\'t show again',
   gameRegion: 'Game',

@@ -59,6 +59,7 @@ window.__hortelanoShellReady = true;
 applyI18n();
 // Cambiar de idioma recarga: se vuelve al menú, sin la intro, con el mismo daily elegido.
 const langSwitch = mountLangSwitch(document.getElementById('lang-switch'), {
+  note: 'comun.battleNoteMenu',
   beforeReload: () => {
     try {
       sessionStorage.setItem(SKIP_BOOT_KEY, '1');

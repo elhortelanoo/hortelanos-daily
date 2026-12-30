@@ -207,7 +207,7 @@ const FAMILIES = new Set(['pokefirered', 'hol-expansion']);
 /**
  * Comprobaciones de un pack v2 (docs/PACK-V2.md, «Validacion de un pack v2»). Las de version,
  * lanzador, protocolo, adapters y SHA de la ROM ya las hizo checkPack.
- * @param {object} p.v2 { schema, files: Set<string> (rutas dentro del zip), names: object|null, spriteSets: string[] }
+ * @param {object} p.v2 { schema, files: Set<string> (rutas dentro del zip), names: object|null, spriteSets: string[], locales: { [idioma]: { rom, romSha, symbols } } }
  */
 function checkPackV2({ manifest, symbols, v2, errors, warnings, notes }) {
   if (!v2) { errors.push('Faltan los datos de comprobacion de un pack v2 (esquema, archivos, nombres).'); return; }
@@ -235,6 +235,7 @@ function checkPackV2({ manifest, symbols, v2, errors, warnings, notes }) {
   // Todo lo que el manifiesto nombra tiene que estar en el zip, dentro de la carpeta del pack.
   const refs = [
     ['rom.path', manifest.rom?.path], ['archive.symbols', manifest.archive?.symbols], ['archive.names', manifest.archive?.names],
+    ...Object.entries(manifest.locales ?? {}).flatMap(([code, l]) => [[`locales.${code}.rom`, l?.rom], [`locales.${code}.symbols`, l?.symbols]]),
     ['ui.bossImage', manifest.ui?.bossImage], ['ui.hofRoom', manifest.ui?.hofRoom],
     ...(manifest.rival?.variants ?? []).map((v) => [`rival.variants[${v?.id}].stamp.image`, v?.stamp?.image]),
   ];
@@ -242,6 +243,15 @@ function checkPackV2({ manifest, symbols, v2, errors, warnings, notes }) {
     if (rel === undefined) continue;
     if (!isPackRelPath(rel)) fail(`${what}: ruta no valida dentro del pack: ${JSON.stringify(rel)}.`);
     else if (!v2.files.has(rel)) fail(`${what} apunta a ${rel}, que no esta en el zip.`);
+  }
+
+  // Las ROM de otros idiomas: con sus dos archivos, sus símbolos y la misma firma de configuración.
+  for (const [code, paths] of Object.entries(manifest.locales ?? {})) {
+    const own = v2.locales?.[code];
+    if (!own?.rom) { fail(`locales.${code}: no se pudo leer la ROM (${paths?.rom}).`); continue; }
+    if (own.symbols?.romSha256 !== own.romSha) fail(`locales.${code}: romSha256 de ${paths.symbols} (${own.symbols?.romSha256}) no es el de su ROM (${own.romSha}).`);
+    for (const key of need) if (!Number.isInteger(own.symbols?.[key])) fail(`locales.${code}: ${paths.symbols} no declara ${key} (numero entero).`);
+    if (!manifest.rom?.configMagic || !own.rom.includes(manifest.rom.configMagic)) fail(`locales.${code}: la ROM no lleva la firma ${manifest.rom?.configMagic}.`);
   }
 
   if (!isNamesTable(v2.names)) fail('archive/names-es.json no es una tabla de nombres (species, moves e items como objetos id -> nombre).');
@@ -332,26 +342,35 @@ export function loadPack(dir) {
   const manifest = readJson(join(dir, 'game.manifest.json'));
   const symbolsPath = join(dir, 'archive', 'symbols.json');
   const symbols = existsSync(symbolsPath) ? readJson(symbolsPath) : null;
+  const readRom = (path) => {
+    const raw = readFileSync(path);
+    const isGz = raw[0] === 0x1f && raw[1] === 0x8b;
+    return isGz ? gunzipSync(raw) : raw;
+  };
   let romSha = null;
   const romPath = manifest.rom?.path ? join(dir, manifest.rom.path) : null;
-  if (romPath && existsSync(romPath)) {
-    const raw = readFileSync(romPath);
-    const isGz = raw[0] === 0x1f && raw[1] === 0x8b;
-    romSha = sha256(isGz ? gunzipSync(raw) : raw);
-  }
+  if (romPath && existsSync(romPath)) romSha = sha256(readRom(romPath));
   const files = new Set(listFiles(dir));
+  const locales = {};
+  for (const [code, paths] of Object.entries(manifest.locales ?? {})) {
+    const own = { rom: null, romSha: null, symbols: null };
+    const has = (rel) => isPackRelPath(rel) && files.has(rel);
+    try { if (has(paths?.rom)) { own.rom = readRom(join(dir, paths.rom)); own.romSha = sha256(own.rom); } } catch { own.rom = null; }
+    try { if (has(paths?.symbols)) own.symbols = readJson(join(dir, paths.symbols)); } catch { own.symbols = null; }
+    locales[code] = own;
+  }
   let names = null;
   const namesRel = manifest.archive?.names;
   if (isPackRelPath(namesRel) && files.has(namesRel)) {
     try { names = JSON.parse(readFileSync(join(dir, namesRel), 'utf8')); } catch { names = null; }
   }
-  return { manifest, symbols, romSha, files, names };
+  return { manifest, symbols, romSha, files, names, locales };
 }
 
 /** Datos que checkPack necesita de un pack v2 y que no salen del zip: el esquema y lo que conoce el lanzador. */
 export async function loadV2Context(pack) {
   const [{ SPRITE_SETS }] = await Promise.all([import('../runner/front-sprites.js')]);
-  return { schema: readJson(join(ROOT, 'docs', 'pack-v2.schema.json')), files: pack.files, names: pack.names, spriteSets: Object.keys(SPRITE_SETS) };
+  return { schema: readJson(join(ROOT, 'docs', 'pack-v2.schema.json')), files: pack.files, names: pack.names, locales: pack.locales, spriteSets: Object.keys(SPRITE_SETS) };
 }
 
 // ---------- tablas de nombres de versiones anteriores ----------

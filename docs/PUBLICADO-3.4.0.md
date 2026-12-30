@@ -49,7 +49,9 @@ Hora de Madrid. OK de Javier a las 12:29. Se apunta cada paso al terminarlo, sin
 - 13:57 · Aclarado: no era la app. La ventana acaba siempre en la dirección correcta; era la herramienta de pruebas, que se
   enganchaba mientras la ventana cambiaba de página. Repitiendo ese paso: 8 fallos de 10 antes de corregir la prueba y 0 de 10
   después, con la misma app. (Aquí se apuntó antes, por error, que era un fallo de la app.) Cuarta tanda completa en marcha.
+- 14:15 · Cuarta tanda completa: 10 de 10 limpias, con el PC cargado. Una incluyó un cierre a la fuerza y se recuperó todo.
 
 ## 5. Lanzador 3.4.0
 - 13:59 · PR #64 (versión y notas) abierta contra `web`; pruebas web en verde. No se etiqueta hasta tener 10 de 10 en el punto 4.
 - Ensayo de la actualización de la portable con la 3.3.0 oficial y datos aparte (hacia la 3.3.1): bien, con historial y estadísticas idénticos.
+- 14:16 · PR #64 fusionada con la CI en verde (8daeaf0); 40 pruebas de Rust en verde. Etiqueta `v3.4.0` en ese commit; compilando el borrador.

@@ -16,19 +16,21 @@ Diseño y contrato: `docs/MARCADOR.md`. Nada de esto está desplegado; producci�
 - Javier: probarlo con `npm run probar:marcador` y decidir cuándo publicar ([PUBLICAR-3.4.0.md](PUBLICAR-3.4.0.md)).
 
 ## Rivales tumbados: combates reales (`scripts/verify-battle-end.mjs`)
-El robot juega con los PS de un bando a 1; compara el contador con los PS en memoria y con lo guardado en el historial.
+En «win» el robot deja a los rivales a 1 PS y debilitados, y repone los PS propios; en «lose», los propios a 1. Compara el
+contador con los PS en memoria y con lo guardado en el historial.
 
-| ROM | Rivales | Derrota: guardado = memoria | Victoria |
+| ROM | Rivales | Derrota: guardado = memoria | Victoria entera: guardado |
 |---|---|---|---|
-| Red | 6 | sí (0 y 2 tumbados) | sí, 6 de 6 |
-| Gold | 6 | sí (2) | vista hasta 5; la entera, con la lectura anterior, llegó a 6 en memoria |
-| Steven (doble) | 6 (3 y 3) | sí (1) | vista hasta 5 |
-| Cintia | 6 | sí (3) | vista hasta 5 |
+| Red | 6 | sí (0, 1 y 2 tumbados) | 6 de 6 (4 turnos, 4 en pie) |
+| Gold | 6 | sí (2) | 6 de 6 (14 turnos, 3 en pie) |
+| Steven (doble) | 6 (3 y 3) | sí (1 y 5) | 6 de 6 (16 turnos, 6 en pie) |
+| Cintia | 6 | sí (3 y 5) | 6 de 6 (40 turnos, 6 en pie) |
 
 - Al acabar, el juego ya ha borrado los equipos rivales: queda el contador, que es lo que se usa.
 - En Steven la segunda lista de rivales es una copia vieja: cuentan los PS más bajos de cada Pokémon.
-- Sin terminar: una victoria entera con el código final en Gold, Steven y Cintia (el robot se atasca en los menús). Si al ganar no se
-  leyera 6, el dato queda en null y no se enseña.
+- Durante la animación de un debilitado el contador va unas muestras por detrás de los PS; luego coinciden.
+- Si el robot pide un `saveState` a la vez que el historial, uno se queda colgado hasta un minuto y el historial da la lectura
+  por perdida (`fight: null`). El robot ya los pide de uno en uno.
 
 ## Decisiones
 - `marcador-maqueta.png` no está en Descargas: se sigue el estilo del menú.

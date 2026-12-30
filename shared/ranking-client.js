@@ -171,6 +171,18 @@ export async function fetchAllTimeRanking(gameId = '') {
   });
 }
 
+/** «Pokédex de todos» de un daily: agregados hasta ayer. Solo se guarda en caché si llega bien. */
+export async function fetchPokedex(gameId) {
+  const config = await loadConfig();
+  if (!apiBase(config)) return { ok: false, disabled: true, error: 'ranking_disabled' };
+  return cached(cacheKey('pokedex', gameId), async () => {
+    const result = await request(`/pokedex?${new URLSearchParams({ game: gameId })}`);
+    if (!result.ok) return result;
+    if (!Array.isArray(result.data?.species)) return { ok: false, error: 'bad_response' };
+    return { ok: true, data: result.data };
+  });
+}
+
 /** Player card: wins, rank, streaks and history (newest first). */
 export async function fetchPlayer(handle, gameId = '') {
   const config = await loadConfig();

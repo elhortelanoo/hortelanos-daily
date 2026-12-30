@@ -30,6 +30,15 @@ Diseño y contrato: `docs/MARCADOR.md`. Nada de esto está desplegado; producci�
 - El resultado se guarda en cuanto se ve (`attempts.mark`) y se completa después; si la página se cierra, al volver sale (desde el menú, sin turnos ni equipo).
 - En móvil horizontal, las notas del ranking no salen sobre el juego: aparecen al volver a la portada.
 
+- Sin red en todo el combate, la victoria no cuenta y se avisa (regla de Javier). Si lo que falla es el servidor (5xx), sí entra.
+- El primer resultado gana también en `/win`: un intento ya cerrado como perdido o abandonado no se convierte en victoria.
+- Traspaso del @ a mitad de pelea: la victoria se guarda en el sitio nuevo, con el mismo `attempt_id`.
+
+## Revisión (subagente en Opus que no escribió el código)
+Encontró 2 fallos graves y 7 menores; arreglados con test: fuga de Horte en `/stats/pokemon`, victoria perdida con el servidor caído,
+traspaso a mitad de pelea, @ cambiado sin respuesta, dos `/win` a la vez, `check` de un @ ajeno, lecturas repetidas de `/marcador`,
+caducidad en hora local, página restaurada tras «Salir» y una prueba debilitada.
+
 ## Filas de D1 por combate (medidas en local, leídas / escritas)
 - Sin @, perdido: 14 / 8. Con @, perdido: 14 / 9 (13 / 13 la primera vez del @). Con @, ganado: 33 / 25 (un launcher antiguo ya gastaba 23 / 16).
 - Borrado posterior: 4 / 1 por intento. `/marcador` con 300 abiertos: 629 / 0, y 0 / 0 desde la caché.

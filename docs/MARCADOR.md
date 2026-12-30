@@ -122,5 +122,7 @@ Ninguna respuesta nueva distingue un día de otro en Daily Cintia.
   Envía `/attempt` al empezar el combate y reintenta (2, 4, 8, 10, 10… s y al volver la red) mientras dure; no bloquea.
 - Al acabar: con @, `/win` con `attempt_id`; sin @ o Modo Chill, `/attempt/finish`. Lo que falle por red, 5xx, 429,
   `too_soon` o `conflict` queda guardado y se reintenta, también al volver a abrir el menú o el daily.
+- Si el servidor contesta con un 5xx a `/attempt` y ninguno llega a confirmarse, la victoria va a `/win` sin `attempt_id`: un fallo
+  nuestro no cuesta la victoria. Si solo falló la red, `attempt_missing`: no cuenta y se avisa.
 - Servidor sin `/attempt` (404 `not_found`): todo como antes de la 3.4.0, `/win` sin `attempt_id`.
 - Prácticas, equipos pasados y simulaciones no envían nada.

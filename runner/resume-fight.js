@@ -9,7 +9,7 @@ import { loadResumeRoms, sha256Hex } from './resume-roms.js';
 import { createFightSaver, gunzip, readState } from './fight-saver.js';
 import { createInputGate } from './order-tip.js';
 import { MODE_DAILY, MODE_LLORON } from './game-mode.js';
-import { pendingOf } from './history.js';
+import { dayOf } from './history.js';
 
 const MODES = [MODE_DAILY, MODE_LLORON];
 const LOCATE_EVERY_MS = 500;
@@ -24,11 +24,12 @@ export function savedProblem({ record, gameId, date, mode, lang, romSha, attempt
   if (record.mode !== mode) return 'modo';
   if (record.lang !== lang) return 'idioma';
   if (!roms[record.romSha] || (romSha && record.romSha !== romSha)) return 'rom';
-  if (!attempt?.attemptId || attempt.attemptId !== record.attemptId) return 'intento';
-  if (attempt.result) return 'intento-acabado';
-  if (mode === MODE_DAILY) {
-    if (stats?.pending !== date || stats.lastPlayed === date) return 'pendiente';
-  } else if (pendingOf(history, mode)?.date !== date) return 'pendiente';
+  // Si el navegador se apagó de golpe puede faltar el intento (o el pendiente): se reponen con lo guardado.
+  // Lo que no puede haber es un resultado, ni un intento distinto.
+  const known = attempt ?? record.attempt;
+  if (!record.attemptId || known?.attemptId !== record.attemptId) return 'intento';
+  if (attempt?.result) return 'intento-acabado';
+  if ((mode === MODE_DAILY && stats?.lastPlayed === date) || (history?.days && dayOf(history, date, mode))) return 'resultado';
   if (![record.seed, record.frame, record.wins, record.battles].every(Number.isInteger)) return 'datos';
   if (typeof record.id !== 'string' || typeof record.sha !== 'string' || !(record.state instanceof Uint8Array)) return 'datos';
   return null;
@@ -60,7 +61,7 @@ function supported(locks) {
  * @param {(found: object) => void} deps.onSurrender  «Rendirme», ya confirmado
  */
 export function createResumeFight({
-  gameId, attempt, symbols, emulator, onResume, onSurrender,
+  gameId, attempt, symbols, emulator, onResume, onSurrender, onRestore = () => {},
   saved = createSavedFights(), locks = globalThis.navigator?.locks ?? null, roms = loadResumeRoms,
 }) {
   const enabled = supported(locks) && saved.available;
@@ -141,6 +142,7 @@ export function createResumeFight({
           console.warn(`partida a medias descartada: ${problem}`); // i18n-ok: consola
           void saved.remove(key);
         } else {
+          onRestore(found.record);
           offers.set(mode, found);
           keep.add(mode);
         }
@@ -271,7 +273,7 @@ export function createResumeFight({
             if (!entry?.attemptId || entry.result) return null;
             return {
               gameId, date: run.date, mode: run.mode, lang: run.lang, romSha: run.romSha,
-              attemptId: entry.attemptId, wins: run.wins, battles: run.battles,
+              attemptId: entry.attemptId, attempt: entry, wins: run.wins, battles: run.battles,
             };
           },
         });

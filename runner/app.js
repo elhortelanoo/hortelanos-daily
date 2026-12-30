@@ -28,7 +28,7 @@ import { isExpansionPack, isPackV2, localizedManifest, packHasLocale } from './p
 import { loadPackV2 } from './pack-loader.js';
 import { prefetchNames, useNamesDisk } from './names-cache.js';
 import { createCardTrigger } from './card-trigger.js';
-import { dayOf, historyKeyFor } from './history.js';
+import { dayOf, historyKeyFor, pendingOf } from './history.js';
 import { loadHistory, attachTeam } from './history-store.js';
 import { hallOfFame, winFinal } from './hall-of-fame.js';
 import { cardModel, renderShareCard, downloadCard, CARD_W, CARD_H } from './share-card.js';
@@ -214,6 +214,7 @@ const resume = createResumeFight({
   emulator: () => emu,
   onResume: (found) => resumeRun(found),
   onSurrender: (found) => giveUp(found.record.date, found.record.mode, 'left'),
+  onRestore: (record) => restoreStarted(record),
 });
 
 // Mientras se genera un equipo pasado no se puede empezar una partida (runner/play-gate.js).
@@ -711,6 +712,14 @@ function updateCountdown() {
 setInterval(() => {
   if (countdownReady({ state: app.dataset.state, stats, manifest })) updateCountdown();
 }, 1000);
+
+/** El combate guardado consta como empezado, aunque el navegador se apagara antes de escribirlo. */
+let bootStats = null;
+function restoreStarted({ date, mode, attempt }) {
+  if (attempt) ranking.restore(attempt);
+  if (mode === MODE_DAILY) markBattleStarted(bootStats, date);
+  else if (!pendingOf(loadHistory(), mode)) historyRecorder?.onBattleStarted({ date, mode });
+}
 
 /** «Seguir el combate»: la misma partida, con el estado guardado. */
 let toResume = null; // lo recoge el siguiente startRun
@@ -1700,6 +1709,7 @@ async function boot() {
   } catch { /* se verán con las tablas legadas o con «#id» */ }
   // Antes de dar nada por abandonado: ¿hay un combate de hoy que se pueda seguir?
   const bootDate = today();
+  bootStats = loadedStats;
   const keep = await resume.boot({ date: bootDate, lang: lang(), stats: loadedStats, history: readHistory() });
   stats = keep.has(MODE_DAILY) ? loadedStats : settleAbandonedGame(loadedStats);
   // Una partida de lloron dejada a medias también gasta el intento de ese modo ese día.

@@ -197,13 +197,17 @@ await test('validación: cada campo que no cuadra la descarta', () => {
     [{ romSha: 'f'.repeat(64) }, 'rom'], [{ record: recordOf({ romSha: 'x' }) }, 'rom'],
     [{ attempt: null }, 'intento'], [{ attempt: { attemptId: 'otro' } }, 'intento'],
     [{ attempt: { attemptId: 'i1', result: { outcome: 'left' } } }, 'intento-acabado'],
-    [{ stats: { pending: null } }, 'pendiente'], [{ stats: { pending: '2026-11-02', lastPlayed: '2026-11-02' } }, 'pendiente'],
+    [{ stats: { pending: '2026-11-02', lastPlayed: '2026-11-02' } }, 'resultado'],
+    [{ history: { days: { '2026-11-02': { result: 'lost' } } } }, 'resultado'],
+    [{ attempt: null, record: recordOf({ attempt: { attemptId: 'otro' } }) }, 'intento'],
     [{ record: recordOf({ wins: '3' }) }, 'datos'], [{ record: recordOf({ state: 'abc' }) }, 'datos'], [{ record: recordOf({ sha: null }) }, 'datos'],
   ];
   for (const [over, reason] of cases) assert.equal(savedProblem(context(over)), reason, reason);
   const chill = { mode: 'lloron', record: recordOf({ mode: 'lloron' }), stats: {} };
-  assert.equal(savedProblem(context({ ...chill, history: { pendings: { lloron: { date: '2026-11-02' } } } })), null);
-  assert.equal(savedProblem(context({ ...chill, history: { pendings: {} } })), 'pendiente');
+  assert.equal(savedProblem(context({ ...chill, history: { days: {} } })), null);
+  assert.equal(savedProblem(context({ ...chill, history: { days: { '2026-11-02#lloron': { result: 'won' } } } })), 'resultado');
+  const lost = { attempt: null, stats: { pending: null }, record: recordOf({ attempt: { attemptId: 'i1' } }) };
+  assert.equal(savedProblem(context(lost)), null, 'navegador apagado antes de escribir el intento');
 });
 
 await test('estado dañado: ni el SHA-256, ni el fotograma, ni la semilla, ni el combate pueden fallar', async () => {

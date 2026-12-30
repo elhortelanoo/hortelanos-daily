@@ -260,6 +260,11 @@ async function resume(game, page, before, { stopEarly = false, shot = null } = {
   // Del estado guardado hasta lo último visto antes, todo igual.
   const wanted = before.filter(([f]) => f > saved.frame && after.has(f) && f <= end);
   const bad = wanted.filter(([f, sig]) => after.get(f) !== sig);
+  if (bad.length && process.env.MEDIAS_LOG) {
+    const at = bad[0][0];
+    const old = new Map(before);
+    for (let f = at - 3; f <= at + 3; f += 1) console.log('  fotograma', f, 'guardado', saved.frame, '| antes', old.get(f), '| ahora', after.get(f));
+  }
   assert.equal(bad.length, 0, `${bad.length} fotogramas distintos de ${wanted.length}; el primero ${bad[0]?.[0]}: ${bad[0]?.[1]} / ${after.get(bad[0]?.[0])}`);
   const beforeEnd = before.at(-1)[0];
   assert.ok(wanted.length >= Math.min(beforeEnd - saved.frame, 30) * 0.9, `solo se compararon ${wanted.length} fotogramas (${saved.frame}→${beforeEnd}, fin ${end})`);
@@ -520,14 +525,28 @@ const CASES = {
     try {
       browser = await launch();
       let page = await left(game, { context: browser.defaultBrowserContext() });
+      // Chrome escribe localStorage a disco con retraso (hasta un minuto): aquí se pierden el pendiente y el
+      // intento, como al quedarse sin batería, y se reponen con lo guardado en IndexedDB.
+      await wait(1000);
+      const lost = await attemptOf(page, game);
       const before = await traceOf(page);
       const pid = browser.process().pid;
       if (process.platform === 'win32') execFileSync('taskkill', ['/F', '/T', '/PID', String(pid)], { stdio: 'ignore' });
       else browser.process().kill('SIGKILL');
       await wait(2000);
       browser = await launch();
+      if (process.env.MEDIAS_LOG) {
+        const probe = await newPage(game, { context: browser.defaultBrowserContext() });
+        console.log('  tras matar Chrome', JSON.stringify({
+          stats: await statsOf(probe, game), attempt: await attemptOf(probe, game), saved: await savedInfo(probe),
+          journal: await probe.evaluate(() => Object.keys(localStorage).join()),
+        }));
+        await probe.close();
+      }
       const r = await resume(game, { ctx: browser.defaultBrowserContext() }, before);
       page = r.page;
+      assert.equal((await attemptOf(page, game)).attemptId, lost.attemptId, 'mismo attempt_id');
+      assert.equal((await statsOf(page, game)).pending !== null, true);
       await browser.close();
       return { chromeMuerto: r.report };
     } finally {

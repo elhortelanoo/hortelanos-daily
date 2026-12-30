@@ -72,6 +72,10 @@ Luego el cliente tendría que enviar header `x-hortelano-submit` (aún no cablea
 | GET | `/stats/today[?date=]` | Victorias del día por ROM y jugadores distintos |
 | GET | `/poll/current` | Encuesta abierta (o la última cerrada) con recuentos |
 | POST | `/vote` | Votar en la encuesta abierta (un voto por dispositivo y por `@`) |
+| POST | `/attempt` | Empezar un combate (diario o Modo Chill); 30/min por IP con `/attempt/finish` |
+| POST | `/attempt/finish` | Cómo acabó (`lost`, `left`, `won`); la victoria diaria con `@` va por `/win` |
+| GET | `/marcador?date=` | Marcador del día e histórico por daily y modo (caché de 60 s) |
+| GET | `/horte?game=&date=` | Tú contra Horte: si ha jugado y, cuando se publica, cómo le fue |
 
 Contrato completo (ejemplos, errores y qué tiene que hacer el cliente): [`docs/RANKING-SERVIDOR-FUNCIONES.md`](../../docs/RANKING-SERVIDOR-FUNCIONES.md).
 
@@ -109,6 +113,21 @@ Body `/win`:
 `turns` (1–300), `alive_count` (0–6), `team` (6 ids internos de especie de la ROM) y `rival_variant` son **opcionales**. Un valor fuera de rango se guarda como `NULL` (o se ignora, en `team`) y la victoria se acepta igual. Un reenvío de la misma victoria rellena las métricas vacías, pero nunca cambia las ya guardadas.
 
 `rival_variant` es la variante del rival de ese día: en Daily Steven `aura` o `blasco`, y en Daily Cintia `dp`, `pt` o `new`. Daily Gold y Daily Red no tienen variante. Cualquier otro valor se guarda como `NULL`, y en los días de evento de Cintia siempre es `NULL`. **Ninguna respuesta de la API la devuelve**: solo se guarda en `daily_wins.rival_variant`.
+
+## Intentos, marcador y Tú contra Horte (3.4.0)
+
+Contrato completo (cuerpos, respuestas y errores): [`docs/MARCADOR.md`](../../docs/MARCADOR.md). `/win` admite además `attempt_id` y `rivals_down`; un launcher antiguo (sin intento) se sigue aceptando igual. Un `@` no se puede cambiar el día (hora de España) en que ya ha peleado (`409 handle_locked_today`).
+
+**Variable opcional `REQUIRE_ATTEMPT_FROM`** (apagada). Con una fecha `AAAA-MM-DD`, desde ese `play_date` una victoria sin intento recibe `409 attempt_required`. Deja fuera a los launchers antiguos: no la enciendas sin avisar.
+
+**Publicar el combate de Horte** antes de medianoche (hora de España). Contra la D1 local por defecto; en producción pide escribir el juego (o `--confirm <juego>`):
+
+```sh
+npm run admin:publicar-horte -- dailygold             # ensayo local
+npm run admin:publicar-horte -- dailygold --remote    # producción
+```
+
+**Filas de D1 por combate** (`node scripts/medir-filas.mjs`, leídas / escritas): anónimo perdido 15 / 8; con `@` perdido 15 / 9 (14 / 13 la primera vez del `@`); con `@` ganado 34 / 25; borrar un intento viejo 4 / 1; `GET /marcador` sin caché con 300 combates abiertos 629 / 0. `/attempt/finish` lee además una fila por combate abierto en las últimas 2 h.
 
 ## Seguridad (ya en el Worker)
 
@@ -222,7 +241,9 @@ Para votar hace falta un `@` registrado. Se admite un voto por dispositivo y otr
 
 `0010_rival_variant.sql` añade la columna `daily_wins.rival_variant` (admite `NULL`, sin índice). **Aplícala antes de desplegar el Worker**: el Worker nuevo la escribe en cada victoria, así que sin ella `POST /win` da `503`. El Worker antiguo funciona igual con ella aplicada.
 
-Tests: `npm test` (Node 22.5+, usa `node:sqlite`). Prueba con concurrencia real, solo contra local: `npm run db:migrate:local`, `npx wrangler dev --local --port 8799` y `npm run smoke:local -- http://127.0.0.1:8799`.
+`0011_attempts.sql` (intentos, marcador y Horte) añade tablas y la columna `daily_wins.verified`; no toca ninguna fila. **Aplícala antes de desplegar el Worker**: sin ella `/win`, los rankings y las rutas nuevas fallan. El Worker antiguo funciona igual con ella aplicada.
+
+Tests: `npm test` (Node 22.5+, usa `node:sqlite`). Prueba con concurrencia real (tarda medio minuto), solo contra local: `npm run db:migrate:local`, `npx wrangler dev --local --port 8799` y `npm run smoke:local -- http://127.0.0.1:8799`.
 
 `0004_avatars.sql` crea `device_avatars`. `0003_profiles.sql` crea `released_handles`, índices de historial y un índice único sobre `device_identities(instagram)`. Antes de aplicarla en remoto, comprueba que no haya duplicados:
 

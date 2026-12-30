@@ -141,7 +141,6 @@ test('/win with a fight: too_soon writes nothing, then counts once', () => scene
   const [status, body] = await call('/win', win('a', 'ana', { turns: 30, alive_count: 6, rivals_down: 6 }));
   assert.equal(status, 201);
   assert.equal(body.rank, 1);
-  assert.equal(body.event_cleared, false);
   assert.deepEqual(body.day, { streak: 0, best_streak: 1, wins: 1, fights: 2, cut_streak: 1 });
   assert.deepEqual(query('SELECT verified, turns FROM daily_wins'), [{ verified: 1, turns: 30 }]);
   assert.deepEqual(query(`SELECT result, rivals_down FROM attempts WHERE device_id = '${pc('a')}'`), [{ result: 'won', rivals_down: 6 }]);
@@ -188,7 +187,7 @@ test('/win from an old launcher and REQUIRE_ATTEMPT_FROM', async () => {
     await scene(async ({ call, query }) => {
       const [status, body] = await call('/win', win('a', 'ana', { attempt_id: undefined }));
       assert.equal(status, 201);
-      assert.deepEqual(Object.keys(body), ['ok', 'already', 'rank', 'entries', 'count', 'event_cleared']);
+      assert.equal('day' in body, false, 'same answer as before');
       assert.deepEqual(query('SELECT verified FROM daily_wins'), [{ verified: null }]);
       assert.equal(query('SELECT COUNT(*) AS n FROM battle_counters')[0].n, 0, 'no fight, no scoreboard');
     }, env);

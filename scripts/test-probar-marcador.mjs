@@ -57,6 +57,7 @@ await test('datos: cientos de combates, Chill, histórico y ranking con @ invent
     for (const e of entries) assert.match(e.instagram, /(mentira|inventado|prueba|falso)$|^elhortelanoo$/);
   }
   assert.ok(board.today.fights > 300 && board.today.fighting > 0);
+  assert.ok(board.today.people > 100 && board.today.people < board.today.fights, `${board.today.people} personas`);
 });
 
 await test('Horte: publicado en Gold, oculto en Red y sin jugar en los demás', async () => {

@@ -76,12 +76,15 @@ const PLAYED = [
 
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
 const server = spawn(process.execPath, ['scripts/serve.mjs'], { cwd: ROOT, env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
-const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+// Los casos se apuntan y se reparten entre varios navegadores: en uno compartido, las páginas de detrás se frenan.
+const launch = () => puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+const WORKERS = Number(process.env.MARCADOR_TEST_WORKERS || 4);
+const cases = [];
 let ok = 0;
 let failed = 0;
 
 /** `marcador`: cuerpo de la respuesta, un número (estado HTTP), 'abort' o un texto que no es JSON. */
-async function open({ sz = size('1440'), lang = 'es', marcador = FULL, horte = HORTE, handle = '', store = [], path = '/shell/', ua = null, identity = [409, { error: 'instagram_taken' }] } = {}) {
+async function open(browser, { sz = size('1440'), lang = 'es', marcador = FULL, horte = HORTE, handle = '', store = [], path = '/shell/', ua = null, identity = [409, { error: 'instagram_taken' }] } = {}) {
   const ctx = await browser.createBrowserContext();
   const page = await ctx.newPage();
   const log = { errors: [], console: [], marcador: [], horte: [], other: [], server: { marcador } };
@@ -138,10 +141,12 @@ async function open({ sz = size('1440'), lang = 'es', marcador = FULL, horte = H
   return { ctx, page, log };
 }
 
-async function test(name, options, fn) {
+function test(name, options, fn) { cases.push([name, options, fn]); }
+
+async function runCase(browser, [name, options, fn]) {
   let t;
   try {
-    t = await open(options);
+    t = await open(browser, options);
     await fn(t.page, t.log);
     assert.deepEqual(t.log.errors, [], 'errores en la página');
     assert.deepEqual(t.log.console, [], 'avisos en la consola');
@@ -177,7 +182,7 @@ try {
 
   for (const sz of SIZES) {
     for (const lang of ['es', 'en']) {
-      await test(`${sz.name} (${lang}): la tira ocupa el hueco de la frase y no mueve nada`, { sz, lang, marcador: 404 }, async (page, log) => {
+      test(`${sz.name} (${lang}): la tira ocupa el hueco de la frase y no mueve nada`, { sz, lang, marcador: 404 }, async (page, log) => {
         await settle(page);
         assert.equal(await page.$eval('#marcador-strip', (b) => b.hidden), true);
         const without = await boxes(page);
@@ -192,9 +197,11 @@ try {
             const r = (s) => document.querySelector(s).getBoundingClientRect();
             const b = document.querySelector('#marcador-strip');
             const s = r('#marcador-strip');
-            const hits = [[s.x + s.width / 2, s.y - 8], [s.x + s.width / 2, s.bottom + 7], [s.x + 3, s.y + s.height / 2]]
+            // Por dentro de los 10 de cada lado: justo en el borde, el redondeo cambia de un sistema a otro.
+            const hits = [[s.x + s.width / 2, s.y - 8], [s.x + s.width / 2, s.bottom + 8], [s.x + 3, s.y + s.height / 2]]
               .map(([x, y]) => b.contains(document.elementFromPoint(x, y)));
             return {
+              zone: s.height - 4 - parseFloat(getComputedStyle(b, '::after').top) - parseFloat(getComputedStyle(b, '::after').bottom),
               strip: s.toJSON(), slot: r('.tagline-slot').toJSON(), card: r('#select-display').toJSON(), badge: r('#beta-badge').toJSON(), cut: b.scrollWidth - b.clientWidth,
               phrase: getComputedStyle(document.querySelector('.tagline')).visibility, hits,
             };
@@ -205,13 +212,14 @@ try {
           assert.ok(Math.abs((g.strip.top + g.strip.bottom) / 2 - (g.slot.top + g.slot.bottom) / 2) <= 0.6, 'centrada en el hueco');
           assert.ok(g.strip.bottom <= g.card.top - 2, 'pisa la tarjeta');
           if (sz.touch) assert.ok(g.badge.bottom <= g.strip.top + 0.5, `pisa la etiqueta BETA (${g.badge.bottom - g.strip.top})`);
-          assert.deepEqual(g.hits, [true, true, true], 'zona táctil de 44 px');
+          assert.deepEqual(g.hits, [true, true, true], 'se puede tocar alrededor de la tira');
+          assert.ok(g.zone >= 43.9, `zona táctil de ${g.zone} px`);
           await shot(page, `menu-${name}-${sz.name}-${lang}`);
         }
         assert.equal(await text(page, '#marcador-strip-text'), lang === 'es' ? 'Hoy: Rivales 45.678 – 45.678 Jugadores' : 'Today: Rivals 45,678 – 45,678 Players');
       });
 
-      await test(`${sz.name} (${lang}): el panel cabe, se desplaza y se cierra sin recargar`, { sz, lang, store: PLAYED, handle: 'jugador_uno' }, async (page) => {
+      test(`${sz.name} (${lang}): el panel cabe, se desplaza y se cierra sin recargar`, { sz, lang, store: PLAYED, handle: 'jugador_uno' }, async (page) => {
         await openPanel(page);
         await page.waitForSelector('#marcador-versus .versus-table');
         const fit = await page.evaluate(() => {
@@ -241,7 +249,7 @@ try {
     }
   }
 
-  await test('teclado: Intro en la tira abre el panel y las flechas no cambian de daily', {}, async (page) => {
+  test('teclado: Intro en la tira abre el panel y las flechas no cambian de daily', {}, async (page) => {
     await strip(page);
     await page.focus('#marcador-strip');
     assert.equal(await page.$eval('#marcador-strip', (b) => [b.getAttribute('aria-haspopup'), getComputedStyle(b).outlineStyle].join()), 'dialog,solid');
@@ -253,7 +261,7 @@ try {
     assert.match(page.url(), /\/shell\//);
   });
 
-  await test('el panel: total, proporciones, hueso, asequible, dailies, histórico y Chill', {}, async (page, log) => {
+  test('el panel: total, proporciones, hueso, asequible, dailies, histórico y Chill', {}, async (page, log) => {
     await openPanel(page);
     assert.deepEqual(log.marcador, [TODAY]);
     assert.equal(await text(page, '.marcador-today .marcador-score'), 'Rivales 312 – 28 Jugadores');
@@ -268,21 +276,21 @@ try {
     assert.deepEqual(log.horte, [], 'sin terminar no se pregunta por Horte');
   });
 
-  await test('menos de 20 combates: ni proporciones, ni hueso, ni Chill vacío', { marcador: FEW }, async (page) => {
+  test('menos de 20 combates: ni proporciones, ni hueso, ni Chill vacío', { marcador: FEW }, async (page) => {
     await openPanel(page);
     assert.equal(await text(page, '.marcador-today .marcador-score'), 'Rivales 14 – 4 Jugadores');
     for (const sel of ['.marcador-odds', '.marcador-extreme', '.marcador-live', '.marcador-chill']) assert.equal(await has(page, sel), false, sel);
     assert.equal(await text(page, '.marcador-dailies [data-game="dailysteven"]'), 'STEVEN Sin combates');
   });
 
-  await test('singulares', { marcador: ONE }, async (page) => {
+  test('singulares', { marcador: ONE }, async (page) => {
     await openPanel(page);
     assert.equal(await text(page, '#marcador-strip-text'), 'Hoy: Rival 1 – 1 Jugador');
     assert.equal(await text(page, '.marcador-dailies [data-game="dailygold"] .marcador-score'), 'Rival 1 – 0 Jugadores');
   });
 
   for (const lang of ['es', 'en']) {
-    await test(`cero combates (${lang})`, { sz: size('360'), lang, marcador: EMPTY }, async (page) => {
+    test(`cero combates (${lang})`, { sz: size('360'), lang, marcador: EMPTY }, async (page) => {
       await openPanel(page);
       assert.equal(await text(page, '#marcador-strip-text'), lang === 'es' ? 'Hoy: Rivales 0 – 0 Jugadores' : 'Today: Rivals 0 – 0 Players');
       assert.equal(await text(page, '.marcador-today .marcador-empty'), lang === 'es' ? 'Aún no ha peleado nadie hoy' : 'Nobody has battled today yet');
@@ -293,14 +301,14 @@ try {
 
   for (const [name, value] of [['404', 404], ['500', 500], ['sin red', 'abort'], ['no es JSON', '<html>'], ['vacío', {}], ['null', 'null'],
     ['números como texto', { today: { fights: '3', rivals: 2, players: 1 }, games: {} }], ['negativos', { today: { fights: 3, rivals: -2, players: 1 }, games: {} }], ['sin dailies', { today: counts(1, 1) }]]) {
-    await test(`sin tira y sin ruido: ${name}`, { marcador: value }, async (page, log) => {
+    test(`sin tira y sin ruido: ${name}`, { marcador: value }, async (page, log) => {
       await settle(page);
       assert.equal(log.marcador.length, 1);
       assert.deepEqual(await page.evaluate(() => [document.querySelector('#marcador-strip').hidden, getComputedStyle(document.querySelector('.tagline')).visibility]), [true, 'visible']);
     });
   }
 
-  await test('se refresca al volver, como mucho cada 60 s; si falla, vuelve la frase', {}, async (page, log) => {
+  test('se refresca al volver, como mucho cada 60 s; si falla, vuelve la frase', {}, async (page, log) => {
     await strip(page);
     const back = () => page.evaluate(() => {
       window.dispatchEvent(new Event('focus'));
@@ -322,7 +330,7 @@ try {
     await page.waitForSelector('#marcador-strip', { hidden: true });
   });
 
-  await test('Tú contra Horte: publicado y sin publicar, solo de lo terminado en modo daily', { handle: 'jugador_uno', store: PLAYED }, async (page, log) => {
+  test('Tú contra Horte: publicado y sin publicar, solo de lo terminado en modo daily', { handle: 'jugador_uno', store: PLAYED }, async (page, log) => {
     await openPanel(page);
     await page.waitForSelector('#marcador-versus .versus-table');
     assert.deepEqual(await versusBoxes(page), ['dailygold', 'dailyred']);
@@ -337,7 +345,7 @@ try {
     assert.equal(await has(page, `${red} table`), false);
   });
 
-  await test('Tú contra Horte en inglés: perder contra una victoria', { lang: 'en', sz: size('390'), store: [history('dailycintia', { [TODAY]: day('lost', { turns: 12, alive: 0, rivals: 3 }) })] }, async (page) => {
+  test('Tú contra Horte en inglés: perder contra una victoria', { lang: 'en', sz: size('390'), store: [history('dailycintia', { [TODAY]: day('lost', { turns: 12, alive: 0, rivals: 3 }) })] }, async (page) => {
     await openPanel(page);
     await page.waitForSelector('#marcador-versus .versus-table');
     assert.equal(await text(page, '.versus-verdict'), 'Horte wins');
@@ -347,7 +355,7 @@ try {
   });
 
   for (const [name, options] of [['sin haber terminado ningún daily', { handle: 'jugador_uno' }], ['siendo @elhortelanoo', { handle: 'elhortelanoo', store: PLAYED }]]) {
-    await test(`sin «Tú contra Horte» ${name}`, options, async (page, log) => {
+    test(`sin «Tú contra Horte» ${name}`, options, async (page, log) => {
       await openPanel(page);
       await settle(page);
       assert.equal(await has(page, '#marcador-versus > div'), false);
@@ -355,13 +363,13 @@ try {
     });
   }
 
-  await test('lanzar un daily ya no pide el @: se entra directamente', {}, async (page) => {
+  test('lanzar un daily ya no pide el @: se entra directamente', {}, async (page) => {
     await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded' }), click(page, '.trainer-slot')]);
     assert.match(page.url(), /\/runner\/\?game=dailygold$/);
   });
 
   for (const sz of [size('360'), size('1440')]) {
-    await test(`${sz.name}: sin @ está el botón para ponerlo, con sus pasos`, { sz }, async (page) => {
+    test(`${sz.name}: sin @ está el botón para ponerlo, con sus pasos`, { sz }, async (page) => {
       await page.waitForSelector('#ig-cta', { visible: true });
       await click(page, '#ig-cta-open');
       await page.waitForSelector('#ig-onboard-modal[open]');
@@ -369,18 +377,18 @@ try {
       await click(page, '#ig-onboard-yes');
       assert.equal(await text(page, '#ig-onboard-save'), 'Guardar');
     });
-    await test(`${sz.name}: ?arroba=1 abre directamente el paso de escribir el @`, { sz, path: '/shell/?arroba=1' }, async (page) => {
+    test(`${sz.name}: ?arroba=1 abre directamente el paso de escribir el @`, { sz, path: '/shell/?arroba=1' }, async (page) => {
       await page.waitForSelector('#ig-onboard-modal[open]');
       assert.equal(await page.$eval('[data-ig-step]:not([hidden])', (e) => e.dataset.igStep), 'input');
       assert.equal(await page.evaluate(() => location.search), '');
       await shot(page, `arroba-${sz.name}-es`);
     });
   }
-  await test('?arroba=1 con el @ ya puesto no abre nada', { path: '/shell/?arroba=1', handle: 'jugador_uno' }, async (page) => {
+  test('?arroba=1 con el @ ya puesto no abre nada', { path: '/shell/?arroba=1', handle: 'jugador_uno' }, async (page) => {
     await wait(300);
     assert.deepEqual([await isOpen(page, '#ig-onboard-modal'), await page.evaluate(() => location.search)], [false, '']);
   });
-  await test('?arroba=1 dentro de Instagram: primero el aviso y luego escribir', { sz: size('390'), path: '/shell/?arroba=1', ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 350.0' }, async (page) => {
+  test('?arroba=1 dentro de Instagram: primero el aviso y luego escribir', { sz: size('390'), path: '/shell/?arroba=1', ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 350.0' }, async (page) => {
     await page.waitForSelector('#ig-onboard-modal[open]');
     assert.equal(await page.$eval('[data-ig-step]:not([hidden])', (e) => e.dataset.igStep), 'inapp');
     await click(page, '#ig-inapp-stay');
@@ -388,7 +396,7 @@ try {
   });
 
   for (const [lang, message] of [['es', 'Hoy ya has peleado con este @. Podrás cambiarlo mañana.'], ['en', "You've already battled today with this @. You can change it tomorrow."]]) {
-    await test(`cambiar el @ después de pelear (${lang}): se dice por qué no`, { lang, handle: 'jugador_uno', identity: [409, { error: 'handle_locked_today', instagram: 'jugador_uno' }] }, async (page) => {
+    test(`cambiar el @ después de pelear (${lang}): se dice por qué no`, { lang, handle: 'jugador_uno', identity: [409, { error: 'handle_locked_today', instagram: 'jugador_uno' }] }, async (page) => {
       await click(page, '#ig-edit');
       await page.type('#ig-edit-input', 'jugador_dos');
       await click(page, '#ig-edit-confirm');
@@ -399,7 +407,7 @@ try {
   }
 
   for (const lang of ['es', 'en']) {
-    await test(`la «i» explica los intentos (${lang})`, { sz: size('360'), lang }, async (page) => {
+    test(`la «i» explica los intentos (${lang})`, { sz: size('360'), lang }, async (page) => {
       await click(page, '#identity-help-open');
       await page.waitForSelector('#identity-help-modal[open]');
       const all = await page.$eval('#identity-help-body', (e) => e.textContent.replace(/\s+/g, ' '));
@@ -410,8 +418,11 @@ try {
       await shot(page, `ayuda-final-360-${lang}`);
     });
   }
+  await Promise.all(Array.from({ length: WORKERS }, async () => {
+    const browser = await launch();
+    try { while (cases.length) await runCase(browser, cases.shift()); } finally { await browser.close(); }
+  }));
 } finally {
-  await browser.close();
   server.kill();
 }
 console.log(`\nmarcador-browser: ${ok} ok, ${failed} fallos`);

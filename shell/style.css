@@ -361,8 +361,8 @@ body {
   box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
 }
 
-/* Zona táctil de 44 px sin ocupar sitio. */
-.marcador-strip::after { content: ""; position: absolute; inset: -11px 0 -9px; }
+/* Zona táctil de 44 px o más sin ocupar sitio: 10 por arriba y por abajo (se mide desde dentro del borde de 2). */
+.marcador-strip::after { content: ""; position: absolute; inset: -12px 0; }
 .marcador-strip:hover { background: #14361f; }
 .marcador-strip:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
 .marcador-strip-more { font-size: 18px; line-height: 1; color: var(--amber); }

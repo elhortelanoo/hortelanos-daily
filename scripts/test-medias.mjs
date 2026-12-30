@@ -342,4 +342,14 @@ await test('fila de save states: de uno en uno, y se sabe si está ocupada', asy
   assert.equal(busy(emu), false);
 });
 
+await test('tarjeta del menú: sin cerrar es «a medias» solo si hay partida guardada', async () => {
+  const { attemptFor } = await import('../shell/daily-card.js');
+  const day = '2026-12-30';
+  const stats = { gamesPlayed: 0, wins: 0, losses: 0, streak: 0, pending: day, lastPlayed: null, lastResult: null };
+  assert.equal(attemptFor({ stats }, day, true).state, 'half');
+  assert.equal(attemptFor({ stats }, day, false).state, 'played');
+  assert.equal(attemptFor({ stats: { ...stats, pending: null } }, day, true).state, 'free');
+  assert.equal(attemptFor({ stats: { ...stats, pending: null, lastPlayed: day, lastResult: 'won' } }, day, true).state, 'won');
+});
+
 console.log(`medias: ${passed} pruebas bien.`);

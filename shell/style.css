@@ -647,6 +647,7 @@ body {
 
 .display-attempt { font-weight: 400; color: var(--green); }
 .display-attempt[data-state="played"] { color: #bfe3cc; }
+.display-attempt[data-state="half"] { color: #ffd45c; }
 
 .display-streak {
   flex: none;

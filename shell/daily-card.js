@@ -7,9 +7,10 @@ import { hofRoomFor, ROOM_SCALE } from '../runner/hof-backgrounds.js';
 import { trainerPicFor } from '../runner/trainer-pics.js';
 import { isPackV2 } from '../runner/pack-v2.js';
 import { loadPackV2 } from '../runner/pack-loader.js';
-import { modesFor, MODE_LLORON } from '../runner/game-mode.js';
+import { modesFor, MODE_DAILY, MODE_LLORON } from '../runner/game-mode.js';
 import { withPendingDay } from '../runner/daily-dex.js';
 import { currentStreaks, today } from '../runner/daily.js';
+import { fightKey, JOURNAL_PREFIX } from '../shared/saved-fight.js';
 import { autoFitText } from '../shared/fit-text.js';
 import { t } from '../shared/i18n.js';
 
@@ -53,16 +54,21 @@ export function tagsFor(game) {
 }
 
 /**
- * El intento de hoy y la racha de días. Un combate empezado y sin cerrar ya cuenta como jugado: al
- * volver a entrar se cierra como abandonado (settleAbandonedGame).
- * @returns {{ state: 'free'|'won'|'played', streak: number }}
+ * El intento de hoy y la racha de días. Un combate empezado y sin cerrar cuenta como jugado (al volver a
+ * entrar se cierra como abandonado), salvo que haya una partida guardada: entonces está «a medias».
+ * @returns {{ state: 'free'|'won'|'played'|'half', streak: number }}
  */
-export function attemptFor({ stats = null, history = null } = {}, date = today()) {
+export function attemptFor({ stats = null, history = null } = {}, date = today(), half = false) {
   if (!stats) return { state: 'free', streak: 0 };
   const shown = withPendingDay(history ?? { days: {} }, stats).stats ?? stats;
   const streak = Math.max(0, Number(currentStreaks(shown, date).dayStreak) || 0);
   if (stats.lastPlayed === date) return { state: stats.lastResult === 'won' ? 'won' : 'played', streak };
-  return { state: stats.pending === date ? 'played' : 'free', streak };
+  return { state: stats.pending !== date ? 'free' : half ? 'half' : 'played', streak };
+}
+
+/** ¿Queda en este navegador la partida de hoy? Basta el diario: está en localStorage y se borra con ella. */
+function hasSavedFight(id) {
+  try { return localStorage.getItem(JOURNAL_PREFIX + fightKey(id, today(), MODE_DAILY)) !== null; } catch { return false; }
 }
 
 /** Avisos: `blocked` ocupa la línea de hoy (no se puede jugar) y `update`, el sitio de las etiquetas. */
@@ -183,8 +189,8 @@ export function createDailyCard({ fallbackSprite }) {
 
   function paintAttempt() {
     if (!current) return;
-    const { state, streak } = attemptFor(progress[current.manifest?.id]);
-    const text = { free: 'shell.intentoLibre', won: 'shell.intentoGanado', played: 'shell.intentoJugado' }[state];
+    const { state, streak } = attemptFor(progress[current.manifest?.id], today(), hasSavedFight(current.manifest?.id));
+    const text = { free: 'shell.intentoLibre', won: 'shell.intentoGanado', played: 'shell.intentoJugado', half: 'shell.intentoAMedias' }[state];
     ui.attempt.textContent = t(text);
     ui.attempt.dataset.state = state;
     ui.streak.textContent = streak > 0 ? t('shell.rachaDias', { n: streak }) : '';

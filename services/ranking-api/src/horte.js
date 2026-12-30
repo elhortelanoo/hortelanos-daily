@@ -61,11 +61,12 @@ export async function settleHorte(db) {
     .all();
   for (const day of results || []) {
     const token = crypto.randomUUID();
-    const add = (key) => db
+    const add = (key, newcomer) => db
       .prepare(addFightSql({
         table: 'horte_days',
         mode: `'daily'`,
         started: 1,
+        newcomer,
         keyParam: '?4',
         where: 'game_id = ?1 AND play_date = ?2 AND settled_token = ?3',
       }))
@@ -75,7 +76,9 @@ export async function settleHorte(db) {
         // Only the request that gets to write the token adds the fight.
         .prepare(`UPDATE horte_days SET settled_token = ?3 WHERE game_id = ?1 AND play_date = ?2 AND settled_token IS NULL`)
         .bind(day.game_id, day.play_date, token),
-      add(day.play_date),
+      // His first one of that day to be added counts him as one more player.
+      add(day.play_date, `(NOT EXISTS (SELECT 1 FROM horte_days AS o WHERE o.game_id IN (${GAMES_SQL}) AND o.game_id != ?1
+        AND o.play_date = ?2 AND o.settled_token IS NOT NULL AND o.settled_token != 'legacy'))`),
       add('all'),
     ]);
   }

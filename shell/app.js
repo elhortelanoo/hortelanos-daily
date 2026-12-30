@@ -43,7 +43,7 @@ import {
   isInstalled,
 } from './install-notice.js';
 import { initHallOfFame, hallOfFameOpen } from './hall-of-fame-ui.js';
-import { colorFor, createDailyCard, noticesFor } from './daily-card.js';
+import { createDailyCard, noticesFor } from './daily-card.js';
 import { initMarcador, marcadorOpen } from './marcador-ui.js';
 import { initWorldVideo } from './world-video.js';
 import { createAttempts } from '../shared/attempts.js';
@@ -1587,7 +1587,7 @@ initFeedback({ version: () => desktopInfo?.launcherVersion ?? catalogVersion });
 
 initIdentityHelp();
 
-marcador = initMarcador({ catalog: () => (catalogReady ? games : []), nameOf: (game) => bossName(game) || game.name, colorOf: colorFor });
+marcador = initMarcador({ catalog: () => (catalogReady ? games : []), nameOf: (game) => bossName(game) || game.name });
 
 const movedText = (handle) => t('shell.arrobaSeFue', { handle: formatInstagram(handle) });
 {

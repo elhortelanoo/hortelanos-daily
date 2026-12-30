@@ -361,82 +361,165 @@ body {
   box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
 }
 
-/* Zona táctil de 44 px sin ocupar sitio. */
-.marcador-strip::after { content: ""; position: absolute; inset: -11px 0 -9px; }
+/* Zona táctil de 44 px o más sin ocupar sitio: 10 por arriba y por abajo (se mide desde dentro del borde de 2). */
+.marcador-strip::after { content: ""; position: absolute; inset: -12px 0; }
 .marcador-strip:hover { background: #14361f; }
 .marcador-strip:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
 .marcador-strip-more { font-size: 18px; line-height: 1; color: var(--amber); }
 
-/* Panel del marcador: la cabecera se queda y el resto se desplaza. */
-.marcador-modal .marcador-card {
+/* Panel del marcador: la cabecera se queda y el resto se desplaza. En el ordenador, dos columnas. */
+#marcador-modal { max-width: none; max-height: none; }
+#marcador-modal .marcador-card {
   display: flex;
   flex-direction: column;
-  width: min(440px, calc(100vw - 32px));
-  max-height: calc(100vh - 48px);
-  max-height: calc(100dvh - 48px);
+  width: min(1200px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  padding: 12px;
+  background: rgba(5, 14, 10, 0.97);
 }
 
-.marcador-card .help-modal-head { flex: none; }
+.marcador-card .help-modal-head { flex: none; margin-bottom: 10px; }
+.marcador-card .help-modal-head h2 { font-size: 18px; }
 
-.marcador-body {
+.marcador-modal .marcador-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  gap: 14px;
-  padding-right: 6px;
-  font-size: 14px;
-  line-height: 1.4;
+  font-size: 15px;
+  line-height: 1.35;
   color: #e8fff0;
 }
+.marcador-body:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+.marcador-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 
-.marcador-body:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
-.marcador-body > *,
-.marcador-section > * { flex: none; margin: 0; }
-.marcador-section { display: flex; flex-direction: column; gap: 8px; }
-.marcador-section h3 { font-size: 15px; letter-spacing: 0.06em; color: var(--amber); }
-.marcador-section h4,
-.marcador-section p,
-.marcador-game dl { margin: 0; }
-.marcador-section h4 { font-size: 14px; letter-spacing: 0.06em; color: #fff8e7; }
-
-.marcador-section .marcador-score { font-family: var(--font-num); font-size: 15px; }
-.marcador-section .marcador-score.is-big { font-size: 20px; font-weight: 700; text-align: center; }
-.marcador-rivals { color: #ff9d8f; white-space: nowrap; }
-.marcador-players { color: var(--green); white-space: nowrap; }
-
-.marcador-bar { display: flex; gap: 2px; height: 12px; overflow: hidden; background: #10291d; border-radius: 6px; }
-.marcador-bar span { flex-basis: 0; min-width: 3px; }
-.marcador-bar-rivals { background: #d9594c; }
-.marcador-bar-players { background: var(--green); }
-
-.marcador-today .marcador-live,
-.marcador-today .marcador-odds,
-.marcador-today .marcador-extreme,
-.marcador-today .marcador-empty { text-align: center; }
-.marcador-note { font-size: 12px; color: var(--muted); }
-.marcador-empty { color: var(--muted); }
-.marcador-extreme span { color: var(--muted); }
-
-.marcador-game {
+.marcador-section {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px 10px;
-  background: #10291d;
-  border-left: 4px solid var(--daily);
-  border-radius: 8px;
+  gap: 10px;
+  padding: 14px 16px;
+  background: #0c1d15;
+  border: 3px solid var(--panel-border);
+  border-radius: 10px;
 }
+.marcador-section > *,
+.marcador-section :is(h3, h4, p, dl, dd, ul) { margin: 0; }
+.marcador-section.marcador-today { border-color: var(--amber); }
+.marcador-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
+.marcador-head h3 { font-size: 17px; font-weight: 400; line-height: 1.2; letter-spacing: 0.04em; text-transform: uppercase; color: var(--amber); }
+.marcador-empty { color: var(--muted); }
 
-.marcador-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; }
-.marcador-facts div { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
-.marcador-facts dt { font-size: 12px; line-height: 1.25; color: #b9dcc7; }
-.marcador-facts dd { margin: 0; font-family: var(--font-num); font-size: 15px; }
+.marcador-live { font-size: 14px; color: var(--green); }
+.marcador-live::before { content: ""; display: inline-block; margin-right: 8px; width: 9px; height: 9px; background: var(--green); border-radius: 50%; }
 
-.marcador-versus { display: flex; flex-direction: column; gap: 8px; }
+.marcador-n { font-family: var(--font-num); font-weight: 700; font-variant-numeric: tabular-nums; }
+.marcador-rivals .marcador-n { color: #ff7b7b; }
+.marcador-players .marcador-n { color: var(--green); }
+.marcador-score { position: relative; white-space: nowrap; }
+/* Los nombres de los lados solo se ven en el total: en las tarjetas basta el color, y se siguen leyendo en voz alta. */
+.marcador-score:not(.is-big) .marcador-side { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); left: 0; }
+
+.marcador-score.is-big { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; text-align: center; }
+.marcador-score.is-big .marcador-n { display: block; font-size: clamp(56px, 8.4vw, 104px); line-height: 0.82; }
+.marcador-score.is-big .marcador-side { display: block; margin-top: 10px; font-size: 17px; letter-spacing: 0.06em; text-transform: uppercase; color: #fff8e7; }
+.marcador-score.is-big .marcador-dash { margin-top: 0.7em; font-size: 32px; color: var(--muted); }
+/* Con cinco cifras o más por lado. */
+.marcador-score.is-big:has(.is-long) .marcador-n { font-size: clamp(38px, 6vw, 84px); }
+
+.marcador-bar { display: flex; height: 14px; overflow: hidden; background: var(--green); border: 2px solid #04100a; border-radius: 8px; }
+.marcador-bar span { flex-basis: 0; min-width: 4px; }
+.marcador-bar-rivals { background: #ff7b7b; }
+.marcador-bar-players { background: var(--green); }
+
+.marcador-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 0; list-style: none; }
+.marcador-facts li { padding: 10px 6px; text-align: center; background: #143326; border-radius: 8px; }
+.marcador-facts strong { display: block; font-family: var(--font-num); font-size: 28px; line-height: 1; color: #fff8e7; }
+.marcador-facts span { display: block; margin-top: 4px; font-size: 14px; line-height: 1.2; color: #c5e4d2; }
+
+.marcador-games { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.marcador-game {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 34px 8px 12px;
+  text-align: center;
+  background: #143326;
+  border: 2px solid var(--panel-border);
+  border-radius: 10px;
+}
+.marcador-game.is-hardest { border-color: #ff7b7b; }
+.marcador-game .marcador-tag {
+  position: absolute;
+  top: 9px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 9px;
+  font-size: 14px;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: #1c0a0a;
+  background: #ff7b7b;
+  border-radius: 6px;
+}
+.marcador-trainer { width: 96px; height: 96px; image-rendering: pixelated; }
+.marcador-game h4 { font-size: 18px; font-weight: 400; line-height: 1.1; color: #fff8e7; }
+.marcador-game .marcador-score { font-size: 28px; line-height: 1; }
+.marcador-game .marcador-bar { align-self: stretch; height: 10px; margin: 0 6px; }
+.marcador-phrase { max-width: 100%; font-size: 14px; line-height: 1.25; color: #c5e4d2; overflow-wrap: break-word; }
+
+.marcador-section.marcador-after { border-color: var(--amber); gap: 6px; }
+.marcador-after-title { font-size: 20px; line-height: 1.2; color: var(--green); }
+.marcador-after-box:empty,
 .marcador-versus:empty { display: none; }
 
-/* El Modo Chill, en su propia caja: no se mezcla con el marcador. */
-.marcador-section.marcador-chill { padding: 10px; border: 2px dashed #3f7a58; border-radius: 10px; }
+.marcador-picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.marcador-pick {
+  flex: 1 1 70px;
+  min-height: 36px;
+  padding: 4px 8px;
+  font: inherit;
+  color: #e8fff0;
+  cursor: pointer;
+  background: #0c1d15;
+  border: 2px solid var(--panel-border);
+  border-radius: 8px;
+}
+.marcador-pick[aria-pressed="true"] { color: #10210f; background: var(--amber); border-color: var(--amber); }
+.marcador-pick:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
+
+/* Lo que se consulta menos: el histórico y, más apagado, el Modo Chill. */
+.marcador-rows > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid rgba(160, 230, 190, 0.22); }
+.marcador-rows > div:first-child { border-top: 0; }
+.marcador-rows dt { min-width: 0; color: #d9f5e4; }
+.marcador-rows dd { font-family: var(--font-num); font-size: 19px; font-weight: 700; line-height: 1.1; text-align: right; color: var(--amber); }
+.marcador-section:is(.marcador-alltime, .marcador-chill) { gap: 4px; }
+.marcador-section.marcador-chill { padding: 10px 14px; background: transparent; border: 2px dashed #2f5c45; font-size: 14px; }
+.marcador-chill .marcador-head h3 { font-size: 15px; color: var(--muted); }
+.marcador-chill .marcador-rows > div { padding: 4px 0; }
+.marcador-chill .marcador-rows dd { font-size: 17px; }
+.marcador-note { font-size: 13px; color: var(--muted); }
+
+@media (min-width: 900px) {
+  .marcador-modal .marcador-body { grid-template-columns: minmax(0, 1.52fr) minmax(0, 1fr); align-items: start; }
+  .marcador-games { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  /* En fila, sean cuatro o menos. */
+  .marcador-facts { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+}
+@media (pointer: coarse) {
+  .marcador-pick { min-height: 44px; }
+}
+@media (max-width: 480px) {
+  #marcador-modal .marcador-card { width: calc(100vw - 16px); max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); padding: 10px 8px; }
+  .marcador-section { padding: 12px 10px; }
+  .marcador-game .marcador-tag { padding: 3px 6px; font-size: 13px; }
+  .marcador-score.is-big .marcador-n { font-size: 68px; }
+  .marcador-score.is-big:has(.is-long) .marcador-n { font-size: 42px; }
+}
 
 .select-stage {
   display: flex;

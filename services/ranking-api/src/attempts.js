@@ -27,6 +27,11 @@ const quoted = (list) => list.map((v) => `'${v}'`).join(', ');
 const GAMES_SQL = quoted(ALLOWED_GAMES);
 const MODES_SQL = quoted(MODES);
 const KEY = 'game_id = ?1 AND play_date = ?2 AND mode = ?3 AND device_id = ?4';
+/** 1 when neither that device nor that @ has another fight of the same day and mode (no extra row written). */
+const NEWCOMER = `(NOT EXISTS (SELECT 1 FROM attempts AS o WHERE o.game_id IN (${GAMES_SQL}) AND o.game_id != ?1
+        AND o.play_date = ?2 AND o.mode = ?3 AND o.device_id = ?4)
+      AND NOT EXISTS (SELECT 1 FROM attempts AS o WHERE o.game_id IN (${GAMES_SQL}) AND o.game_id != ?1
+        AND o.play_date = ?2 AND o.mode = ?3 AND o.instagram = attempts.instagram))`;
 const NO_STORE = { 'cache-control': 'no-store' };
 
 /** Dates a fight can still be answered for (same window as /win). */
@@ -303,11 +308,12 @@ export async function handleAttempt(request, env, ctx, identity) {
     const now = Date.now();
     const quotaDay = utcToday();
     const key = [gameId, playDate, mode, deviceId];
-    const add = (day) => db
+    const add = (day, newcomer) => db
       .prepare(addFightSql({
         table: 'attempts',
         mode: 'mode',
         started: 1,
+        newcomer,
         keyParam: '?6',
         where: `${KEY} AND open_token = ?5 AND counted = 1`,
       }))
@@ -325,7 +331,7 @@ export async function handleAttempt(request, env, ctx, identity) {
            ON CONFLICT DO NOTHING`,
         )
         .bind(...key, attemptId, instagram, now, counted, token, quotaDay, ANONYMOUS_PER_DAY),
-      add(playDate),
+      add(playDate, NEWCOMER),
       add('all'),
       db
         .prepare(

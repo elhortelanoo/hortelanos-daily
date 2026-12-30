@@ -10,7 +10,8 @@
  *
  * Casos:
  *   natural  sin tocar nada: lo que salga.
- *   win      PS de los rivales a 1 en la RAM del emulador: se gana.
+ *   win      PS de los rivales a 1 en la RAM del emulador (equipos y combatientes en pista), su ataque y velocidad en pista a 1 y PS
+ *            propios repuestos mientras sigan en pie: se gana aunque el robot juegue al azar.
  *   lose     PS propios a 1: se pierde.
  *   half     los tres primeros rivales a 1 PS y, cuando caigan, los propios a 1: derrota a medias.
  */
@@ -18,7 +19,7 @@
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const args = process.argv.slice(2);
 const option = (name, fallback) => {
@@ -33,7 +34,10 @@ const FIRST = Number(option('--day', '0')); // para probar otros días
 const RATIO = Number(option('--ratio', '5')); // avance rápido del emulador, solo aquí (la web va a x2)
 const SHOTS = option('--shots', null); // carpeta donde dejar capturas, para depurar
 const PORT = Number(process.env.VERIFY_PORT || 8873);
-const ROOT = new URL('../', import.meta.url);
+// VERIFY_ROOT: probar otra copia del repo (p. ej. un commit fijo mientras se trabaja en esta).
+const ROOT = process.env.VERIFY_ROOT
+  ? pathToFileURL(`${process.env.VERIFY_ROOT}/`)
+  : new URL('../', import.meta.url);
 const CHROME = process.env.CHROME_PATH
   || ['C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((c) => existsSync(c));
 if (!CHROME) { console.error('No encuentro Chrome: define CHROME_PATH.'); process.exit(2); }
@@ -41,22 +45,40 @@ const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const json = (path) => JSON.parse(readFileSync(new URL(path, ROOT), 'utf8'));
 // Días normales, uno distinto por combate (la semilla del daily sale de la fecha).
 const DAY_ZERO = Date.UTC(2026, 10, 2, 12);
-// En combate: volver a la primera opción del menú y confirmar.
-const PRESSES = ['up', 'left', 'a', 'a', 'a', 'a'];
+// gBattleMons (los combatientes en pista) de cada ROM publicada: no va en symbols.json. Sin esto el
+// Pokémon que ya está fuera conserva sus PS y «win» puede no acabar. Antes de escribir se comprueba
+// que ahí están de verdad los PS de los dos primeros (si la ROM cambia, solo se tocan los equipos).
+const BATTLE_MONS = {
+  e1184cbaa3aec8fd78fa7b173561a7497446ffe3587677303b4e5c3d05a374d5: 0x020004f4, // dailyred
+  '938a476ea59662209e842c691c24722c2ff12f44ecf1254aade508972840624d': 0x020004f4, // dailygold
+  '67ccd3a9d8999e21c074a52d648751b9ef887205caa8885d115a0d2440fef36d': 0x020004f4, // dailysteven
+  '6817d23970042f3c804d1a2eeaa1b70cd53673ef3c4e5144dc94d6a94f021062': 0x020004f4, // dailycintia
+};
+const BATTLE_MON_BYTES = 140;
+// En combate, un turno: volver a LUCHA, elegir un ataque al azar y confirmar. Cambiar de ataque es lo
+// que evita quedarse para siempre con uno que no hace daño.
+const MOVES = [[], ['right'], ['down'], ['down', 'right']];
+const turn = () => ['up', 'left', 'a', 'up', 'left', ...MOVES[Math.floor(Math.random() * MOVES.length)], 'a', 'a', 'a'];
 // Si nada cambia en un rato: relevo tras caer (bajar en el equipo), movimiento sin PP, menú abierto…
 // Primero B (cierra el submenú o la ficha), luego bajar k huecos y confirmar. El cursor del equipo
 // se recuerda, así que k va cambiando.
 const PARTY = (k) => ['b', 'b', ...Array(k).fill('down'), 'a', 'a'];
-const RESCUES = [
-  PARTY(1), PARTY(2), PARTY(3), ['b', 'b', 'up', 'left', 'a', 'right', 'a'], PARTY(1), PARTY(4), PARTY(2),
-  ['b', 'b', 'up', 'left', 'a', 'down', 'a'], PARTY(5), ['b', 'b', 'up', 'left', 'a', 'down', 'right', 'a'], PARTY(3),
-];
+const RESCUES = [PARTY(1), PARTY(2), PARTY(3), PARTY(4), PARTY(5)];
 
 /** Se ejecuta en la página: localiza la RAM del emulador, escribe PS a 1 según el caso y muestrea. */
-async function install({ symbols, slots, rig }) {
+async function install({ symbols, slots, rig, battleMons, monBytes }) {
   const { unwrapSaveState } = await import('/runner/archive-party.js');
   const { readParty } = await import('/runner/battle-end.js');
   const emu = () => window.hortelano.emulator;
+  // Un saveState cada vez: si el de aquí coincide con el del historial, uno de los dos se queda
+  // colgado hasta un minuto (y el historial lo da por perdido).
+  const raw = emu().saveState.bind(emu());
+  let chain = Promise.resolve();
+  emu().saveState = () => {
+    const next = chain.then(() => raw());
+    chain = next.catch(() => {});
+    return next;
+  };
   const EWRAM = 0x02000000;
   const offset = symbols.gPlayerParty - EWRAM;
   const memory = async () => {
@@ -86,6 +108,48 @@ async function install({ symbols, slots, rig }) {
     const max = h[at + 0x58] | (h[at + 0x59] << 8);
     if (max > 1 && max < 1000 && hp === max) { h[at + 0x56] = 1; h[at + 0x57] = 0; }
   };
+  // Combatientes en pista: el desplazamiento de los PS se saca comparando con los dos primeros
+  // Pokémon (enteros al empezar). Los rivales son los combatientes 1 y, en dobles, 3.
+  let hpAt = null;
+  let maxAt = null;
+  const foes = slots.length > 1 ? [1, 3] : [1];
+  const u16 = (h, at) => h[at] | (h[at + 1] << 8);
+  const setOne = (h, at) => { if (u16(h, at) > 1) { h[at] = 1; h[at + 1] = 0; } };
+  function winRig(h, base) {
+    const own = base + offset;
+    const mons = battleMons === null ? null : base + (battleMons - EWRAM);
+    if (mons !== null && hpAt === null && u16(h, mons)) {
+      for (let o = 30; o < 80; o += 2) {
+        if (u16(h, own + 0x56) && u16(h, mons + o) === u16(h, own + 0x56)
+          && u16(h, own + 600 + 0x56) && u16(h, mons + monBytes + o) === u16(h, own + 600 + 0x56)) {
+          // Con los PS enteros, el segundo campo que coincide es el de los PS máximos.
+          if (hpAt === null) hpAt = o; else { maxAt = o; break; }
+        }
+      }
+    }
+    for (const slot of slots) for (let i = 0; i < 6; i++) setOne(h, own + slot * 600 + i * 100 + 0x56);
+    if (hpAt !== null) for (const b of foes) {
+      setOne(h, mons + b * monBytes + hpAt);
+      // Ataque (+2), velocidad (+6) y ataque especial (+8) a 1: sus golpes casi no hacen daño y van detrás.
+      for (const at of [2, 6, 8]) setOne(h, mons + b * monBytes + at);
+    }
+    // Los propios, repuestos mientras sigan en pie (un golpe que los tumba de una vez, los tumba).
+    for (let i = 0; i < 6; i++) {
+      const at = own + i * 100;
+      const hp = u16(h, at + 0x56);
+      const max = u16(h, at + 0x58);
+      if (hp > 0 && hp < max && max < 1000) { h[at + 0x56] = max & 0xff; h[at + 0x57] = max >> 8; }
+    }
+    // En pista, igual: hay que escribir en gBattleMons, que es de donde se calculan los golpes.
+    if (maxAt !== null) {
+      for (const b of slots.length > 1 ? [0, 2] : [0]) {
+        const at = mons + b * monBytes;
+        const hp = u16(h, at + hpAt);
+        const max = u16(h, at + maxAt);
+        if (hp > 0 && hp < max && max < 1000) { h[at + hpAt] = max & 0xff; h[at + hpAt + 1] = max >> 8; }
+      }
+    }
+  }
   let rivalsDownSeen = 0;
   const timer = setInterval(() => {
     if (!bases || !emu() || rig === 'natural') return;
@@ -93,7 +157,7 @@ async function install({ symbols, slots, rig }) {
     for (const base of bases) {
       const own = base + offset;
       if (rig === 'lose' || (rig === 'half' && rivalsDownSeen >= 3)) for (let i = 0; i < 6; i++) weaken(h, own + i * 100);
-      if (rig === 'win') for (const slot of slots) for (let i = 0; i < 6; i++) weaken(h, own + slot * 600 + i * 100);
+      if (rig === 'win') winRig(h, base);
       // half: los tres primeros huecos con Pokémon de los equipos rivales.
       if (rig === 'half') {
         let left = 3;
@@ -122,6 +186,7 @@ async function install({ symbols, slots, rig }) {
         turns: br[21],
         ownAlive: own.filter((m) => m.hp > 0).length,
         ownHp: own.reduce((n, m) => n + m.hp, 0),
+        battlers: rig === 'win' ? hpAt !== null : undefined,
         perSlot: parties.map((p) => p.length),
         rivals: rivals.length,
         down: rivals.filter((m) => m.hp === 0).length,
@@ -143,7 +208,7 @@ async function fight(browser, game, rig, day) {
     await page.setBypassServiceWorker(true);
     if (SHOTS) {
       page.on('pageerror', (e) => console.log('pageerror', e.message));
-      page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warn') console.log('console', m.text()); });
+      page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warn' || m.type() === 'warning') console.log('console', m.text()); });
     }
     await page.setRequestInterception(true);
     page.on('request', (r) => {
@@ -174,30 +239,32 @@ async function fight(browser, game, rig, day) {
     await page.evaluate(() => document.querySelector('#play').click());
     await page.waitForFunction(() => document.querySelector('.app').dataset.state === 'playing', { timeout: 30000 });
     await wait(1500);
-    await page.evaluate(install, { symbols, slots, rig });
+    await page.evaluate(install, {
+      symbols, slots, rig, battleMons: BATTLE_MONS[symbols.romSha256] ?? null, monBytes: BATTLE_MON_BYTES,
+    });
 
     const historyKey = manifest.client.statsKey.replace(/:stats$/, ':history');
     const samples = [];
     const lags = [];
     let lag = 0;
+    let queue = [];
     let still = 0;
     let rescue = 0;
-    let queue = [];
     let previous = '';
     const end = Date.now() + minutes * 60000;
     for (let n = 0; Date.now() < end; n += 1) {
       const state = await page.evaluate(() => document.querySelector('.app').dataset.state);
       if (state !== 'playing') break;
-      // Si nada cambia en mucho rato (un menú del que no se sale), botones al azar.
       // Hasta llegar al combate, solo andar hacia arriba y hablar (lo demás desvía al personaje).
       let button = n % 4 < 2 ? 'up' : 'a';
       if (samples.length) {
-        if (!queue.length && still >= 4) {
+        if (!queue.length && still >= 6) {
           queue = [...RESCUES[rescue % RESCUES.length]];
           rescue += 1;
           still = 0;
         }
-        button = queue.shift() ?? PRESSES[n % PRESSES.length];
+        if (!queue.length) queue = turn();
+        button = queue.shift();
       }
       await page.evaluate((b, ms) => window.hortelano.emulator?.press(b, 1, ms), button, Math.max(25, 120 / RATIO)).catch(() => {});
       await wait(Math.max(50, 240 / RATIO));
@@ -214,7 +281,7 @@ async function fight(browser, game, rig, day) {
       if (!s || !s.rivals) continue;
       samples.push(s);
       // Solo lo que cambia cuando pasa algo de verdad en el combate.
-      const now = JSON.stringify([s.ownHp, s.rivalHp, s.turns]);
+      const now = JSON.stringify([s.ownHp, s.rivalHp, s.turns, s.counter]);
       still = now === previous ? still + 1 : 0;
       previous = now;
       if (s.down !== s.counter) lag += 1;
@@ -232,6 +299,8 @@ async function fight(browser, game, rig, day) {
       result: saved?.result ?? 'sin terminar',
       end: saved?.end ?? null,
       fight: saved?.fight ?? null,
+      // Lo último que se vio en la RAM antes de cerrarse el combate.
+      battlers: last?.battlers,
       final: saved?.final ? { turns: saved.final.turns, vivos: saved.final.hp?.filter((m) => m && m.hp > 0).length ?? null } : null,
       samples: samples.length,
       mismatches: samples.filter((s) => s.down !== s.counter).length,
@@ -250,18 +319,24 @@ async function fight(browser, game, rig, day) {
   }
 }
 
-// VERIFY_ROOT: servir otra copia del repo (p. ej. un commit fijo mientras se trabaja en esta).
-const serve = process.env.VERIFY_ROOT ? `${process.env.VERIFY_ROOT}/scripts/serve.mjs` : fileURLToPath(new URL('serve.mjs', import.meta.url));
+const serve = fileURLToPath(new URL('scripts/serve.mjs', ROOT));
 const server = spawn(process.execPath, [serve, String(PORT)], { stdio: 'ignore' });
 await wait(700);
 let bad = 0;
 try {
   // Un navegador por juego, en paralelo: en uno compartido las páginas en segundo plano se frenan.
-  await Promise.all(games.map(async (game, g) => {
+  // Tres emuladores a la vez como mucho.
+  const queue = games.map((game, g) => [game, g]);
+  const worker = async () => {
+   for (let next = queue.shift(); next; next = queue.shift()) {
+    const [game, g] = next;
     const browser = await puppeteer.launch({
       executablePath: CHROME,
       headless: 'new',
-      args: ['--no-sandbox', '--mute-audio', '--autoplay-policy=no-user-gesture-required'],
+      args: [
+        '--no-sandbox', '--mute-audio', '--autoplay-policy=no-user-gesture-required',
+        '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost', // ni el ranking real ni nada de fuera
+      ],
     });
     try {
       let day = FIRST + g * 3;
@@ -274,8 +349,15 @@ try {
           // Bien si terminó en combate y lo guardado es lo que se veía en la RAM.
           // La última muestra puede ser de justo antes de los últimos golpes: por eso «al menos».
           const ok = out.end === 'battle' && out.fight && out.fight.rivals >= out.last?.counter
-            && (out.result === 'won' ? out.fight.rivals === 6 : out.fight.rivals - out.last.counter <= 1)
-            && out.longestMismatch <= 1;
+            && (out.result === 'won'
+              ? out.fight.rivals === 6 && out.fight.turns >= 1 && out.fight.alive >= 1 && out.fight.alive <= 6
+                && (out.final === null || out.final.vivos === null
+                  || (out.final.vivos === out.fight.alive && out.final.turns === out.fight.turns))
+              : out.fight.rivals - out.last.counter <= 1)
+            && (rig !== 'win' || out.result === 'won')
+            // El contador sube al acabar la animación del debilitado: unas muestras de diferencia son
+            // normales (en dobles, hasta tres); lo que no puede es quedarse distinto.
+            && out.unresolved <= 1 && out.longestMismatch <= 5;
           if (!ok) bad += 1;
           console.log(`${ok ? 'ok  ' : 'MAL '}${JSON.stringify(out)}`);
         }
@@ -283,7 +365,9 @@ try {
     } finally {
       await browser.close();
     }
-  }));
+   }
+  };
+  await Promise.all([worker(), worker(), worker()]);
 } finally {
   server.kill();
 }

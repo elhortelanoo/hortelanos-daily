@@ -15,10 +15,15 @@ const CACHE_DATES = 8;
 let shared = null;
 /** Older date → { at, rows }. */
 const older = new Map();
+/** The hardest day so far, read once per UTC day: only days nobody can still play count. */
+let hardest = null;
+/** Fewer fights than this say nothing about how hard a day was (same as the client's MIN_FIGHTS). */
+const MIN_FIGHTS = 20;
 
 /** Tests use one Worker module with many databases. */
 export function clearMarcadorCache() {
   shared = null;
+  hardest = null;
   older.clear();
 }
 
@@ -69,6 +74,22 @@ async function olderCounters(db, date) {
   return rows;
 }
 
+/** `{ game_id, fights, players }` or null. Without the date on purpose. */
+async function hardestDay(db) {
+  const today = utcToday();
+  if (hardest?.today === today) return hardest.day;
+  const day = await db
+    .prepare(
+      `SELECT game_id, started AS fights, wins AS players FROM battle_counters
+       WHERE game_id IN (${GAMES_SQL}) AND play_date < ?1 AND mode = 'daily' AND started >= ${MIN_FIGHTS}
+       ORDER BY CAST(wins AS REAL) / started ASC, started DESC, play_date ASC LIMIT 1`,
+    )
+    .bind(addUtcDays(today, -1))
+    .first();
+  hardest = { today, day: day || null };
+  return hardest.day;
+}
+
 async function readScoreboard(db, date) {
   const snapshot = await sharedSnapshot(db);
   const counters = snapshot.days.includes(date)
@@ -80,6 +101,7 @@ async function readScoreboard(db, date) {
   const block = (day, mode) => {
     const games = {};
     const total = Object.fromEntries(TOTALS.map((k) => [k, 0]));
+    let people = 0;
     for (const game of ALLOWED_GAMES) {
       const c = counters.find((r) => r.game_id === game && r.play_date === day && r.mode === mode);
       let unfinished = 0;
@@ -104,7 +126,10 @@ async function readScoreboard(db, date) {
         perfect: c?.perfect || 0,
       };
       for (const k of TOTALS) total[k] += games[game][k];
+      people += c?.newcomers || 0;
     }
+    // Different players that day. Not for 'all': there it would add up the same person every day.
+    if (day !== 'all') total.people = people;
     return { total, games };
   };
 
@@ -113,7 +138,9 @@ async function readScoreboard(db, date) {
     const allTime = block('all', mode);
     return { today: today.total, games: today.games, all_time: { ...allTime.total, games: allTime.games } };
   };
-  return { date, ...view('daily'), chill: view('lloron') };
+  const board = view('daily');
+  board.all_time.hardest_day = await hardestDay(db);
+  return { date, ...board, chill: view('lloron') };
 }
 
 export async function handleMarcador(request, env) {

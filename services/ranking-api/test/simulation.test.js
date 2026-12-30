@@ -44,11 +44,12 @@ for (const seed of [1, 20270210, 987654]) {
       const rows = new Map();
       const row = (f, date) => {
         const key = `${f.game_id}|${date}|${f.mode}`;
-        if (!rows.has(key)) rows.set(key, { started: 0, wins: 0, losses: 0, lefts: 0, streak: 0, best_streak: 0, best_turns: null, perfect: 0 });
+        if (!rows.has(key)) rows.set(key, { started: 0, wins: 0, losses: 0, lefts: 0, streak: 0, best_streak: 0, best_turns: null, perfect: 0, newcomers: 0 });
         return rows.get(key);
       };
       const state = new Map(); // fight → { opened_at, result }
       let ranked = 0;
+      const people = new Set(); // player, day and mode
       const close_ = (f, result, turns, alive) => {
         state.get(f).result = result;
         for (const r of [row(f, f.play_date), row(f, 'all')]) {
@@ -78,6 +79,9 @@ for (const seed of [1, 20270210, 987654]) {
             assert.equal(status, 201);
             state.set(f, { opened_at: now, result: null });
             for (const r of [row(f, f.play_date), row(f, 'all')]) r.started += 1;
+            const player = `${f.who}|${f.play_date}|${f.mode}`;
+            if (!people.has(player)) row(f, f.play_date).newcomers += 1;
+            people.add(player);
           }
         } else if (kind === 'win') {
           const [status, body] = await call('/win', win(f.who, f.handle || 'someone', {
@@ -145,6 +149,7 @@ for (const seed of [1, 20270210, 987654]) {
       clock.set(new Date(now + 3 * 3_600_000).toISOString());
       const [, marcador] = await call('/marcador?date=2027-02-10');
       for (const [mode, view] of [['daily', marcador], ['lloron', marcador.chill]]) {
+        assert.equal(view.today.people, [...people].filter((p) => p.endsWith(`|2027-02-10|${mode}`)).length);
         for (const game of ['dailygold', 'dailyred']) {
           for (const [got, date] of [[view.games[game], '2027-02-10'], [view.all_time.games[game], 'all']]) {
             const r = rows.get(`${game}|${date}|${mode}`);

@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS battle_counters (
   best_streak INTEGER NOT NULL DEFAULT 0,
   best_turns INTEGER,
   perfect INTEGER NOT NULL DEFAULT 0,
+  newcomers INTEGER NOT NULL DEFAULT 0,  -- fights that were their player's first one of that day and mode
   PRIMARY KEY (game_id, play_date, mode)
 ) WITHOUT ROWID;
 

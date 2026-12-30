@@ -579,5 +579,37 @@ await test('una lectura que no responde no arrastra a las demás', async () => {
   assert.ok(loadHistory().days[DATE].team, 'el segundo intento lo lee');
 });
 
+await test('cierre forzado: la copia del navegador se quedó atrás y la del disco tiene la victoria', async () => {
+  // WebView2 puede no guardar lo último si la app se cierra de golpe. Manda el disco, que ya tiene el resultado.
+  const manifest = manifests.find((m) => m.id === 'dailyred');
+  const names = [historyKeyFor(manifest), manifest.client.statsKey];
+  // Rust escribe las claves en orden alfabético: el orden no puede importar.
+  const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
+  for (const lost of ['pendiente', 'nada']) {
+    store.clear();
+    const history = memoryMirror();
+    const { recorder, stats } = await boot(manifest, { diskMirror: history.mirror });
+    daily.markBattleStarted(stats, DATE);
+    await recorder.idle();
+    const old = names.map((k) => store.get(k));
+    daily.recordResult(stats, DATE, true);
+    await recorder.idle();
+    await flushHistory();
+    const [wanted, wantedStats] = names.map((k) => JSON.parse(store.get(k)));
+    const disk = memoryMirror(sorted(wanted));
+
+    names.forEach((k, i) => (lost === 'nada' ? store.delete(k) : store.set(k, old[i])));
+    assert.ok(!store.get(names[0])?.includes('"won"'), 'el navegador no sabe del resultado');
+    const again = setup(manifest, { diskMirror: disk.mirror });
+    daily.configureDaily({ statsKey: manifest.client.statsKey, seedPrefix: manifest.client.seedPrefix, diskMirror: memoryMirror(sorted(wantedStats)).mirror, onBattleStarted: again.recorder.onBattleStarted, onRecorded: again.recorder.onRecorded });
+    const loaded = await daily.hydrateStatsFromDisk();
+    await again.recorder.ready(loaded);
+    const settled = daily.settleAbandonedGame(loaded);
+    again.recorder.settleAbandoned();
+    assert.deepEqual(sorted(JSON.parse(store.get(names[0]))), sorted(wanted), `historial (${lost})`);
+    assert.deepEqual([settled.wins, settled.losses, settled.winStreak, settled.lastResult], [1, 0, 1, 'won'], `estadísticas (${lost})`);
+  }
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

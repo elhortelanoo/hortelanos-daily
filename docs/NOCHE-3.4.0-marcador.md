@@ -12,6 +12,9 @@ Diseño y contrato: `docs/MARCADOR.md`. Nada de esto está desplegado; producci�
 - [x] Paso 4: punta a punta con el Worker real en local y dos navegadores (20 de 20), `test:web`, Chrome y revisión en Opus
 - [x] Paso 5: unido con `idioma-en` en `version-3.4.0`
 
+- [x] Segundo encargo (30/12/2026): panel como la maqueta, «Tú contra Horte» con VS, zona táctil de la tira a 44 px en Linux
+  sin ratón, victorias enteras en las cuatro ROMs y app de escritorio de prueba. Capturas en `Descargas\capturas-marcador-2`.
+
 ## Siguiente
 - Javier: probarlo con `npm run probar:marcador` y decidir cuándo publicar ([PUBLICAR-3.4.0.md](PUBLICAR-3.4.0.md)).
 
@@ -31,9 +34,16 @@ contador con los PS en memoria y con lo guardado en el historial.
 - Durante la animación de un debilitado el contador va unas muestras por detrás de los PS; luego coinciden.
 - Si el robot pide un `saveState` a la vez que el historial, uno se queda colgado hasta un minuto y el historial da la lectura
   por perdida (`fight: null`). El robot ya los pide de uno en uno.
+- El propio lanzador también podía hacerlo (equipo, rival y final a la vez). Ahora `runner/history-recorder.js` los pone en
+  fila, con tope de 3 s, y el final del combate va el primero.
 
 ## Decisiones
-- `marcador-maqueta.png` no está en Descargas: se sigue el estilo del menú.
+- Panel: dos columnas desde 900 px. «Hoy» y «Uno a uno» a la izquierda; lo tuyo, el histórico y el Chill a la derecha.
+- Con varios dailies terminados se ve un «Tú contra Horte» cada vez, con botones para elegir cuál.
+- Una frase por daily: el más asequible; si no, racha de 5 o más; si no, la victoria más rápida; si no, la racha que haya.
+- «Han jugado hoy» cuenta personas con una columna nueva (`newcomers`) en la fila que ya se escribía: no gasta filas.
+- «El día más duro» dice el rival y la proporción, sin la fecha: el servidor tampoco la devuelve.
+- Turnos en el versus: si los dos perdieron es mejor aguantar más; si los dos ganaron, menos. Si no, no se resalta ninguno.
 - Una victoria que llega con menos de 30 s de intento no se rechaza: el servidor pide esperar y el cliente reintenta.
 - Una victoria sin @ sí cuenta como «Jugadores» en el marcador (si no, a las 2 h contaría para el rival).
 - El aviso «Pon tu @ antes de pelear» sale en la pantalla del daily, al pulsar «Jugar», y sustituye a la ventana que salía desde el menú.

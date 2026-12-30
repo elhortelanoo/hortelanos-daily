@@ -38,6 +38,15 @@ async function snapshotFromEmulator(emu) {
 
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
+// El emulador no admite dos save states a la vez: uno de los dos no responde nunca. Las lecturas de una misma
+// partida van en fila y con tiempo límite, para que una que se cuelgue no se lleve por delante a las demás.
+const queues = new WeakMap();
+function inTurn(emu, read, ms) {
+  const job = (queues.get(emu) ?? Promise.resolve()).then(() => withTimeout(read(), ms));
+  queues.set(emu, job.catch(() => null));
+  return job;
+}
+
 /**
  * @param {object} opts
  * @param {object} opts.manifest            manifest del juego
@@ -113,7 +122,7 @@ export function createHistoryRecorder({
       if (getEmulator() !== emu) return null;
       let team = null;
       try {
-        team = await readTeam(emu, { reader, symbols: syms, seed: seedFor(date) });
+        team = await inTurn(emu, async () => readTeam(emu, { reader, symbols: syms, seed: seedFor(date) }), finalTimeoutMs);
       } catch (err) {
         console.warn('Historial: no se pudo leer el equipo', err);
       }
@@ -140,7 +149,7 @@ export function createHistoryRecorder({
     try {
       // Con tiempo límite: si el emulador se cierra a mitad del save state y este no responde,
       // la captura no debe quedarse colgada (bloquearía idle()).
-      mem = await withTimeout(snapshotMemory(emu), finalTimeoutMs);
+      mem = await inTurn(emu, async () => snapshotMemory(emu), finalTimeoutMs);
     } catch (err) {
       console.warn('Historial: no se pudo leer el final del combate', err);
       return null;
@@ -180,7 +189,7 @@ export function createHistoryRecorder({
       if (getEmulator() !== emu) return null;
       let rival = null;
       try {
-        const mem = await withTimeout(snapshotMemory(emu), finalTimeoutMs);
+        const mem = await inTurn(emu, async () => snapshotMemory(emu), finalTimeoutMs);
         if (getEmulator() !== emu) return null;
         rival = readRivalFromMemory(mem, layout);
       } catch (err) {
@@ -287,15 +296,15 @@ export function createHistoryRecorder({
       const mode = normalizeMode(rawMode);
       const { history, added } = recordBattleResult(date, { mode, result: won ? 'won' : 'lost', end, at: now(), content, dayNumber, streak, pack: packOf() });
       const saved = dayOf(history, date, mode);
+      // Final del combate: solo de uno recién terminado (no de días que se cierran al volver a
+      // abrir el launcher, cuando ya no hay partida). El resumen, además, solo si este resultado
+      // es el que ha creado el día. Va el primero de la fila: el juego cierra la partida enseguida.
+      const justEnded = end === 'battle' && saved?.result === (won ? 'won' : 'lost');
+      const withFight = justEnded && added && !saved.fight;
+      if (withFight || (justEnded && won && !saved.final)) trackFinal(date, mode, { won, withFight });
       // Respaldo: si el día se quedó sin equipo y aún hay partida, leerlo ahora.
       if (!saved?.team && end !== 'abandoned') captureTeam(date, mode);
       if (added && !saved?.rival && end !== 'abandoned') trackRival(date, mode);
-      // Final del combate: solo de uno recién terminado (no de días que se cierran al volver a
-      // abrir el launcher, cuando ya no hay partida). El resumen, además, solo si este resultado
-      // es el que ha creado el día.
-      if (end !== 'battle' || saved?.result !== (won ? 'won' : 'lost')) return;
-      const withFight = added && !saved.fight;
-      if (withFight || (won && !saved.final)) trackFinal(date, mode, { won, withFight });
     },
 
     /** Cierra como abandonada la partida a medias de ese modo (solo la suya). Al arrancar, tras ready(). */

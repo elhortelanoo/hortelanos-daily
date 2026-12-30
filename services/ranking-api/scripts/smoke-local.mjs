@@ -8,9 +8,11 @@
  *
  * ONLY localhost: any other host is refused, so it can never write test data to production.
  * Every run uses fresh random device ids and handles, so it can be repeated on the same D1.
+ * It leaves fights and one win in that local D1, and takes about half a minute.
  */
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
+import { expectedSeed } from '../src/seed.js';
 
 const base = new URL(process.argv[2] || 'http://127.0.0.1:8787');
 if (!['localhost', '127.0.0.1', '[::1]'].includes(base.hostname)) {
@@ -114,7 +116,69 @@ await check('no answer carries a device id', async () => {
   assert.ok(!JSON.stringify(player).includes(`-${run}`));
 });
 
-// No win is sent: nothing here writes daily_wins, so the local ranking stays as it was.
+/* Fights. The last check sends a real win to the LOCAL D1 (and waits the 30 s a fight needs). */
+const fight = (name, extra = {}) => ({
+  game_id: 'dailygold',
+  play_date: today,
+  seed: expectedSeed('dailygold', today),
+  mode: 'daily',
+  device_id: device(name),
+  attempt_id: `try-${name}-${run}`,
+  ...extra,
+});
+const lose = async (name) => {
+  assert.equal((await call('/attempt', fight(name)))[0], 201);
+  const [status, body] = await call('/attempt/finish', fight(name, { result: 'lost', rivals_down: 2, turns: 20 }));
+  assert.equal(status, 200, JSON.stringify(body));
+  return body.day;
+};
+
+await check('attempt → finish, repeated: counted once', async () => {
+  const first = await lose('lose1');
+  const [status, body] = await call('/attempt/finish', fight('lose1', { result: 'left' }));
+  assert.equal(status, 200);
+  assert.equal(body.already, true);
+  assert.equal(body.result, 'lost');
+  assert.deepEqual([body.day.wins, body.day.fights], [first.wins, first.fights]);
+});
+
+const champion = `smoke.w.${run}`;
+let before;
+await check('5 identical /attempt at once: one new, one fight', async () => {
+  before = await lose('before');
+  const answers = await Promise.all([1, 2, 3, 4, 5].map(() => call('/attempt', fight('champ', { instagram: champion }))));
+  assert.deepEqual(answers.map(([s]) => s).sort(), [200, 200, 200, 200, 201], JSON.stringify(answers));
+});
+
+await check('attempt → win before 30 s: too_soon', async () => {
+  const [status, body] = await call('/win', { ...fight('champ'), instagram: champion, turns: 33 });
+  assert.equal(status, 409, JSON.stringify(body));
+  assert.equal(body.error, 'too_soon');
+  assert.ok(body.retry_in > 0 && body.retry_in <= 30);
+});
+
+console.log('Esperando 31 s para que el combate pueda ganarse…');
+await new Promise((resolve) => setTimeout(resolve, 31_000));
+
+await check('5 identical /win at once: one victory, one sum', async () => {
+  const answers = await Promise.all([1, 2, 3, 4, 5].map(() => call('/win', { ...fight('champ'), instagram: champion, turns: 33 })));
+  assert.deepEqual(answers.map(([s]) => s).sort(), [200, 200, 200, 200, 201], JSON.stringify(answers.map(([s, b]) => [s, b.error])));
+  const [, board] = await call(`/ranking?game=dailygold&date=${today}`);
+  assert.equal(board.entries.filter((e) => e.instagram === champion).length, 1);
+  const after = await lose('after');
+  // Since `before`: the win and two more fights (champ and after), exactly once each.
+  assert.equal(after.wins, before.wins + 1);
+  assert.equal(after.fights, before.fights + 2);
+});
+
+await check('/marcador and /horte', async () => {
+  const [status, body] = await call(`/marcador?date=${today}`);
+  assert.equal(status, 200, JSON.stringify(body));
+  assert.ok(body.games.dailygold.players >= 1 && body.games.dailygold.rivals >= 3);
+  assert.ok(!JSON.stringify(body).includes(run));
+  assert.equal((await call(`/horte?game=dailygold&date=${today}`))[0], 200);
+});
+
 console.log(checks.join('\n'));
 const failed = checks.filter((c) => c.startsWith('FALLO')).length;
 console.log(failed ? `\n${failed} comprobación(es) fallida(s).` : '\nTodo bien.');

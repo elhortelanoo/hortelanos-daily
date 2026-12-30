@@ -6,7 +6,7 @@ const test = (name, fn) => { fn(); ok += 1; console.log(`  ok  ${name}`); };
 const base = { touch: true, online: false, practice: false, playAvailable: true };
 
 test('texto pedido', () => {
-  assert.equal(OFFLINE_NOTE, 'Sin conexión: tu resultado de hoy no entrará en el ranking');
+  assert.equal(OFFLINE_NOTE, 'Sin conexión: si no vuelve durante el combate, hoy no contará en el ranking');
 });
 test('sin conexión, en táctil y en el combate del día: se muestra', () => {
   assert.equal(showOfflineNote(base), true);

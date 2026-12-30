@@ -52,6 +52,7 @@ async function openGame(id, lang, stored = {}) {
   });
   await page.evaluateOnNewDocument((iso, l, saved) => {
     localStorage.setItem('hortelano:lang', l);
+    localStorage.setItem('hortelano:ranking-ask', 'never'); // la pregunta del @ se prueba en test-intentos-browser
     for (const [key, value] of Object.entries(saved)) localStorage.setItem(key, value);
     const Real = Date;
     window.skew = new Real(iso).getTime() - Real.now();

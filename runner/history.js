@@ -6,10 +6,13 @@
 //           content: "<contentVersion>"|null, rom: "<sha256 de la ROM>"|null,
 //           pack?: { game, contentVersion, spriteSet|null, namesHash|null }  (solo packs v2),
 //           team: [Mon]|null, teamSource: "preview"|"rom"|null,
-//           dayNumber?, streak?, final? }
+//           dayNumber?, streak?, final?, fight? }
 //     final (solo victorias) = { turns: int|null, hp: [{ hp, max }|null]|null }: turnos del
 //     combate y PS de cada Pokémon del equipo (mismo orden que `team`) al ganar, leídos de la RAM
 //     al registrar el resultado (runner/battle-end.js). Salen en la tarjeta.
+//     fight (victorias y derrotas con end "battle") = { turns, alive, rivals }, cada uno int|null:
+//     turnos, Pokémon propios en pie y rivales tumbados (runner/battle-end.js). Sin ningún dato
+//     no se guarda. Un launcher anterior lo ignora.
 //     dayNumber y streak (paso 10): número de combate del jugador en ese daily (victorias +
 //     derrotas de las stats) y racha de días tras registrar ese día. Se guardan al registrar
 //     el resultado; solo están si se supieron (los días anteriores no los tienen).
@@ -259,6 +262,7 @@ export function normalizeDay(raw) {
     ...(positiveInt(raw.dayNumber) ? { dayNumber: raw.dayNumber } : {}),
     ...(positiveInt(raw.streak) ? { streak: raw.streak } : {}),
     ...withFinal(raw, team),
+    ...withFight(raw),
     ...withRival(raw),
     ...withPack(raw),
   };
@@ -292,6 +296,26 @@ function withFinal(raw, team) {
   // Sin equipo solo pueden quedar los turnos: los PS van emparejados con él.
   const final = normalizeFinal(raw.final, team ? team.length : 0);
   return final ? { final } : {};
+}
+
+function withFight(raw) {
+  if (raw.end !== 'battle') return {};
+  const fight = normalizeFight(raw.fight);
+  return fight ? { fight } : {};
+}
+
+const intIn = (n, min, max) => (Number.isInteger(n) && n >= min && n <= max ? n : null);
+const MAX_RIVALS = 12;
+
+/** Resumen de un combate terminado, o null si no trae ningún dato válido. */
+export function normalizeFight(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const fight = {
+    turns: intIn(raw.turns, 1, MAX_TURNS),
+    alive: intIn(raw.alive, 0, MAX_TEAM),
+    rivals: intIn(raw.rivals, 0, MAX_RIVALS),
+  };
+  return Object.values(fight).some((v) => v !== null) ? fight : null;
 }
 
 function positiveInt(n) {
@@ -436,6 +460,15 @@ export function completeFinal(history, date, final, mode = MODE_DAILY) {
   return { history: { ...history, days: { ...history.days, [key]: { ...day, final: clean } } }, changed: true };
 }
 
+/** Añade el resumen del combate a un día acabado en combate que no lo tenía. No sustituye. */
+export function completeFight(history, date, fight, mode = MODE_DAILY) {
+  const key = dayKey(date, mode);
+  const day = history.days[key];
+  const clean = normalizeFight(fight);
+  if (!day || day.end !== 'battle' || day.fight || !clean) return { history, changed: false };
+  return { history: { ...history, days: { ...history.days, [key]: { ...day, fight: clean } } }, changed: true };
+}
+
 // El primer intento manda. Un `at` desconocido (null, días migrados) pierde frente a uno conocido.
 // Con la misma hora se queda `a`.
 export function firstAttempt(a, b) {
@@ -532,6 +565,10 @@ export function mergeHistory(a, b, { pending = 'ours' } = {}) {
     // Variante del rival: solo del mismo combate (misma hora de empezar y resultado), como el final.
     if (!days[date].rival && loser.rival && sameAttempt(winner, loser)) {
       days[date] = { ...days[date], rival: loser.rival };
+    }
+    // Resumen del combate: del mismo intento, como el final.
+    if (!days[date].fight && loser.fight && days[date].end === 'battle' && sameAttempt(winner, loser)) {
+      days[date] = { ...days[date], fight: loser.fight };
     }
     // «DÍA N» y racha: si el intento que gana no los guardó (launcher anterior al paso 10) y el
     // otro es el mismo combate (mismo resultado), se toman de él en vez de perderlos.

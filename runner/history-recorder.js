@@ -2,8 +2,9 @@
 // - Al empezar el combate: guarda el pendiente y lee el equipo de la RAM (con reintentos).
 // - Al registrar el resultado: crea el día con el equipo del pendiente; si no lo tenía,
 //   intenta leerlo en ese momento (respaldo).
-// - Al registrar una victoria: lee turnos y PS finales (runner/battle-end.js) en ese momento,
-//   antes de que el juego cierre la partida, y los guarda en el día.
+// - Al registrar un resultado de combate: lee su final (runner/battle-end.js) en ese momento,
+//   antes de que el juego cierre la partida, y lo guarda en el día: turnos, vivos y rivales
+//   tumbados (ganado o perdido) y, si se ha ganado, los PS finales.
 // Igual para todos los dailies: el lector sale del manifest (runner/history-team.js).
 // - Variante del rival (runner/rival-variant.js): al empezar el combate, con reintentos; si no
 //   llegó, al registrar el resultado, solo del mismo emulador.
@@ -19,13 +20,14 @@ import {
   recordBattleResult,
   attachTeam,
   attachFinal,
+  attachFight,
   attachRival,
   settleAbandonedHistory,
   loadHistory,
 } from './history-store.js';
 import { teamReaderFor, readTeamFromEmulator } from './history-team.js';
 import { unwrapSaveState } from './archive-party.js';
-import { battleEndLayout, readBattleEndFromMemory } from './battle-end.js';
+import { battleEndLayout, readBattleEndFromMemory, readFightFromMemory, rivalsLayout } from './battle-end.js';
 import { rivalLayout, readRivalFromMemory } from './rival-variant.js';
 import { warnRomCoverage } from './rom-coverage.js';
 
@@ -35,6 +37,15 @@ async function snapshotFromEmulator(emu) {
 }
 
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+// El emulador no admite dos save states a la vez: uno de los dos no responde nunca. Las lecturas de una misma
+// partida van en fila y con tiempo límite, para que una que se cuelgue no se lleve por delante a las demás.
+const queues = new WeakMap();
+function inTurn(emu, read, ms) {
+  const job = (queues.get(emu) ?? Promise.resolve()).then(() => withTimeout(read(), ms));
+  queues.set(emu, job.catch(() => null));
+  return job;
+}
 
 /**
  * @param {object} opts
@@ -111,7 +122,7 @@ export function createHistoryRecorder({
       if (getEmulator() !== emu) return null;
       let team = null;
       try {
-        team = await readTeam(emu, { reader, symbols: syms, seed: seedFor(date) });
+        team = await inTurn(emu, async () => readTeam(emu, { reader, symbols: syms, seed: seedFor(date) }), finalTimeoutMs);
       } catch (err) {
         console.warn('Historial: no se pudo leer el equipo', err);
       }
@@ -126,9 +137,9 @@ export function createHistoryRecorder({
     return null;
   }
 
-  // Final del combate ganado. La memoria se copia nada más llegar el resultado (el juego cierra
+  // Final del combate. La memoria se copia nada más llegar el resultado (el juego cierra
   // la partida poco después); el emparejamiento con el equipo se hace luego, cuando esté.
-  async function captureFinal(date, mode) {
+  async function captureFinal(date, mode, { won, withFight }) {
     const emu = getEmulator();
     if (!emu) return null;
     const syms = await symbols();
@@ -138,21 +149,31 @@ export function createHistoryRecorder({
     try {
       // Con tiempo límite: si el emulador se cierra a mitad del save state y este no responde,
       // la captura no debe quedarse colgada (bloquearía idle()).
-      mem = await withTimeout(snapshotMemory(emu), finalTimeoutMs);
+      mem = await inTurn(emu, async () => snapshotMemory(emu), finalTimeoutMs);
     } catch (err) {
       console.warn('Historial: no se pudo leer el final del combate', err);
       return null;
     }
     if (getEmulator() !== emu) return null;
     await capturing.get(slot(date, mode))?.catch(() => null);
-    const team = dayOf(loadHistory(), date, mode)?.team ?? null;
     let final = null;
-    try {
-      final = readBattleEndFromMemory(mem, layout, team);
-    } catch (err) {
-      console.warn('Historial: final del combate ilegible', err);
+    if (won) {
+      const team = dayOf(loadHistory(), date, mode)?.team ?? null;
+      try {
+        final = readBattleEndFromMemory(mem, layout, team);
+      } catch (err) {
+        console.warn('Historial: final del combate ilegible', err);
+      }
+      if (final) attachFinal(date, final, mode);
     }
-    if (final) attachFinal(date, final, mode);
+    if (withFight) {
+      try {
+        const fight = readFightFromMemory(mem, layout, { won, rivalParties: rivalsLayout(syms, manifest) });
+        if (fight) attachFight(date, fight, mode);
+      } catch (err) {
+        console.warn('Historial: resumen del combate ilegible', err);
+      }
+    }
     return final;
   }
 
@@ -168,7 +189,7 @@ export function createHistoryRecorder({
       if (getEmulator() !== emu) return null;
       let rival = null;
       try {
-        const mem = await withTimeout(snapshotMemory(emu), finalTimeoutMs);
+        const mem = await inTurn(emu, async () => snapshotMemory(emu), finalTimeoutMs);
         if (getEmulator() !== emu) return null;
         rival = readRivalFromMemory(mem, layout);
       } catch (err) {
@@ -195,10 +216,10 @@ export function createHistoryRecorder({
     return capturing.get(key);
   }
 
-  function trackFinal(date, mode) {
+  function trackFinal(date, mode, what) {
     const key = `final:${slot(date, mode)}`;
     if (!capturing.has(key)) {
-      const job = captureFinal(date, mode)
+      const job = captureFinal(date, mode, what)
         .catch((err) => { console.warn('Historial: no se pudo guardar el final del combate', err); return null; })
         .finally(() => capturing.delete(key));
       capturing.set(key, job);
@@ -218,6 +239,20 @@ export function createHistoryRecorder({
     }
     return capturing.get(key);
   }
+
+  // Espera (con tope) a las lecturas en curso de esas claves. Nunca lanza.
+  async function settled(keys, timeoutMs) {
+    const pending = keys.map((k) => capturing.get(k)).filter(Boolean);
+    if (!pending.length) return;
+    let timer;
+    await Promise.race([
+      Promise.allSettled(pending),
+      new Promise((resolve) => { timer = setTimeout(resolve, timeoutMs); }),
+    ]);
+    clearTimeout(timer);
+  }
+
+  const intOrNull = (n) => (Number.isInteger(n) ? n : null);
 
   return {
     /**
@@ -261,12 +296,15 @@ export function createHistoryRecorder({
       const mode = normalizeMode(rawMode);
       const { history, added } = recordBattleResult(date, { mode, result: won ? 'won' : 'lost', end, at: now(), content, dayNumber, streak, pack: packOf() });
       const saved = dayOf(history, date, mode);
+      // Final del combate: solo de uno recién terminado (no de días que se cierran al volver a
+      // abrir el launcher, cuando ya no hay partida). El resumen, además, solo si este resultado
+      // es el que ha creado el día. Va el primero de la fila: el juego cierra la partida enseguida.
+      const justEnded = end === 'battle' && saved?.result === (won ? 'won' : 'lost');
+      const withFight = justEnded && added && !saved.fight;
+      if (withFight || (justEnded && won && !saved.final)) trackFinal(date, mode, { won, withFight });
       // Respaldo: si el día se quedó sin equipo y aún hay partida, leerlo ahora.
       if (!saved?.team && end !== 'abandoned') captureTeam(date, mode);
       if (added && !saved?.rival && end !== 'abandoned') trackRival(date, mode);
-      // Turnos y PS: solo de una victoria recién terminada en combate (no de días que se cierran
-      // al volver a abrir el launcher, cuando ya no hay partida).
-      if (won && end === 'battle' && saved?.result === 'won' && !saved?.final) trackFinal(date, mode);
     },
 
     /** Cierra como abandonada la partida a medias de ese modo (solo la suya). Al arrancar, tras ready(). */
@@ -282,37 +320,46 @@ export function createHistoryRecorder({
 
     /**
      * Datos de la victoria para el ranking: espera (con tope, sin lanzar nunca) a las lecturas en
-     * curso del equipo y del final de esa fecha, y devuelve { team, turns, aliveCount }.
+     * curso del equipo y del final de esa fecha, y devuelve { team, turns, aliveCount, rivals }.
      * Todo null si el historial está desactivado o el dato no está o no es fiable.
      */
     async winData(date, { timeoutMs = 5000 } = {}) {
-      const empty = { team: null, turns: null, aliveCount: null };
+      const empty = { team: null, turns: null, aliveCount: null, rivals: null };
       if (!enabled) return empty;
-      let timer;
       try {
-        const pending = [date, `final:${date}`].map((k) => capturing.get(k)).filter(Boolean);
-        if (pending.length) {
-          await Promise.race([
-            Promise.allSettled(pending),
-            new Promise((resolve) => { timer = setTimeout(resolve, timeoutMs); }),
-          ]);
-        }
+        await settled([date, `final:${date}`], timeoutMs);
         const day = loadHistory().days[date];
         if (!day) return empty;
         const ids = Array.isArray(day.team) ? day.team.map((m) => m?.id) : [];
         const team = ids.length === 6 && ids.every((n) => Number.isInteger(n) && n >= 1) ? ids : null;
-        const turns = Number.isInteger(day.final?.turns) ? day.final.turns : null;
+        const turns = intOrNull(day.final?.turns);
         let aliveCount = null;
         const hp = day.final?.hp;
         if (Array.isArray(hp) && hp.length && hp.every((m) => m && Number.isInteger(m.hp))) {
           aliveCount = hp.filter((m) => m.hp > 0).length;
         }
-        return { team, turns, aliveCount };
+        return { team, turns, aliveCount, rivals: intOrNull(day.fight?.rivals) };
       } catch (err) {
         console.warn('Historial: no se pudieron leer los datos de la victoria', err);
         return empty;
-      } finally {
-        clearTimeout(timer);
+      }
+    },
+
+    /**
+     * Resumen del combate de esa fecha y modo, ganado o perdido: espera (con tope, sin lanzar
+     * nunca) a la lectura en curso y devuelve { turns, aliveCount, rivals }, null en lo que falte.
+     */
+    async fightData(date, mode = MODE_DAILY, { timeoutMs = 5000 } = {}) {
+      const empty = { turns: null, aliveCount: null, rivals: null };
+      if (!enabled) return empty;
+      try {
+        const m = normalizeMode(mode);
+        await settled([`final:${slot(date, m)}`], timeoutMs);
+        const fight = dayOf(loadHistory(), date, m)?.fight;
+        return { turns: intOrNull(fight?.turns), aliveCount: intOrNull(fight?.alive), rivals: intOrNull(fight?.rivals) };
+      } catch (err) {
+        console.warn('Historial: no se pudo leer el resumen del combate', err);
+        return empty;
       }
     },
 

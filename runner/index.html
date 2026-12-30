@@ -16,6 +16,7 @@
   <link rel="preload" href="vendor/pixelify-sans.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="vendor/jersey10-numeros.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../shared/lang-switch.css">
+  <link rel="stylesheet" href="../shared/versus.css">
   <link rel="stylesheet" href="style.css">
   <script>
     window.__hortelanoBootTimer = setTimeout(function () {
@@ -56,6 +57,12 @@
       <div class="slow-note speed-note" id="speed-note" role="status" hidden>
         <p data-i18n="runner.speedNote">Este dispositivo no llega a x2: sigues a velocidad normal</p>
         <button class="slow-note-close" id="speed-note-close" type="button" aria-label="Cerrar aviso" data-i18n-attr="aria-label:runner.closeNotice">✕</button>
+      </div>
+
+      <!-- Avisos del ranking (runner/ranking-run.js): nunca bloquean ni tapan el juego. -->
+      <div class="slow-note rank-note" id="rank-note" role="status" hidden>
+        <div id="rank-note-list"></div>
+        <button class="slow-note-close" id="rank-note-close" type="button" aria-label="Cerrar aviso" data-i18n-attr="aria-label:runner.closeNotice">✕</button>
       </div>
 
       <div class="stage">
@@ -102,8 +109,13 @@
               <p class="download-note offline-note" id="offline-note" role="status" hidden></p>
               <div class="played" id="played" hidden>
                 <p class="played-result" id="played-result"></p>
+                <p class="played-phrase" id="played-phrase" hidden></p>
                 <p class="played-next" id="played-next"></p>
-                <button class="button button-quiet button-card" id="share-card" type="button" hidden data-i18n="runner.shareCard">Tarjeta para compartir</button>
+                <div class="played-actions">
+                  <button class="button button-quiet button-card" id="share-card" type="button" hidden data-i18n="runner.shareCard">Tarjeta para compartir</button>
+                  <button class="button button-quiet button-card" id="versus-open" type="button" hidden data-i18n="marcador.vsTitulo">Tú contra Horte</button>
+                </div>
+                <div class="played-versus" id="played-versus" hidden></div>
               </div>
               <p class="card-note" id="practice-note" hidden data-i18n="runner.practiceNote">Partida de práctica: no se guardan los resultados.</p>
             </div>
@@ -126,7 +138,7 @@
               <div class="order-tip-box">
                 <h2 class="order-tip-title" id="order-tip-title" data-i18n="runner.orderTitle">¿Quién sale primero?</h2>
                 <p class="order-tip-text" id="order-tip-text" data-i18n="runner.orderText">Antes de pelear puedes cambiar el orden de tu equipo.</p>
-                <p class="order-tip-steps"><kbd id="order-tip-start">Enter</kbd><span data-i18n="runner.orderPokemon">POKéMON</span><span data-i18n="runner.orderSwitch">CAMBIAR</span></p>
+                <p class="order-tip-steps"><kbd id="order-tip-start">Enter</kbd><span data-i18n="runner.orderPokemon">POKéMON</span><span id="order-tip-switch">CAMBIAR</span></p>
                 <button class="button order-tip-ok" id="order-tip-ok" type="button" data-i18n="runner.orderOk">Entendido</button>
                 <label class="order-tip-never"><input id="order-tip-never" type="checkbox"><span data-i18n="runner.orderNever">No volver a mostrar</span></label>
               </div>
@@ -200,6 +212,59 @@
       <div class="exit-dialog-actions">
         <button class="exit-dialog-button exit-dialog-stay" id="exit-stay" type="button" autofocus data-i18n="runner.exitStay">Seguir jugando</button>
         <button class="exit-dialog-button" id="exit-leave" type="button" data-i18n="runner.exitLeave">Salir</button>
+      </div>
+    </dialog>
+
+    <dialog class="exit-dialog rank-dialog" id="handle-dialog" aria-labelledby="handle-title">
+      <h2 class="rank-dialog-title" id="handle-title" data-i18n="marcador.pedirTitulo">¿Quieres salir en el ranking?</h2>
+      <div data-step="ask">
+        <p class="rank-dialog-text" data-i18n="marcador.pedirTexto">Pon tu @ antes de pelear. Si lo pones después, la victoria de hoy no cuenta.</p>
+        <div class="exit-dialog-actions">
+          <button class="exit-dialog-button exit-dialog-stay" id="handle-add" type="button" autofocus data-i18n="marcador.pedirPoner">Poner mi @</button>
+          <button class="exit-dialog-button" id="handle-without" type="button" data-i18n="marcador.pedirSin">Jugar sin ranking</button>
+        </div>
+      </div>
+      <div data-step="inapp" hidden>
+        <p class="rank-dialog-text" data-i18n="shell.inappPorQue">Estás en el navegador de otra app. Lo que guardes aquí, también tu @, no aparecerá en Chrome ni en Safari.</p>
+        <p class="rank-dialog-text" data-i18n="shell.inappPasos">Busca «Abrir en el navegador» en el menú (⋯ o ⋮), o copia el enlace y pégalo allí.</p>
+        <p class="rank-dialog-status" id="handle-inapp-status" role="status"></p>
+        <div class="exit-dialog-actions">
+          <button class="exit-dialog-button exit-dialog-stay" id="handle-inapp-copy" type="button" data-i18n="shell.inappCopiar">Copiar el enlace</button>
+          <button class="exit-dialog-button" id="handle-inapp-stay" type="button" data-i18n="shell.inappSeguir">Seguir aquí</button>
+        </div>
+      </div>
+      <div data-step="input" hidden>
+        <form id="handle-form" novalidate>
+          <label class="rank-dialog-label" for="handle-input" data-i18n="marcador.pedirEtiqueta">Tu usuario de Instagram</label>
+          <div class="rank-dialog-field">
+            <span aria-hidden="true">@</span>
+            <input id="handle-input" type="text" maxlength="31" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
+          </div>
+          <p class="rank-dialog-hint" data-i18n="shell.ayudaYaPuesto">¿Ya lo pusiste antes? Quizá entraste desde otro navegador.</p>
+          <p class="rank-dialog-status" id="handle-status" role="status"></p>
+          <div class="exit-dialog-actions">
+            <button class="exit-dialog-button exit-dialog-stay" id="handle-save" type="submit" data-i18n="marcador.pedirGuardar">Guardar y jugar</button>
+            <button class="exit-dialog-button exit-dialog-stay" id="handle-go" type="button" hidden data-i18n="marcador.pedirJugar">Jugar</button>
+            <button class="exit-dialog-button" id="handle-skip" type="button" data-i18n="marcador.pedirSin">Jugar sin ranking</button>
+            <button class="rank-dialog-link" id="handle-back" type="button" data-i18n="marcador.pedirVolver">Volver</button>
+          </div>
+        </form>
+      </div>
+      <label class="rank-dialog-never"><input id="handle-never" type="checkbox"><span data-i18n="marcador.pedirNunca">No volver a mostrar</span></label>
+    </dialog>
+
+    <dialog class="exit-dialog rank-dialog" id="played-dialog" aria-labelledby="played-text">
+      <p class="exit-dialog-text" id="played-text"></p>
+      <div class="exit-dialog-actions">
+        <button class="exit-dialog-button exit-dialog-stay" id="played-back" type="button" autofocus data-i18n="marcador.pedirVolver">Volver</button>
+        <button class="exit-dialog-button" id="played-fight" type="button" data-i18n="marcador.jugadoPelear">Pelear igualmente</button>
+      </div>
+    </dialog>
+
+    <dialog class="exit-dialog rank-dialog versus-dialog" id="versus-dialog" data-i18n-attr="aria-label:marcador.vsTitulo" aria-label="Tú contra Horte">
+      <div id="versus-dialog-box"></div>
+      <div class="exit-dialog-actions">
+        <button class="exit-dialog-button" id="versus-close" type="button" autofocus data-i18n="runner.cardClose">Cerrar</button>
       </div>
     </dialog>
 

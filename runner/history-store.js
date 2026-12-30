@@ -22,6 +22,7 @@ import {
   completeTeam,
   migrateFromStats,
   completeFinal,
+  completeFight,
   completeRival,
   abandonPending,
 } from './history.js';
@@ -202,6 +203,11 @@ export function attachRival(date, rival, rom = null, mode = undefined, pack = nu
 /** Final del combate ganado (turnos y PS), leído al registrar el resultado. */
 export function attachFinal(date, final, mode = undefined) {
   return update((h) => completeFinal(h, date, final, mode));
+}
+
+/** Resumen (turnos, vivos, rivales tumbados) del combate terminado de esa fecha. */
+export function attachFight(date, fight, mode = undefined) {
+  return update((h) => completeFight(h, date, fight, mode));
 }
 
 /** Partida abandonada: cierra solo el pendiente de ese modo (daily por defecto). */

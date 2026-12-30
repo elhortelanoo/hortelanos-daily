@@ -459,6 +459,35 @@ await test('los cuatro juegos guardan en claves distintas', async () => {
   }
 }
 
+await test('fightData: con el historial sin arrancar, todo null', async () => {
+  const recorder = createHistoryRecorder({ manifest: repoManifests[0], getEmulator: () => null, seedFor: () => 1, loadSymbols: async () => null });
+  assert.deepEqual(await recorder.fightData(DATE, 'daily'), { turns: null, aliveCount: null, rivals: null });
+});
+
+await test('fightData: un fallo al leer la memoria no afecta al resultado ni a las stats', async () => {
+  const manifest = repoManifests[0];
+  const emulator = {};
+  const recorder = createHistoryRecorder({
+    manifest,
+    getEmulator: () => emulator,
+    seedFor: (date) => daily.dailySeed(date),
+    loadSymbols: async () => ({ gPlayerParty: 0x02000000, gBattleResults: 0x03000000, romSha256: ROM }),
+    readTeam: async () => TEAM,
+    snapshotMemory: async () => ({ read: () => { throw new Error('memoria rota'); } }),
+    retries: 0,
+  });
+  daily.configureDaily({ statsKey: manifest.client.statsKey, seedPrefix: manifest.client.seedPrefix, onBattleStarted: recorder.onBattleStarted, onRecorded: recorder.onRecorded });
+  const loaded = daily.loadStats();
+  await recorder.ready(loaded);
+  const stats = daily.settleAbandonedGame(loaded);
+  daily.markBattleStarted(stats, DATE);
+  await recorder.idle();
+  assert.equal(daily.recordResult(stats, DATE, false), true);
+  assert.deepEqual(await recorder.fightData(DATE, 'daily'), { turns: null, aliveCount: null, rivals: null });
+  assert.equal(daily.loadStats().losses, 1);
+  assert.equal(loadHistory().days[DATE].result, 'lost');
+});
+
 await test('finalSettled: espera la lectura del final, pero no para siempre', async () => {
   const manifest = repoManifests[0];
   let release;
@@ -486,6 +515,68 @@ await test('finalSettled: espera la lectura del final, pero no para siempre', as
   release();
   await waiting;
   await recorder.idle();
+});
+
+await test('las lecturas del emulador van de una en una, y el final del combate el primero', async () => {
+  let busy = 0;
+  let most = 0;
+  const order = [];
+  const read = (what, value) => async () => {
+    order.push(what);
+    busy += 1;
+    most = Math.max(most, busy);
+    await new Promise((r) => { setTimeout(r, 5); });
+    busy -= 1;
+    return value;
+  };
+  const manifest = manifests.find((m) => m.id === 'dailyred');
+  const emulator = {};
+  const recorder = createHistoryRecorder({
+    manifest,
+    getEmulator: () => emulator,
+    seedFor: (date) => daily.dailySeed(date),
+    loadSymbols: async () => ({ gPlayerParty: 1, gPlayerPartyCount: 2, gEnemyParty: 3, gEnemyPartyCount: 4, gBattleResults: 5, romSha256: ROM }),
+    retries: 0,
+    retryMs: 1,
+    readTeam: read('equipo', null),
+    snapshotMemory: read('memoria', { read: (_, n) => new Uint8Array(n) }),
+  });
+  daily.configureDaily({ statsKey: manifest.client.statsKey, seedPrefix: manifest.client.seedPrefix, onBattleStarted: recorder.onBattleStarted, onRecorded: recorder.onRecorded });
+  const loaded = daily.loadStats();
+  await recorder.ready(loaded);
+  const stats = daily.settleAbandonedGame(loaded);
+  daily.markBattleStarted(stats, DATE);
+  await recorder.idle();
+  order.length = 0;
+  daily.recordResult(stats, DATE, true);
+  await recorder.idle();
+  assert.ok(order.length >= 2, order.join());
+  assert.equal(order[0], 'memoria', 'el final, antes que el equipo');
+  assert.equal(most, 1);
+});
+
+await test('una lectura que no responde no arrastra a las demás', async () => {
+  const manifest = manifests.find((m) => m.id === 'dailyred');
+  const emulator = {};
+  let first = true;
+  const recorder = createHistoryRecorder({
+    manifest,
+    getEmulator: () => emulator,
+    seedFor: (date) => daily.dailySeed(date),
+    loadSymbols: async () => ({ romSha256: ROM }),
+    retries: 1,
+    retryMs: 1,
+    finalTimeoutMs: 30,
+    readTeam: () => { if (first) { first = false; return new Promise(() => {}); } return Promise.resolve(TEAM); },
+  });
+  daily.configureDaily({ statsKey: manifest.client.statsKey, seedPrefix: manifest.client.seedPrefix, onBattleStarted: recorder.onBattleStarted, onRecorded: recorder.onRecorded });
+  const loaded = daily.loadStats();
+  await recorder.ready(loaded);
+  daily.markBattleStarted(daily.settleAbandonedGame(loaded), DATE);
+  await recorder.idle();
+  daily.recordResult(daily.loadStats(), DATE, true);
+  await recorder.idle();
+  assert.ok(loadHistory().days[DATE].team, 'el segundo intento lo lee');
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

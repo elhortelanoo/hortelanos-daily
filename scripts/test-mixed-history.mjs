@@ -27,7 +27,8 @@ const { hallOfFame } = await import('../runner/hall-of-fame.js');
 const { cardModel } = await import('../runner/share-card.js');
 const { achievementsFor, buildContext, evaluateAll } = await import('../runner/achievements.js');
 const { speciesKey } = await import('../runner/species-id.js');
-const { canPublishToRanking } = await import('../runner/mode-state.js');
+const { createAttempts } = await import('../shared/attempts.js');
+const { createFightTracker } = await import('../runner/ranking-fight.js');
 const O = await import('../runner/archive-origin.js');
 const { GEN3_NAMES_ES } = await import('../runner/legacy/names-es-data.js');
 const { SPECIES_NAMES } = await import('../runner/archive-data.js');
@@ -246,14 +247,45 @@ await test('Steven y Cintia: ninguna fecha cuenta como de otra ROM', () => {
   }
 });
 
-await test('el llorón nunca llega al ranking: la única llamada a submitWin va detrás de canPublishToRanking', () => {
-  for (const won of [true, false]) assert.equal(canPublishToRanking({ won, mode: 'lloron' }), false);
-  assert.equal(canPublishToRanking({ won: true, mode: 'daily' }), true);
+await test('prácticas, llorón, simulaciones y equipos pasados no envían ninguna victoria a /win', async () => {
+  const date = '2026-12-30';
+  const fight = async (mode, run) => {
+    store.clear();
+    store.set('hortelano:player:instagram', 'me.player');
+    const sent = [];
+    const reply = (path) => async () => { sent.push(path); return { ok: true, data: {} }; };
+    const attempts = createAttempts({
+      storage: globalThis.localStorage,
+      api: { postAttempt: reply('/attempt'), postFinish: reply('/attempt/finish'), submitWin: reply('/win') },
+      configured: async () => true,
+      now: () => Date.parse(`${date}T12:00:00Z`),
+      locks: null,
+      events: null,
+    });
+    const tracker = createFightTracker({ attempts, gameId: 'dailygold', seedFor: () => 7, recorder: () => null });
+    let recorded = 0;
+    tracker.started(date, mode, run);
+    await new Promise((resolve) => setTimeout(resolve, 20)); // el /attempt sale durante la pelea
+    await tracker.ended(date, mode, 'won', () => { recorded += 1; }, run);
+    await attempts.flush();
+    attempts.dispose();
+    assert.equal(recorded, 1, 'el día se apunta igual');
+    return sent;
+  };
+  assert.deepEqual(await fight('daily', { practice: false, simulating: false }), ['/attempt', '/win'], 'el daily sí');
+  assert.deepEqual(await fight('lloron', {}), ['/attempt', '/attempt/finish'], 'llorón: solo marcador');
+  // Los equipos pasados se juegan como práctica (con su semilla).
+  for (const run of [{ practice: true }, { simulating: true }]) {
+    for (const mode of ['daily', 'lloron']) assert.deepEqual(await fight(mode, run), []);
+  }
+  // La pantalla de juego dice siempre qué clase de partida es, y no envía victorias por su cuenta.
   const app = read('runner/app.js');
-  assert.equal(app.match(/\bsubmitWin\(/g).length, 1);
-  const fn = app.slice(app.indexOf('async function publishWinIfNeeded'));
-  const guard = fn.indexOf('if (!canPublishToRanking({ won, mode: runMode');
-  assert.ok(guard > 0 && guard < fn.indexOf('rankingEnabled(') && guard < fn.indexOf('submitWin('));
+  for (const call of ['started', 'ended']) {
+    const all = app.match(new RegExp(`\\branking\\.${call}\\([^;]*;`, 'g'));
+    assert.ok(all.length && all.every((line) => line.includes('rankingRun()')), call);
+  }
+  assert.ok(app.includes('({ practice: Boolean(practiceSeed), simulating })'));
+  for (const f of ['app', 'ranking-run', 'ranking-fight', 'ranking-screen', 'ranking-cover']) assert.ok(!/\bsubmitWin\b/.test(read(`runner/${f}.js`)), f);
 });
 
 await test('la caché antigua (sin ROM) ya no se usa y ningún día se lee con el lector del pack instalado', () => {

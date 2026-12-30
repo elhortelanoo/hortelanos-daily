@@ -18,10 +18,8 @@ import {
   formatInstagram,
   loadAllTimeRankingInto,
   loadInstagram,
-  loadInstagramDeclined,
   loadRankingInto,
   normalizeInstagram,
-  rankingEnabled,
   saveInstagram,
   setIdentity,
   setInstagramDeclined,
@@ -46,13 +44,17 @@ import {
 } from './install-notice.js';
 import { initHallOfFame, hallOfFameOpen } from './hall-of-fame-ui.js';
 import { createDailyCard, noticesFor } from './daily-card.js';
+import { initMarcador, marcadorOpen } from './marcador-ui.js';
 import { initWorldVideo } from './world-video.js';
+import { createAttempts } from '../shared/attempts.js';
+import { noticeText } from '../shared/attempt-notices.js';
 import { initFeedback, feedbackOpen } from './feedback-ui.js';
 import { copyText } from './feedback.js';
 import { initTransfer, transferOpen } from './transfer-ui.js';
 import { identityHelpOpen, initIdentityHelp, openIdentityHelp } from './identity-help.js';
 import { applyI18n, formatDate, lang, t, tData } from '../shared/i18n.js';
 import { mountLangSwitch } from '../shared/lang-switch.js';
+import { someWithoutLocale } from '../runner/pack-v2.js';
 
 window.__hortelanoShellReady = true;
 
@@ -147,7 +149,13 @@ const LINES = [
 
 const dailyCard = createDailyCard({ fallbackSprite: (game) => { const spr = spriteFor(game); return spr.fallback || spr.animated; } });
 
+let marcador = null;
 let games = [];
+/** Cambia la lista de dailies y, con ella, el aviso de que algún combate sigue en español. */
+function setGames(list) {
+  games = list;
+  langSwitch.showNote(someWithoutLocale(games, 'en') ? 'comun.battleNoteMenu' : null);
+}
 let catalogReady = false;
 let selected = 0;
 let booting = true;
@@ -197,9 +205,10 @@ function clearSkipBoot() {
     sessionStorage.removeItem(SKIP_BOOT_KEY);
   } catch { /* */ }
   const url = new URL(location.href);
-  if (url.searchParams.has('from') || url.searchParams.has('skipBoot')) {
+  if (['from', 'skipBoot', 'arroba'].some((name) => url.searchParams.has(name))) {
     url.searchParams.delete('from');
     url.searchParams.delete('skipBoot');
+    url.searchParams.delete('arroba');
     history.replaceState({}, '', url.pathname + url.search + url.hash);
   }
 }
@@ -376,6 +385,7 @@ function showMenu() {
   renderList();
   void dailyCard.refreshProgress(games);
   dailyCard.preload(games);
+  marcador?.refresh();
   maybeShowInstallNotice();
   if (isDesktop()) {
     syncUpdatesOnOpen().catch((err) => {
@@ -430,7 +440,8 @@ function localToday() {
 }
 
 let igOnboardResolver = null;
-let igOnboardMode = 'launch'; // 'launch' | 'menu'
+/** Paso al que lleva «Seguir aquí» desde el aviso del navegador de otra app. */
+let igAfterInapp = 'ask';
 
 function hideIgPanels() {
   if (igCard) igCard.hidden = true;
@@ -457,8 +468,7 @@ function showIgCta() {
 function syncIgUi(statusText = '') {
   const saved = loadInstagram();
   if (saved) showIgSession(saved);
-  else if (loadInstagramDeclined()) showIgCta();
-  else hideIgPanels();
+  else showIgCta();
   if (igStatus) igStatus.textContent = statusText || '';
 }
 
@@ -481,18 +491,19 @@ function closeIgOnboard(result) {
   if (resolve) resolve(result);
 }
 
-function openIgOnboard({ mode = 'launch' } = {}) {
+/** `step`: 'ask' (la pregunta) o 'input' (derecho a escribir el @). */
+function openIgOnboard({ step = 'ask' } = {}) {
   if (!igOnboardModal) return Promise.resolve({ joined: false, skipped: true });
   if (igOnboardResolver) return Promise.resolve({ joined: Boolean(loadInstagram()), skipped: false });
-  igOnboardMode = mode;
+  igAfterInapp = step;
   if (igOnboardInput) igOnboardInput.value = '';
   onboardPreview?.reset();
   if (igOnboardSave) {
     igOnboardSave.disabled = false;
-    igOnboardSave.textContent = mode === 'launch' ? t('shell.igGuardarJugar') : t('shell.igGuardar');
+    igOnboardSave.textContent = t('shell.igGuardar');
   }
   // En el navegador de otra app, primero se avisa: el @ quedaría unido a ese navegador.
-  setIgOnboardStep(isInAppBrowser(navigator.userAgent) ? 'inapp' : 'ask');
+  setIgOnboardStep(isInAppBrowser(navigator.userAgent) ? 'inapp' : step);
   return new Promise((resolve) => {
     igOnboardResolver = resolve;
     if (!igOnboardModal.open) igOnboardModal.showModal();
@@ -504,7 +515,7 @@ function openIgOnboard({ mode = 'launch' } = {}) {
  * server rejected (taken, burned, rename limit) never ends up as "my session".
  * If the server rejects but names the @ it has for this device, local state is re-synced to it.
  */
-async function persistInstagram(raw, { statusEl, saveBtn, playLabel = false, photo = '' } = {}) {
+async function persistInstagram(raw, { statusEl, saveBtn, photo = '' } = {}) {
   const handle = normalizeInstagram(raw || '');
   if (!handle) {
     if (statusEl) statusEl.textContent = identityErrorMessage('invalid_instagram');
@@ -563,9 +574,7 @@ async function persistInstagram(raw, { statusEl, saveBtn, playLabel = false, pho
       else photoNote = t('shell.fotoNoSubida');
     }
     if (statusEl) {
-      statusEl.textContent = (playLabel
-        ? t('shell.listo', { handle: formatInstagram(handle) })
-        : identity.changed
+      statusEl.textContent = (identity.changed
           ? t('shell.sesionCambios', { handle: formatInstagram(handle), n: left })
           : t('shell.sesion', { handle: formatInstagram(handle) })) + photoNote;
     }
@@ -655,6 +664,15 @@ function finishIgDeclined() {
   closeIgOnboard({ joined: false, skipped: true });
 }
 
+/** `?arroba=1` (la vuelta desde la pantalla de juego): derecho a escribir el @, si no hay ninguno. */
+function askForHandle() {
+  if (loadInstagram()) return;
+  void openIgOnboard({ step: 'input' }).then((result) => {
+    if (result?.joined) syncIgUi(t('shell.sesion', { handle: formatInstagram(loadInstagram()) }));
+    else syncIgUi(igStatus?.textContent || '');
+  });
+}
+
 function initPlayerIg() {
   if (!igCard && !igCta) return;
   syncIgUi('');
@@ -672,14 +690,14 @@ function initPlayerIg() {
     }
   });
   igCtaOpen?.addEventListener('click', () => {
-    void openIgOnboard({ mode: 'menu' }).then((result) => {
+    void openIgOnboard().then((result) => {
       if (result?.joined) syncIgUi(t('shell.sesion', { handle: formatInstagram(loadInstagram()) }));
       else syncIgUi(igStatus?.textContent || '');
     });
   });
 
   igInappCopy?.addEventListener('click', () => void copyPageLink());
-  igInappStay?.addEventListener('click', () => setIgOnboardStep('ask'));
+  igInappStay?.addEventListener('click', () => setIgOnboardStep(igAfterInapp));
   igOnboardYes?.addEventListener('click', () => setIgOnboardStep('input'));
   igOnboardNo?.addEventListener('click', () => setIgOnboardStep('second'));
   igOnboardRetry?.addEventListener('click', () => setIgOnboardStep('input'));
@@ -690,13 +708,10 @@ function initPlayerIg() {
       const result = await persistInstagram(igOnboardInput?.value || '', {
         statusEl: igOnboardStatus,
         saveBtn: igOnboardSave,
-        playLabel: igOnboardMode === 'launch',
         photo: onboardPreview?.getPhoto() || '',
       });
       if (!result.ok) return;
-      if (igOnboardSave) {
-        igOnboardSave.textContent = igOnboardMode === 'launch' ? t('shell.entrando') : t('shell.guardado');
-      }
+      if (igOnboardSave) igOnboardSave.textContent = t('shell.guardado');
       closeIgOnboard({ joined: true, skipped: false, handle: result.handle });
     })();
   });
@@ -715,14 +730,6 @@ function initPlayerIg() {
     else if (step === 'input') setIgOnboardStep('ask');
     else finishIgDeclined();
   });
-}
-
-async function ensureIgBeforeLaunch(gameId) {
-  if (!(await rankingEnabled(gameId))) return { joined: false, skipped: true };
-  if (loadInstagram()) return { joined: true, skipped: false };
-  // Newer ROMs (everything but Gold) never nag someone who already declined the ranking.
-  if (gameId !== 'dailygold' && loadInstagramDeclined()) return { joined: false, skipped: true };
-  return openIgOnboard({ mode: 'launch' });
 }
 
 let rankingRequest = 0;
@@ -866,7 +873,7 @@ function renderList() {
     }
     li.addEventListener('click', () => {
       if (selected === index) {
-        void launchSelected();
+        launchSelected();
         return;
       }
       selected = index;
@@ -878,9 +885,10 @@ function renderList() {
 }
 
 // Botón «Jugar» (solo se ve en táctil): entrar a un daily sin depender de volver a tocar el entrenador.
-playBtn?.addEventListener('click', () => void launchSelected());
+playBtn?.addEventListener('click', () => launchSelected());
 
-async function launchSelected() {
+// El @ se pide en la pantalla de juego, al pulsar «Jugar»: aquí se entra sin preguntar.
+function launchSelected() {
   const game = games[selected];
   if (!game) return;
   if (!game.playable) {
@@ -896,7 +904,6 @@ async function launchSelected() {
   }
   if (igOnboardModal?.open) return;
   menuStatus.textContent = '';
-  await ensureIgBeforeLaunch(game.id);
   try {
     sessionStorage.setItem(SELECTED_GAME_KEY, game.id);
     sessionStorage.setItem(SKIP_BOOT_KEY, '1');
@@ -1183,7 +1190,7 @@ async function installPendingPacks(pending) {
     for (const id of installed) updatedThisSession.add(id);
     const base = await loadCatalogFromFetch();
     const catalog = await enrichFromDesktop(base);
-    games = catalog.games;
+    setGames(catalog.games);
     catalogReady = true;
     renderList();
     return failureNotice(failed, (id) => games.find((g) => g.id === id)?.name, (err) => playerText(errorText(err)));
@@ -1403,7 +1410,7 @@ function onKey(event) {
   if (shell.dataset.screen !== 'menu') return;
   if (!games.length) return;
   // El diálogo de importar/deshacer gestiona sus teclas (Esc lo cierra el propio <dialog>).
-  if (progressModalOpen() || hallOfFameOpen() || feedbackOpen() || identityHelpOpen() || transferOpen()) return;
+  if (progressModalOpen() || hallOfFameOpen() || feedbackOpen() || identityHelpOpen() || transferOpen() || marcadorOpen()) return;
   // Igual con «Ver más» y la ficha del jugador.
   if (document.querySelector('.ranking-modal[open], .player-modal[open]')) return;
   // Don't steal U / arrows / Enter while editing Instagram (or any field).
@@ -1422,7 +1429,7 @@ function onKey(event) {
     renderList();
   } else if (event.key === 'Enter') {
     event.preventDefault();
-    void launchSelected();
+    launchSelected();
   } else if (event.key === 'Escape') {
     if (igOnboardModal?.open) {
       // Native dialog cancel handler manages the ranking onboarding steps.
@@ -1552,8 +1559,18 @@ window.addEventListener('keydown', onKey);
 
 initPlayerIg();
 
+// Victorias y resultados que no llegaron a enviarse: al abrir el menú y al volver la red (lo segundo
+// lo escucha shared/attempts.js). Aquí no se cierra ninguna pelea: puede estar en otra pestaña.
+void createAttempts({
+  onNotice: (notice) => {
+    const message = noticeText(notice);
+    if (message && igStatus) setStatusText(igStatus, message.text, message.error, { onWhy: openIdentityHelp });
+  },
+}).flush();
+
 // Fetch catalog first (never blocked by Tauri IPC). Desktop ready / enrich is best-effort.
-const skipBoot = shouldSkipBoot();
+const askHandle = new URLSearchParams(location.search).get('arroba') === '1';
+const skipBoot = askHandle || shouldSkipBoot();
 if (skipBoot) {
   setBootHint(t('shell.volviendo'));
   bootLog.textContent = 'Restoring menu ..\n';
@@ -1569,6 +1586,8 @@ initHallOfFame({ catalog: () => (catalogReady ? games : []) });
 initFeedback({ version: () => desktopInfo?.launcherVersion ?? catalogVersion });
 
 initIdentityHelp();
+
+marcador = initMarcador({ catalog: () => (catalogReady ? games : []), nameOf: (game) => bossName(game) || game.name });
 
 const movedText = (handle) => t('shell.arrobaSeFue', { handle: formatInstagram(handle) });
 {
@@ -1597,14 +1616,14 @@ initProgressPanel({
 
 loadCatalogFromFetch()
   .then(async (catalog) => {
-    games = catalog.games;
+    setGames(catalog.games);
     catalogReady = true;
     restoreSelectedIndex();
     whenDesktopReady(800)
       .then(() => enrichFromDesktop({ games }))
       .then((enriched) => {
         if (!enriched?.games?.length) return;
-        games = enriched.games;
+        setGames(enriched.games);
         restoreSelectedIndex();
         if (shell.dataset.screen === 'menu') {
           renderList();
@@ -1616,6 +1635,7 @@ loadCatalogFromFetch()
     if (skipBoot) {
       clearSkipBoot();
       showMenu();
+      if (askHandle) askForHandle();
       return;
     }
 

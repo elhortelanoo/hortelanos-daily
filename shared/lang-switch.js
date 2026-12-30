@@ -1,4 +1,4 @@
-// Selector «ES | EN» del lanzador y del runner, con el aviso de que el combate sigue en español.
+// Selector «ES | EN» del lanzador y del runner, con el aviso de los combates que siguen en español.
 // Los estilos, en shared/lang-switch.css; dónde va en cada pantalla, en el style.css de cada página.
 
 import { LANGS, lang, setLang, t } from './i18n.js';
@@ -8,11 +8,12 @@ const LANG_NAMES = { es: 'Español', en: 'English' }; // i18n-ok: igual en los d
 
 /**
  * Pinta el selector en `root` (vacío en el HTML). `beforeReload` se llama justo antes de cambiar.
- * Devuelve { setDisabled(bool, clave) }: durante una partida o una instalación no se puede cambiar,
+ * `note` es la clave del aviso que sale en inglés (en español el combate ya va en el idioma de la página).
+ * Devuelve { showNote(clave), setDisabled(bool, clave) }: durante una partida o una instalación no se puede cambiar,
  * porque recarga la página; `clave` es el texto que dice por qué.
  */
-export function mountLangSwitch(root, { beforeReload } = {}) {
-  if (!root) return { setDisabled() {} };
+export function mountLangSwitch(root, { beforeReload, note } = {}) {
+  if (!root) return { showNote() {}, setDisabled() {} };
   const doc = root.ownerDocument;
   const element = (tag, className, text) => {
     const node = doc.createElement(tag);
@@ -40,9 +41,10 @@ export function mountLangSwitch(root, { beforeReload } = {}) {
   root.classList.add('lang-switch');
   // El menú lanza el juego con Intro: aquí dentro, Intro y Espacio solo pulsan el botón.
   root.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
-  // El aviso solo hace falta en inglés: en español, el combate ya va en el idioma de la página.
-  root.replaceChildren(...(lang() === 'en' ? [element('p', 'lang-note', t('comun.battleNote'))] : []), group);
+  const showNote = (key) => root.replaceChildren(...(key && lang() === 'en' ? [element('p', 'lang-note', t(key))] : []), group);
+  showNote(note);
   return {
+    showNote,
     setDisabled(disabled, reason = 'comun.langLocked') {
       for (const button of buttons) button.disabled = disabled;
       group.title = disabled ? t(reason) : '';

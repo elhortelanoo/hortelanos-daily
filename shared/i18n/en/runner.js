@@ -12,8 +12,8 @@ export default {
   closeNotice: 'Close notice',
   orderTitle: 'Who goes first?',
   orderText: 'You can reorder your team before the battle.',
-  orderPokemon: 'POKéMON', // como en el menú de la ROM, que está en español
-  orderSwitch: 'CAMBIAR',
+  orderPokemon: 'POKéMON', // como en el menú de la ROM
+  orderSwitch: 'SWITCH', // solo con la ROM en inglés; con la española se queda el CAMBIAR del HTML
   orderOk: 'Got it',
   orderNever: 'Don\'t show again',
   gameRegion: 'Game',
@@ -77,7 +77,7 @@ export default {
   'boss.dailycintia': 'CYNTHIA',
   nextBattle: 'Next battle in {time}',
   firstDownload: 'First download: {size}',
-  offlineNote: 'You\'re offline: today\'s result won\'t make the leaderboard',
+  offlineNote: 'You\'re offline: unless you reconnect during the battle, today won\'t count on the leaderboard',
   drawing: 'Drawing…',
   cardFailed: 'Couldn\'t draw the card: {error}',
   cardSaved: 'Saved: {file}.',

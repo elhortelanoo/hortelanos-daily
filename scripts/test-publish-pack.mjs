@@ -181,6 +181,22 @@ await atest('v2: lo que falta en el zip o no coincide se rechaza, con su motivo'
   await bad('version que no sube', v2Entries(), /no sube/, { currentVersion: '0.2.0' });
   await bad('sin datos v2', v2Entries(), /Faltan los datos de comprobacion de un pack v2/, { v2: null });
 });
+await atest('v2: ROM inglesa (locales.en): las dos rutas, su SHA, sus simbolos y su firma', async () => {
+  const romEn = Buffer.from('rom inglesa de prueba DAILYMAX-CONF-V1');
+  const manifest = v2Manifest({ locales: { en: { rom: 'rom/nuevo-en.gba.gz', symbols: 'archive/symbols-en.json' } } });
+  const symbolsEn = (over = {}) => v2Symbols({ romSha256: sha256(romEn), ...over });
+  const check = ({ rom = romEn, symbols = symbolsEn(), only = null } = {}) => checkV2(v2Entries({ manifest, extra: [
+    { name: 'rom/nuevo-en.gba.gz', data: gzipSync(rom), method: 0 }, { name: 'archive/symbols-en.json', data: JSON.stringify(symbols) },
+  ].filter((e) => !only || e.name === only) }));
+  assert.deepEqual((await check()).errors, []);
+  const bad = async (opts, re) => { const r = await check(opts); assert.ok(r.errors.some((e) => re.test(e)), JSON.stringify(r.errors)); };
+  await bad({ only: 'archive/symbols-en.json' }, /locales\.en\.rom apunta a rom\/nuevo-en\.gba\.gz, que no esta en el zip/);
+  await bad({ only: 'rom/nuevo-en.gba.gz' }, /locales\.en\.symbols apunta a archive\/symbols-en\.json, que no esta en el zip/);
+  await bad({ symbols: v2Symbols() }, /locales\.en: romSha256/);
+  for (const key of ['gBattleResults', 'gPlayerParty', 'gPlayerPartyCount', 'gDailyMaxArchive']) await bad({ symbols: symbolsEn({ [key]: undefined }) }, new RegExp(`locales\\.en: .* no declara ${key}`));
+  const unsigned = Buffer.from('rom sin firma');
+  await bad({ rom: unsigned, symbols: symbolsEn({ romSha256: sha256(unsigned) }) }, /locales\.en: la ROM no lleva la firma DAILYMAX-CONF-V1/);
+});
 await atest('v2: un v1 sigue necesitando sus tablas y no se le piden las de v2', async () => {
   const m = { ...v2Manifest(), manifestVersion: undefined };
   delete m.manifestVersion;

@@ -90,7 +90,7 @@ for (const manifest of games) {
 {
   const { resolveModes, modesFor } = await import('../runner/game-mode.js');
   const { modePickerView } = await import('../runner/mode-picker.js');
-  const { attemptStatus, canPlay, canPublishToRanking, offersArchive, STATUS } = await import('../runner/mode-state.js');
+  const { attemptStatus, canPlay, offersArchive, STATUS } = await import('../runner/mode-state.js');
   const { setPending, recordDay, emptyHistory, abandonPending } = await import('../runner/history.js');
 
   await test('con modesFor = [daily] la interfaz no cambia: ningún selector, ni con ?modes= fuera de desarrollo', () => {
@@ -166,16 +166,6 @@ for (const manifest of games) {
     assert.equal(st, 'lost');
     assert.equal(canPlay('lloron', st), false);
     assert.equal(attemptStatus({ mode: 'daily', date: DATE, stats: null, history: h }), 'free');
-  });
-
-  await test('ranking: solo la victoria del daily (ni lloron, ni práctica, ni simulada, ni derrotas)', () => {
-    assert.equal(canPublishToRanking({ won: true, mode: 'daily' }), true);
-    assert.equal(canPublishToRanking({ won: true, mode: undefined }), true, 'sin modo = daily');
-    assert.equal(canPublishToRanking({ won: true, mode: 'lloron' }), false);
-    assert.equal(canPublishToRanking({ won: true, mode: 'cualquiera' }), true, 'un valor raro es daily, como en la ROM');
-    assert.equal(canPublishToRanking({ won: false, mode: 'daily' }), false);
-    assert.equal(canPublishToRanking({ won: true, mode: 'daily', practice: true }), false);
-    assert.equal(canPublishToRanking({ won: true, mode: 'daily', simulating: true }), false);
   });
 
   await test('archivo y práctica: solo con el modo daily', () => {

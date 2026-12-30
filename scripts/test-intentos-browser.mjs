@@ -277,6 +277,28 @@ await test('recargar a mitad: al volver se cierra como abandonado', {}, async (s
   assert.equal(s.worker.sent('/attempt/finish')[0].body.result, 'left');
 });
 
+await test('página restaurada (bfcache): se recarga solo si la pelea ya se dio por dejada', {}, async (s) => {
+  const page = await s.tab();
+  await play(page);
+  await fight(s, page);
+  const restore = () => page.evaluate(() => {
+    window.__misma = true;
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  });
+  await restore();
+  await wait(1000);
+  assert.equal(await state(page), 'playing', 'una pelea viva sigue');
+  assert.equal(await page.evaluate(() => window.__misma), true);
+  await page.evaluate(() => { // otra pestaña o el menú la cerró como abandonada
+    const data = JSON.parse(localStorage.getItem('hortelano:attempts'));
+    for (const e of Object.values(data.entries)) e.result = { outcome: 'left' };
+    localStorage.setItem('hortelano:attempts', JSON.stringify(data));
+  });
+  await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), restore()]);
+  await inState(page, 'title');
+  assert.equal(await page.evaluate(() => window.__misma), undefined);
+});
+
 await test('una segunda pestaña no cierra la pelea de la primera', {}, async (s) => {
   const first = await s.tab();
   await play(first);

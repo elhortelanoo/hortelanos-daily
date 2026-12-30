@@ -835,13 +835,23 @@ $('exit-leave').addEventListener('click', () => {
   location.href = $('back-menu').href;
 });
 
-// Intentos y ranking: nada en prácticas, equipos pasados ni simulaciones.
-const liveFight = () => !practiceSeed && !simulating;
+// Página devuelta por el navegador (bfcache) con una partida ya dada por dejada: ganarla no valdría,
+// así que se recarga y queda en la portada.
+function fightGivenUp() {
+  if (leavingFromDialog) return true;
+  if (app.dataset.state !== 'playing' || practiceSeed || simulating || !runDate) return false;
+  if (ranking.gaveUp(runDate, runMode)) return true;
+  if (runMode !== MODE_DAILY) return !otherModeRecorded && statusFor(runMode, runDate) === 'lost';
+  return Boolean(resultFor(loadStats(), runDate)) && !resultFor(stats, runDate);
+}
+window.addEventListener('pageshow', (event) => { if (event.persisted && fightGivenUp()) location.reload(); });
+
+// Intentos y ranking: nada en prácticas (tampoco de equipos pasados) ni simulaciones.
+const rankingRun = () => ({ practice: Boolean(practiceSeed), simulating });
 
 /** `record` apunta el día en stats o historial; el resultado se guarda antes para no perderlo. */
 function fightEnded(outcome, record) {
-  if (liveFight()) ranking.ended(runDate, runMode, outcome, record);
-  else record?.();
+  ranking.ended(runDate, runMode, outcome, record, rankingRun());
 }
 
 function watchGame() {
@@ -875,7 +885,7 @@ function watchGame() {
   }
   if (status.phase >= PHASE.BATTLE) {
     battleSeen = true;
-    if (liveFight()) ranking.started(runDate, runMode);
+    ranking.started(runDate, runMode, rankingRun());
     markBattleStarted(stats, runDate);
     exitGuard.arm();
   } else if (battleSeen && status.result === RESULT.NONE) {
@@ -896,7 +906,7 @@ function watchGame() {
 function watchOtherMode(status) {
   if (status.phase >= PHASE.BATTLE) {
     battleSeen = true;
-    if (liveFight()) ranking.started(runDate, runMode);
+    ranking.started(runDate, runMode, rankingRun());
     if (!otherModeStarted) {
       otherModeStarted = true;
       historyRecorder?.onBattleStarted({ date: runDate, mode: runMode });

@@ -502,6 +502,91 @@ test('rechazos definitivos de /win', async () => {
   }
 });
 
+test('servidor caído toda la pelea: la victoria va sin attempt_id, también tras recargar', async () => {
+  const w = world();
+  const a = w.tab();
+  server({ '/attempt': () => [503, { error: 'db_unavailable' }] });
+  await a.begin(FIGHT);
+  server({ '/attempt': offline });
+  await w.clock.advance(2000);
+  server({ '/win': offline });
+  await a.finish(WON);
+  a.dispose();
+  server();
+  calls = [];
+  assert.equal((await w.tab().flush())[0].sent, true);
+  assert.equal(to('/win').length, 1);
+  assert.equal('attempt_id' in to('/win')[0].body, false);
+});
+
+test('429 no marca; 5xx seguido de confirmación usa el attempt_id, y attempt_missing lo quita', async () => {
+  const w = world();
+  const a = w.tab();
+  server({ '/attempt': () => [429, { error: 'rate_limited' }], '/win': () => [409, { error: 'attempt_missing' }] });
+  await a.begin(FIGHT);
+  await a.finish(WON);
+  await w.clock.advance(3600_000);
+  assert.equal(to('/win').length, 2);
+  assert.ok(to('/win').every((c) => c.body.attempt_id));
+
+  const v = world();
+  const b = v.tab();
+  let n = 0;
+  server({
+    '/attempt': () => ((n += 1) === 1 ? [500, { error: 'x' }] : [201, { ok: true, ranked: true }]),
+    '/win': ({ body }) => (body.attempt_id ? [409, { error: 'attempt_missing' }] : [201, { ok: true, entries: [] }]),
+  });
+  await b.begin(FIGHT);
+  await v.clock.advance(2000);
+  assert.equal((await b.finish(WON)).sent, true);
+  assert.equal(to('/win').length, 2);
+  assert.ok(to('/win')[0].body.attempt_id);
+});
+
+test('attempt_missing con el intento confirmado: una repetición y se acabó', async () => {
+  const w = world();
+  const a = w.tab();
+  await a.begin(FIGHT);
+  server({ '/win': () => [409, { error: 'attempt_missing' }] });
+  await a.finish(WON);
+  await w.clock.advance(3600_000);
+  await a.flush();
+  assert.equal(to('/win').length, 2);
+  assert.deepEqual(w.codes(), ['attempt_missing', 'resolved']);
+});
+
+test('el @ que devuelve /attempt se guarda y es el que va a /win', async () => {
+  const w = world();
+  const a = w.tab();
+  server({ '/attempt': () => [201, { ok: true, ranked: true, instagram: 'el.registrado' }] });
+  await a.begin(FIGHT);
+  assert.equal(client.loadInstagram(), 'el.registrado');
+  await a.finish(WON);
+  assert.equal(to('/win')[0].body.instagram, 'el.registrado');
+});
+
+test('lo pendiente caduca con el día UTC, no con el de aquí', async () => {
+  const tz = process.env.TZ;
+  process.env.TZ = 'Europe/Madrid';
+  try {
+    const w = world();
+    const fight = { ...WON, date: '2026-12-31' };
+    w.clock.t = Date.UTC(2026, 11, 31, 12);
+    const a = w.tab();
+    await a.begin(fight);
+    server({ '/win': offline });
+    await a.finish(fight);
+    a.dispose();
+    w.clock.t = Date.UTC(2027, 0, 1, 23, 30); // en España ya es día 2
+    server();
+    calls = [];
+    assert.equal((await w.tab().flush())[0].sent, true);
+  } finally {
+    if (tz === undefined) delete process.env.TZ;
+    else process.env.TZ = tz;
+  }
+});
+
 test('rename_limit y handle_locked_today en /win: pendiente, un solo aviso', async () => {
   for (const code of ['rename_limit', 'handle_locked_today']) {
     const w = world();

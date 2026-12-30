@@ -1,10 +1,11 @@
-// Une el combate de la pantalla de juego con los intentos (shared/attempts.js). Sin DOM. Quien llama
-// decide cuándo NO toca (prácticas, equipos pasados y simulaciones): aquí no se llega.
+// Une el combate de la pantalla de juego con los intentos (shared/attempts.js). Sin DOM. Las prácticas
+// (también las de equipos pasados) y las simulaciones no envían nada.
 
 import { MODE_DAILY, MODE_LLORON } from './game-mode.js';
 import { addDays, today } from './daily.js';
 
 const NO_DATA = { turns: null, aliveCount: null, rivals: null, team: null };
+const excluded = ({ practice = false, simulating = false }) => practice || simulating;
 
 /**
  * @param {object} deps
@@ -57,7 +58,8 @@ export function createFightTracker({ attempts, gameId, seedFor, recorder, onDone
       ended.clear();
     },
 
-    started(date, mode) {
+    started(date, mode, run = {}) {
+      if (excluded(run)) return;
       const key = `${date}|${mode}`;
       if (started.has(key)) return;
       started.add(key);
@@ -68,7 +70,11 @@ export function createFightTracker({ attempts, gameId, seedFor, recorder, onDone
      * El combate ha acabado ('won' | 'lost' | 'left'). Primero se guarda el resultado, luego `record`
      * apunta el día en stats e historial (y con ello se lee la RAM) y por último se envía.
      */
-    ended(date, mode, outcome, record) {
+    ended(date, mode, outcome, record, run = {}) {
+      if (excluded(run)) {
+        record?.();
+        return Promise.resolve(null);
+      }
       const key = `${date}|${mode}`;
       const again = ended.has(key);
       ended.add(key);
@@ -76,6 +82,9 @@ export function createFightTracker({ attempts, gameId, seedFor, recorder, onDone
       record?.();
       return again ? Promise.resolve(null) : complete(date, mode, outcome);
     },
+
+    /** ¿Ese combate está ya guardado como abandonado? (lo cerró «Salir», otra pestaña o el menú) */
+    gaveUp: (date, mode) => attempts.peek({ gameId, date, mode })?.result?.outcome === 'left',
 
     /**
      * Al abrir la pantalla: completa lo que quedó a medias, da por abandonado lo que no tenga ya

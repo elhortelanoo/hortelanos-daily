@@ -1,6 +1,6 @@
 // El ranking en la pantalla de juego (docs/MARCADOR.md): junta los intentos con la pregunta del @, el
 // «ya has jugado», las notas y lo que sale en la portada. Nada de aquí bloquea ni retrasa el combate
-// esperando a la red. Quien llama no lo usa en prácticas, equipos pasados ni simulaciones.
+// esperando a la red. En prácticas, equipos pasados y simulaciones no se envía nada.
 
 import { createAttempts } from '../shared/attempts.js';
 import { noticeText } from '../shared/attempt-notices.js';
@@ -99,8 +99,9 @@ export function createRankingRun({ gameId, seedFor, recorder, bossName }) {
       tracker.reset();
       notes.clear();
     },
-    started: (date, mode) => tracker.started(date, mode),
-    ended: (date, mode, outcome, record) => { void tracker.ended(date, mode, outcome, record); },
+    started: (date, mode, run) => tracker.started(date, mode, run),
+    ended: (date, mode, outcome, record, run) => { void tracker.ended(date, mode, outcome, record, run); },
+    gaveUp: (date, mode) => tracker.gaveUp(date, mode),
 
     /** La portada se ha pintado. */
     title({ date, mode, result, practice, playable }) {

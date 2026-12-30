@@ -6,7 +6,9 @@
 import {
   postAttempt, postFinish, rankingConfigured, rankingEnabled, submitWin,
 } from './ranking-client.js';
-import { getDeviceId, loadInstagram } from './player-profile.js';
+import {
+  getDeviceId, loadInstagram, normalizeInstagram, saveInstagram,
+} from './player-profile.js';
 
 export const ATTEMPTS_KEY = 'hortelano:attempts';
 
@@ -31,18 +33,8 @@ const WIN_FINAL = new Set([
 
 const isInvalid = (code) => code === 'seed_mismatch' || /^invalid_/.test(code || '');
 
-function localDate(ms) {
-  const d = new Date(ms);
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-function yesterday(ms) {
-  const d = new Date(ms);
-  d.setHours(12, 0, 0, 0);
-  d.setDate(d.getDate() - 1);
-  return localDate(d.getTime());
-}
+/** Ayer en UTC: el servidor acepta play_date de ayer, hoy y mañana en UTC, no en la hora de aquí. */
+const oldestAccepted = (ms) => new Date(ms - 86_400_000).toISOString().slice(0, 10);
 
 function randomId() {
   if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID();
@@ -73,6 +65,7 @@ export function createAttempts({
   enabled = rankingEnabled,
   getDeviceId: deviceIdOf = getDeviceId,
   loadInstagram: instagramOf = loadInstagram,
+  saveInstagram: keepInstagram = saveInstagram,
   now = Date.now,
   setTimer = (fn, ms) => globalThis.setTimeout(fn, ms),
   clearTimer = (id) => globalThis.clearTimeout(id),
@@ -229,7 +222,7 @@ export function createAttempts({
 
   /** Se tira lo anterior a ayer: el servidor ya no lo acepta. */
   function prune(keep) {
-    const limit = yesterday(now());
+    const limit = oldestAccepted(now());
     const entries = load();
     const old = Object.keys(entries).filter((k) => entries[k].date < limit && k !== keep && !delivering.has(k));
     if (!old.length) return;
@@ -282,6 +275,13 @@ export function createAttempts({
 
   // --- /attempt ---------------------------------------------------------------------------------
 
+  /** El @ que el servidor tiene para este dispositivo manda sobre el guardado. */
+  function registered(reply, sentAs) {
+    const handle = sentAs ? normalizeInstagram(reply.data?.instagram) : null;
+    if (handle && handle !== instagramOf()) keepInstagram(handle);
+    return handle;
+  }
+
   function open(key) {
     if (opening.has(key)) return opening.get(key);
     const pending = sendAttempt(key)
@@ -317,8 +317,13 @@ export function createAttempts({
     }));
     const code = reply.ok ? null : reply.error;
 
+    // El servidor contestó y falló: si no llega a confirmarse, la victoria irá sin attempt_id.
+    if (reply.status >= 500) update(key, (e) => { e.serverFailed = true; });
+
     if (reply.ok) {
+      const handle = registered(reply, sentAs);
       update(key, (e) => {
+        if (handle) e.instagram = handle;
         e.remote = 'confirmed';
         e.ranked = Boolean(reply.data?.ranked);
         e.counted = reply.data?.counted !== false;
@@ -396,7 +401,7 @@ export function createAttempts({
     if (!entry?.result) return summary();
     if (entry.done) return { ...entry.done };
     const { result } = entry;
-    if (entry.date < yesterday(now())) return resolve(key, result, { error: 'expired' });
+    if (entry.date < oldestAccepted(now())) return resolve(key, result, { error: 'expired' });
     const has = await configuredFor(entry.gameId);
     if (has === null) return retryResult(key, 'network');
     if (has === false) return resolve(key, result, { error: 'disabled' });
@@ -419,8 +424,10 @@ export function createAttempts({
     return sendFinish(key, entry);
   }
 
-  async function sendWin(key, entry, handle, legacy, again = false) {
+  async function sendWin(key, entry, handle, legacy, again = false, anew = false) {
     const { result } = entry;
+    // Sin attempt_id entra como la de un launcher antiguo (o usa el intento del dispositivo).
+    const bare = anew || legacy || !entry.attemptId || (entry.serverFailed && entry.remote !== 'confirmed');
     const reply = await call(() => api.submitWin({
       gameId: entry.gameId,
       playDate: entry.date,
@@ -431,7 +438,7 @@ export function createAttempts({
       rivals: result.rivals,
       team: result.team,
       deviceId: entry.deviceId,
-      attemptId: legacy ? undefined : entry.attemptId ?? undefined,
+      attemptId: bare ? undefined : entry.attemptId,
     }));
     const day = reply.day ?? null;
     if (reply.ok) {
@@ -449,7 +456,7 @@ export function createAttempts({
       const wait = Number(reply.retryIn);
       return retryResult(key, code, wait > 0 ? wait * 1000 + 500 : STALE_MS);
     }
-    if (code === 'conflict' && !again) return sendWin(key, entry, handle, legacy, true);
+    if (code === 'conflict' && !again) return sendWin(key, entry, handle, legacy, true, anew);
     if (WAIT.has(code)) {
       if (!entry.waitNoticed) {
         update(key, (e) => { e.waitNoticed = true; });
@@ -458,9 +465,8 @@ export function createAttempts({
       return retryResult(key, code, WAIT_RETRY_MS);
     }
     if (code === 'attempt_missing') {
-      // Con el intento confirmado es raro: se sigue probando. Sin confirmar, una segunda
-      // oportunidad por si el /attempt aún iba de camino.
-      if (entry.remote === 'confirmed') return retryResult(key, code);
+      if (entry.serverFailed && !bare) return sendWin(key, entry, handle, legacy, again, true);
+      // Una sola repetición (por si el /attempt aún iba de camino) y es definitivo.
       if (!entry.missing) {
         update(key, (e) => { e.missing = true; });
         return retryResult(key, code, BACKOFF_MS[0]);
@@ -549,7 +555,10 @@ export function createAttempts({
         deviceId: entry?.deviceId ?? deviceIdOf(),
         attemptId: entry?.attemptId ?? uuid(),
       }, { timeoutMs: CHECK_TIMEOUT_MS }));
-      if (reply.ok) return reply.data?.check ? 'ok' : 'unknown';
+      if (reply.ok) {
+        registered(reply, instagram);
+        return reply.data?.check ? 'ok' : 'unknown';
+      }
       return reply.error === 'already_played' ? 'already_played' : 'unknown';
     })();
     try {

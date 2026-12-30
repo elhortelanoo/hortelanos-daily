@@ -3,6 +3,33 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { inflateSync } from 'node:zlib';
+
+/** Lo justo para leer la fila de arriba de un PNG RGBA de 8 bits o con paleta. */
+function readPng(path) {
+  const file = readFileSync(path);
+  const chunks = {};
+  for (let at = 8; at < file.length; at += 12 + file.readUInt32BE(at)) {
+    const type = file.toString('latin1', at + 4, at + 8);
+    (chunks[type] ??= []).push(file.subarray(at + 8, at + 8 + file.readUInt32BE(at)));
+  }
+  const head = chunks.IHDR[0];
+  const [width, height, depth, color] = [head.readUInt32BE(0), head.readUInt32BE(4), head[8], head[9]];
+  assert.ok(color === 6 ? depth === 8 : color === 3, `PNG no previsto: ${path}`);
+  const raw = inflateSync(Buffer.concat(chunks.IDAT));
+  const bytes = color === 6 ? width * 4 : Math.ceil((width * depth) / 8);
+  const step = color === 6 ? 4 : 1;
+  const row = Buffer.from(raw.subarray(1, 1 + bytes));
+  // En la primera fila solo cuenta el vecino de la izquierda (arriba es cero).
+  if (raw[0] === 1 || raw[0] === 4) for (let i = step; i < bytes; i++) row[i] = (row[i] + row[i - step]) & 255;
+  if (raw[0] === 3) for (let i = step; i < bytes; i++) row[i] = (row[i] + (row[i - step] >> 1)) & 255;
+  const topRow = Array.from({ length: width }, (_, x) => {
+    if (color === 6) return [...row.subarray(x * 4, x * 4 + 4)];
+    const i = (row[Math.floor((x * depth) / 8)] >> (8 - depth - ((x * depth) % 8))) & ((1 << depth) - 1);
+    return [...chunks.PLTE[0].subarray(i * 3, i * 3 + 3), chunks.tRNS?.[0][i] ?? 255];
+  });
+  return { width, height, topRow };
+}
 
 const timers = new Set();
 let nextTimer = 1;
@@ -62,6 +89,16 @@ for (const url of Object.values(CAMP_LAYERS)) assert.ok(existsSync(fileURLToPath
   assert.equal(campRival('dailynuevo'), null); assert.equal(campRival('constructor'), null); assert.equal(campRival(null), null);
   await open('dailynuevo'); assert.equal(timers.size, 1); assert.ok(!drawn.some((s) => /rival/.test(s ?? '')));
   missing = () => true; await open('dailyred'); setInterval.last(); missing = () => false;
+}
+{ // ninguna cabeza cortada: arriba del todo solo puede haber contorno, y el lienzo auxiliar da para el rival entero
+  for (const id of ['dailycintia', 'dailyred', 'dailygold', 'dailysteven']) {
+    const png = readPng(fileURLToPath(campRival(id)));
+    const light = png.topRow.filter(([r, g, b, a]) => a && r + g + b > 300);
+    assert.equal(light.length, 0, `${id}: pelo o gorra cortados en la fila de arriba`);
+    assert.ok(png.width <= 64, id);
+    const source = readFileSync(new URL('../runner/campamento.js', import.meta.url), 'utf8');
+    assert.ok(png.height <= Number(/tinte\.height = (\d+)/.exec(source)[1]), `${id}: no cabe en el lienzo auxiliar`);
+  }
 }
 { // la app lo trata como un adorno, y lo pausa con cada cambio de estado
   const app = readFileSync(new URL('../runner/app.js', import.meta.url), 'utf8');

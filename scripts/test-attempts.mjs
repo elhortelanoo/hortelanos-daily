@@ -48,6 +48,7 @@ globalThis.fetch = async (input, init = {}) => {
 
 const { ATTEMPTS_KEY, createAttempts } = await import('../shared/attempts.js');
 const client = await import('../shared/ranking-client.js');
+const { netNoteKey } = await import('../runner/offline-note.js');
 
 const DAY = { streak: 0, best_streak: 2, wins: 1, fights: 3, cut_streak: 2 };
 const offline = () => { throw new TypeError('offline'); };
@@ -770,3 +771,40 @@ test('mark sin finish: a los 15 s se envía sin datos', async () => {
   await w.clock.advance(16_000);
   assert.equal(to('/win').length, 1);
 });
+
+// Lo que dice el aviso «Sin conexión» de la partida (runner/offline-note.js) se cumple de verdad.
+for (const [name, handle, confirmed, key] of [
+  ['con @ e intento confirmado', 'me.player', true, 'runner.netSent'],
+  ['con @, empezado sin red', 'me.player', false, 'runner.netUnsent'],
+  ['sin @ e intento confirmado', '', true, 'runner.netSentNoHandle'],
+  ['sin @, empezado sin red', '', false, 'runner.netUnsentNoHandle'],
+]) {
+  test(`aviso sin red, ${name}`, async () => {
+    const w = world({ handle });
+    // Sin red desde el principio, o desde que el servidor ya tiene el intento.
+    const down = () => server({ '/attempt': offline, '/attempt/finish': offline, '/win': offline });
+    if (!confirmed) down();
+    const a = w.tab();
+    void a.begin(FIGHT);
+    await settle();
+    down();
+    const entry = a.peek(FIGHT);
+    assert.equal(netNoteKey({
+      playing: true, online: false, practice: false, daily: true, remote: entry.remote, handle: entry.instagram,
+    }), key);
+
+    await a.finish(WON); // se acaba sin red
+    calls = [];
+    // Vuelve la red: el servidor solo acepta el resultado si tiene el intento.
+    const missing = () => [404, { error: 'attempt_missing' }];
+    server(confirmed ? {} : { '/attempt/finish': missing, '/win': missing });
+    w.events.online();
+    await w.clock.advance(60_000);
+    const sent = to(handle ? '/win' : '/attempt/finish');
+    assert.ok(sent.length >= 1, 'se envía al volver la red');
+    assert.equal(to('/attempt').length, 0, 'un combate acabado ya no abre intento');
+    const done = w.entries()[Object.keys(w.entries())[0]].done;
+    assert.equal(done.sent, confirmed);
+    assert.equal(done.counted, confirmed);
+  });
+}

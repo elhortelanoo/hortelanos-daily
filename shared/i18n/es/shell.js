@@ -89,6 +89,7 @@ export default {
   instagram: 'Sígueme en Instagram',
   tiktok: 'Sígueme en TikTok',
   twitter: 'Sígueme en Twitter',
+  twitch: 'Sígueme en Twitch',
   marca: 'El Hortelano',
   hechoCon: 'Hecho con todo el corazón por Hortelano',
   betaCopia: 'Puede haber fallos y cambios. Si ves algo raro o tienes una idea, cuéntamela.',

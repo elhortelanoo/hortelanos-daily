@@ -89,6 +89,7 @@ export default {
   instagram: 'Follow me on Instagram',
   tiktok: 'Follow me on TikTok',
   twitter: 'Follow me on Twitter',
+  twitch: 'Follow me on Twitch',
   marca: 'El Hortelano',
   hechoCon: 'Made with all my heart by Hortelano',
   betaCopia: 'Expect bugs and changes. If something looks off or you have an idea, tell me.',

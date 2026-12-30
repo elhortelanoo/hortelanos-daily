@@ -1601,7 +1601,7 @@ body {
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 4px; /* los cinco en una fila en la columna de 220 px */
 }
 
 .social {
@@ -1614,6 +1614,9 @@ body {
   text-decoration: none;
   transition: color 140ms ease;
 }
+
+/* Twitch destaca en morado; al pasar por encima se pone amarillo como las demás. */
+.social-twitch { color: #a970ff; }
 
 .social svg {
   display: block;
@@ -3467,6 +3470,7 @@ body {
 
 /* Todo lo tocable mide 44 px como mínimo (redes, créditos, pestañas, botones y ventanas). */
 @media (pointer: coarse) {
+  .socials { gap: 12px; }
   .social { width: 44px; height: 44px; }
   .dev-credit a {
     display: inline-flex;

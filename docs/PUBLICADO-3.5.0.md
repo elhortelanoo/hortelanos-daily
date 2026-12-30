@@ -40,3 +40,7 @@ OK de Javier a las 18:41 para el servidor y la web. El launcher no se publica to
 
 ## 7. Launcher — publicación (OK de Javier a las 19:06)
 - 19:08 · PR #66 fusionada en `web` con la CI en verde (7b42476). Etiqueta `v3.5.0` en ese commit; compilando el borrador.
+- 19:32 · Borrador completo: 22 archivos, los mismos que en la 3.4.0; sumas correctas, 8 firmas válidas y enlaces de `latest.json` y `portable.json` correctos.
+- 19:36 · Primer ensayo de la actualización: no empezó. Era la prueba: la app pregunta a GitHub por la última versión y el borrador no se ve. Con esa respuesta simulada también:
+- 19:39 · Portable 3.4.0 → 3.5.0 con el ZIP del borrador y datos aparte: bien. Historial, estadísticas y @ idénticos.
+- 19:38 · Los cuatro dailies arrancan en español e inglés con el ZIP del borrador, sin red.

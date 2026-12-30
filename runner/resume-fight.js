@@ -9,13 +9,16 @@ import { loadResumeRoms, sha256Hex } from './resume-roms.js';
 import { createFightSaver, gunzip, readState } from './fight-saver.js';
 import { createInputGate } from './order-tip.js';
 import { MODE_DAILY, MODE_LLORON } from './game-mode.js';
-import { dayOf } from './history.js';
+import { dayOf, pendingOf } from './history.js';
+import { addDays } from './daily.js';
 
 const MODES = [MODE_DAILY, MODE_LLORON];
 const LOCATE_EVERY_MS = 500;
 const LOCATE_SLOW_MS = 3000; // tras LOCATE_TRIES: un PC muy lento tarda más de un minuto en arrancar
 const LOCATE_TRIES = 60;
 const FOUND_TRIES = 600; // siguiendo un combate, con la página a la vista: un minuto largo y se avisa
+const CHECK_TRIES = 3; // al abrir, antes de decir que no se ha podido comprobar
+const CHECK_RETRY_MS = 800;
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 /** Por qué no vale lo guardado, o null si vale. Puro. */
@@ -36,6 +39,15 @@ export function savedProblem({ record, gameId, date, mode, lang, romSha, attempt
   if (typeof record.id !== 'string' || typeof record.sha !== 'string' || !(record.state instanceof Uint8Array)) return 'datos';
   return null;
 }
+
+/** ¿Ese día y modo ya tienen resultado? */
+function resolved({ date, mode, attempt, stats, history }) {
+  return Boolean(attempt?.result)
+    || (mode === MODE_DAILY && stats?.lastPlayed === date)
+    || Boolean(history?.days && dayOf(history, date, mode));
+}
+
+const pendingDate = (mode, stats, history) => (mode === MODE_DAILY ? stats?.pending : null) ?? pendingOf(history, mode)?.date ?? null;
 
 /** El estado guardado es el que se escribió y se puede leer. */
 export async function intact(record) {
@@ -61,15 +73,21 @@ function supported(locks) {
  * @param {() => object|null} deps.emulator
  * @param {(found: object) => void} deps.onResume     «Seguir el combate»
  * @param {(found: object) => void} deps.onSurrender  «Rendirme», ya confirmado
+ * @param {() => {date: string, lang: string, stats: object, history: object|null}} deps.context  lo de ahora,
+ *   releído: la portada puede llevar horas abierta
  */
 export function createResumeFight({
   gameId, attempt, symbols, emulator, onResume, onSurrender, onRestore = () => {},
   saved = createSavedFights(), locks = globalThis.navigator?.locks ?? null, roms = loadResumeRoms,
+  context = null, retryMs = CHECK_RETRY_MS,
 }) {
   const enabled = supported(locks) && saved.available;
   const offers = new Map(); // modo → { record, journal }
   const elsewhere = new Set(); // modos con la partida abierta en otra pestaña
+  const unknown = new Map(); // modo → fecha: hay rastro de un combate y no se ha podido mirar
+  const held = new Set(); // 'fecha|modo' que no se toca
   let day = null;
+  let booted = null; // lo que se miró al abrir, si no hay `context`
   let lock = null; // { key, release }
   let saver = null;
   let current = null; // clave de la partida que se está guardando
@@ -110,76 +128,168 @@ export function createResumeFight({
     locks.request(lockName(key), () => {}).then(() => { if (!emulator()) location.reload(); }).catch(() => {});
   }
 
+  const now = () => (context ? context() : booted);
+
+  /** Qué hay guardado: 'none', 'bad' (no vale), 'ok' o 'unknown' (no se ha podido mirar). */
+  async function inspect(date, mode, { lang, stats, history }) {
+    const found = await saved.load(fightKey(gameId, date, mode));
+    if (found === undefined) return { status: 'unknown' };
+    if (!found) return { status: 'none' };
+    const known = await roms();
+    if (!known) return { status: 'unknown' };
+    const expected = (await symbols())?.symbols?.romSha256 ?? null;
+    let problem = savedProblem({
+      record: found.record, gameId, date, mode, lang, romSha: expected, attempt: attempt(date, mode), stats, history, roms: known,
+    });
+    if (!problem && !found.journal) problem = 'sin-diario';
+    if (!problem && !(await intact(found.record))) problem = 'dañada';
+    return problem ? { status: 'bad', problem } : { status: 'ok', found };
+  }
+
+  /** ¿Algo de ese día y modo se quedaría sin cerrar o se perdería? */
+  function unfinished(date, mode, { stats, history }) {
+    const entry = attempt(date, mode);
+    if (resolved({ date, mode, attempt: entry, stats, history })) return false;
+    return Boolean(entry) || pendingDate(mode, stats, history) === date || saved.hasJournal(fightKey(gameId, date, mode));
+  }
+
+  /** Días anteriores (u otros) de ese modo que aún pueden tener algo abierto. */
+  function otherDays(date, mode, { stats, history }, keys = []) {
+    const days = new Set([addDays(date, -1), pendingDate(mode, stats, history)]);
+    for (const key of keys) {
+      const [game, when, of] = String(key).split('|');
+      if (game === gameId && of === mode) days.add(when);
+    }
+    days.delete(date);
+    days.delete(null);
+    return [...days];
+  }
+
+  function keepElsewhere(date, mode, keep) {
+    keep.add(mode);
+    elsewhere.add(mode);
+    held.add(`${date}|${mode}`);
+    watchRelease(fightKey(gameId, date, mode));
+  }
+
   /**
-   * Antes de dar nada por abandonado. Devuelve los modos cuya partida de hoy no se cierra: la que se puede
-   * seguir y la que está abierta en otra pestaña.
+   * Antes de dar nada por abandonado. Devuelve los modos cuya partida no se cierra: la que se puede seguir,
+   * la que está abierta en otra pestaña (del día que sea) y la que no se ha podido comprobar.
    */
   async function boot({ date, lang, stats, history }) {
     const keep = new Set();
     day = date;
+    booted = { date, lang, stats, history };
     if (!enabled) return keep;
-    try {
-      const known = await roms();
-      for (const key of await saved.keys()) {
-        const [game, when] = String(key).split('|');
-        if (game === gameId && when !== date) void saved.remove(key);
-      }
-      for (const mode of MODES) {
+    const ctx = booted;
+    const keys = (await saved.keys()) ?? [];
+    for (const mode of MODES) {
+      try {
+        // Otros días: si la partida sigue abierta en otra pestaña (pasó la medianoche) no se toca nada.
+        let open = false;
+        for (const other of otherDays(date, mode, ctx, keys)) {
+          const key = fightKey(gameId, other, mode);
+          if (await takenElsewhere(key)) {
+            if (unfinished(other, mode, ctx)) { keepElsewhere(other, mode, keep); open = true; }
+          } else if (keys.includes(key)) void saved.remove(key);
+        }
+        if (open) continue;
         const key = fightKey(gameId, date, mode);
-        if (await takenElsewhere(key)) {
-          keep.add(mode);
-          elsewhere.add(mode);
-          watchRelease(key);
-          continue;
+        if (await takenElsewhere(key)) { keepElsewhere(date, mode, keep); continue; }
+        let result = await inspect(date, mode, ctx);
+        for (let i = 1; result.status === 'unknown' && i < CHECK_TRIES; i += 1) {
+          await sleep(retryMs);
+          result = await inspect(date, mode, ctx);
         }
-        const found = await saved.load(key);
-        if (!found) continue;
-        const expected = (await symbols())?.symbols?.romSha256 ?? null;
-        let problem = savedProblem({
-          record: found.record, gameId, date, mode, lang, romSha: expected, attempt: attempt(date, mode), stats, history, roms: known,
-        });
-        if (!problem && !found.journal) problem = 'sin-diario';
-        if (!problem && !(await intact(found.record))) problem = 'dañada';
-        if (problem) {
-          console.warn(`partida a medias descartada: ${problem}`); // i18n-ok: consola
+        if (result.status === 'bad') {
+          console.warn(`partida a medias descartada: ${result.problem}`); // i18n-ok: consola
           void saved.remove(key);
-        } else {
-          onRestore(found.record);
-          offers.set(mode, found);
+        } else if (result.status === 'ok') {
+          onRestore(result.found.record);
+          offers.set(mode, result.found);
           keep.add(mode);
+          held.add(`${date}|${mode}`);
+        } else if (result.status === 'unknown' && unfinished(date, mode, ctx)) {
+          unknown.set(mode, date);
+          keep.add(mode);
+          held.add(`${date}|${mode}`);
+        }
+      } catch (err) {
+        console.warn('partida: no se pudo mirar lo guardado', err);
+        if (unfinished(date, mode, ctx)) {
+          unknown.set(mode, date);
+          keep.add(mode);
+          held.add(`${date}|${mode}`);
         }
       }
-    } catch (err) {
-      console.warn('partida: no se pudo mirar lo guardado', err);
     }
     return keep;
   }
 
-  function paint(boss) {
-    const box = $('resume');
-    const found = shown && offers.get(shown);
-    const other = shown && elsewhere.has(shown);
-    box.hidden = !found && !other;
-    if (box.hidden) return;
-    box.dataset.step = other ? 'other' : asking ? 'sure' : 'ask';
-    $('resume-title').textContent = t(other ? 'runner.resumeOtherTab' : 'runner.resumeTitle');
-    $('resume-text').textContent = other ? '' : asking ? t('runner.resumeSure')
-      : t(found.record.turn ? 'runner.resumeText' : 'runner.resumeTextNoTurn', { boss: boss ?? box.dataset.boss, n: found.record.turn });
-    if (boss) box.dataset.boss = boss;
+  /** Lo ofrecido sigue igual ahora (con el candado cogido): otra pestaña puede haber jugado entre medias. */
+  async function revalidate(found) {
+    const { date, mode, id } = found.record;
+    const ctx = now();
+    if (!ctx || ctx.date !== date) return false;
+    const result = await inspect(date, mode, ctx);
+    return result.status === 'ok' && result.found.record.id === id
+      && (result.found.journal.rev ?? 0) === (found.journal.rev ?? 0) && result.found.journal.seen === found.journal.seen;
   }
 
-  async function press(button, work) {
-    const found = offers.get(shown);
+  /** Red de seguridad de «Jugar»: true si empezar un combate nuevo pisaría uno sin cerrar. */
+  async function blocksNewFight(date, mode) {
+    const ctx = now();
+    if (!ctx) return false;
+    for (const other of otherDays(date, mode, ctx)) {
+      if (enabled && await takenElsewhere(fightKey(gameId, other, mode)) && unfinished(other, mode, ctx)) return true;
+    }
+    const entry = attempt(date, mode);
+    if (resolved({ date, mode, attempt: entry, ...ctx })) return false;
+    if (entry || pendingDate(mode, ctx.stats, ctx.history) === date) return true;
+    if (!enabled) return false;
+    const key = fightKey(gameId, date, mode);
+    const found = await saved.load(key);
+    return found === undefined ? saved.hasJournal(key) : Boolean(found);
+  }
+
+  function paint(boss) {
+    const box = $('resume');
+    const other = shown && elsewhere.has(shown);
+    const found = shown && !other && offers.get(shown);
+    const unsure = shown && !other && unknown.has(shown);
+    box.hidden = !found && !other && !unsure;
+    if (box.hidden) return;
+    if (boss) box.dataset.boss = boss;
+    box.dataset.step = other ? 'other' : asking ? 'sure' : 'ask';
+    $('resume-title').textContent = t(other ? 'runner.resumeOtherTab' : unsure ? 'runner.resumeUnknown' : 'runner.resumeTitle');
+    $('resume-text').textContent = other ? '' : asking ? t('runner.resumeSure') : unsure ? t('runner.resumeUnknownText')
+      : t(found.record.turn ? 'runner.resumeText' : 'runner.resumeTextNoTurn', { boss: boss ?? box.dataset.boss, n: found.record.turn });
+    const go = $('resume-go');
+    const label = unsure ? 'runner.resumeRetry' : 'runner.resumeGo';
+    if (go?.dataset) go.dataset.i18n = label;
+    if (go) go.textContent = t(label);
+  }
+
+  async function press(button, work, surrender = false) {
+    const mode = shown;
+    const found = offers.get(mode) ?? (unknown.has(mode) ? { record: { date: unknown.get(mode), mode }, unsure: true } : null);
     if (!found) return;
+    const { date } = found.record;
     button.disabled = true;
     try {
-      if (await claim(found.record.date, found.record.mode)) await work(found);
-      else {
-        offers.delete(found.record.mode);
-        elsewhere.add(found.record.mode);
-        watchRelease(fightKey(gameId, found.record.date, found.record.mode));
+      if (!(await claim(date, mode))) {
+        offers.delete(mode);
+        unknown.delete(mode);
+        elsewhere.add(mode);
+        watchRelease(fightKey(gameId, date, mode));
         paint();
+        return;
       }
+      // «Rendirme» sobre una portada vieja: si ya no es lo mismo, se recarga. («Seguir» lo mira startRun.)
+      const stale = surrender && (found.unsure
+        ? resolved({ date, mode, attempt: attempt(date, mode), ...now() }) : !(await revalidate(found)));
+      if (stale) location.reload();
+      else await work(found);
     } finally {
       button.disabled = false;
     }
@@ -191,10 +301,10 @@ export function createResumeFight({
     handler(event.currentTarget);
   });
   if (globalThis.document) {
-    on('resume-go', (b) => { void press(b, onResume); });
+    on('resume-go', (b) => { if (unknown.has(shown)) location.reload(); else void press(b, onResume); });
     on('resume-quit', () => { asking = true; paint(); $('resume-no')?.focus(); });
     on('resume-no', () => { asking = false; paint(); });
-    on('resume-yes', (b) => { asking = false; void press(b, onSurrender); });
+    on('resume-yes', (b) => { asking = false; void press(b, onSurrender, true); });
   }
 
   function dropSaver() {
@@ -214,8 +324,14 @@ export function createResumeFight({
   return {
     boot,
     claim,
+    revalidate,
+    blocksNewFight,
+    /** Ese día y modo no se dan por abandonados. */
+    holds: (date, mode) => held.has(`${date}|${mode}`),
+    /** Hay algo a medias en la portada: no se cambia de idioma ni se vale una copia vieja de la página. */
+    get pending() { return offers.size + elsewhere.size + unknown.size > 0; },
     /** Modo con un combate que seguir, para dejarlo elegido al abrir. */
-    get offered() { return MODES.find((mode) => offers.has(mode)) ?? null; },
+    get offered() { return MODES.find((mode) => offers.has(mode) || unknown.has(mode)) ?? null; },
     get replaying() { return replaying; },
     /** Para medir y probar. */
     get saver() { return saver; },
@@ -223,7 +339,7 @@ export function createResumeFight({
     /** Pinta la portada. true: ocupa el sitio de «Jugar» (y del resultado). */
     render({ date, mode, boss, practice }) {
       // Ha cambiado el día con el aviso a la vista: se vuelve a arrancar, que lo cierra.
-      if (day && date !== day && (offers.size || elsewhere.size)) { location.reload(); return true; }
+      if (day && date !== day && (offers.size || elsewhere.size || unknown.size)) { location.reload(); return true; }
       if (shown !== mode) asking = false;
       shown = practice ? null : mode;
       paint(boss);
@@ -246,9 +362,10 @@ export function createResumeFight({
       dropSaver(); // sin tocar el mando cortado: lo cortó closeInput() para esta partida
       const key = fightKey(gameId, run.date, run.mode);
       current = key;
-      const rom = enabled ? (await roms())[run.romSha] : null;
+      const known = enabled ? await roms() : {};
       if (current !== key) return;
-      if (!rom) { if (found) onFail(); return; }
+      const rom = known?.[run.romSha];
+      if (!rom) { if (found) (known ? onFail : onLost)(); return; }
       try {
         const live = createLiveMemory(run.emu, run.seed);
         let ready = false;
@@ -288,10 +405,11 @@ export function createResumeFight({
           onLoaded: () => { $('resume-banner').hidden = false; onLoaded(); },
           onDone: () => { replaying = false; gate?.open(); $('resume-banner').hidden = true; onDone(); },
           onFail,
+          onLost,
         });
       } catch (err) {
         console.warn('partida: no se pudo poner en marcha', err);
-        if (found && emulator() === run.emu) onFail();
+        if (found && emulator() === run.emu) onLost(); // un fallo de aquí no es una derrota
       }
     },
 
@@ -300,6 +418,7 @@ export function createResumeFight({
       const key = fightKey(gameId, date, mode);
       if (current === key) stopSaver();
       offers.delete(mode);
+      unknown.delete(mode);
       asking = false;
       void saved.remove(key);
     },

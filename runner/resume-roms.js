@@ -16,12 +16,12 @@ export function parseResumeRoms(data) {
 
 let loading = null;
 
-/** La tabla, pedida una vez. Vacía si no llega: entonces no hay combate a medias. */
+/** La tabla, pedida una vez. null si no llega (se vuelve a pedir la próxima). */
 export function loadResumeRoms(fetcher = globalThis.fetch) {
   loading ??= fetcher(new URL('./resume-roms.json', import.meta.url))
     .then((res) => { if (!res.ok) throw new Error(String(res.status)); return res.json(); })
     .then(parseResumeRoms)
-    .catch(() => { loading = null; return {}; });
+    .catch(() => { loading = null; return null; });
   return loading;
 }
 

@@ -216,6 +216,7 @@ const resume = createResumeFight({
   onResume: (found) => resumeRun(found),
   onSurrender: (found) => giveUp(found.record.date, found.record.mode, 'left'),
   onRestore: (record) => restoreStarted(record),
+  context: () => ({ date: today(), lang: lang(), stats: loadStats(), history: readHistory() }),
 });
 
 // Mientras se genera un equipo pasado no se puede empezar una partida (runner/play-gate.js).
@@ -324,7 +325,8 @@ function setState(state) {
   if (state !== 'playing') orderTip.cancel();
   const playing = state === 'playing';
   // Cambiar de idioma recarga: con una partida en marcha (o cargando) sería abandonarla.
-  langSwitch.setDisabled(playing || state === 'loading');
+  // Con un combate a medias tampoco: recargar en otro idioma (otra ROM) lo cerraría.
+  langSwitch.setDisabled(playing || state === 'loading' || (state === 'title' && resume.pending));
   document.documentElement.classList.toggle('is-playing', playing); // bloquea el scroll en táctil (CSS)
   showArchiveLock();
   if (state === 'loading') paintPadScene();
@@ -567,6 +569,7 @@ function renderTitle() {
     ui.play.hidden = true;
     ui.played.hidden = true;
   }
+  if (app.dataset.state === 'title') langSwitch.setDisabled(resume.pending);
   ui.practiceNote.hidden = !practiceSeed;
   if (!ui.played.hidden) {
     const daily = mode === MODE_DAILY;
@@ -739,10 +742,29 @@ function restoreStarted({ date, mode, attempt }) {
   else if (!pendingOf(loadHistory(), mode)) historyRecorder?.onBattleStarted({ date, mode });
 }
 
+/** Recarga para que el arranque decida, una sola vez por minuto (sin bucles). */
+function reloadOnce(key) {
+  const flag = `hortelano:partida-recarga:${key}`;
+  try {
+    if (Date.now() - Number(sessionStorage.getItem(flag)) >= 60_000) {
+      sessionStorage.setItem(flag, String(Date.now()));
+      location.reload();
+      return;
+    }
+  } catch { /* sin sessionStorage: se queda en la portada */ }
+  resume.detach();
+  renderTitle();
+  setState('title');
+}
+
 /** «Seguir el combate»: la misma partida, con el estado guardado. */
 let toResume = null; // lo recoge el siguiente startRun
+let retryFound = null; // la que se estaba siguiendo, hasta que acaba la repetición
 function resumeRun(found) {
-  if (starting || playGate.closed) return undefined;
+  if (starting || playGate.closed) {
+    if (!starting) resume.detach(); // el candado que cogió el botón
+    return undefined;
+  }
   if (touchQuery.matches) enterFullscreen();
   selectedMode = found.record.mode;
   toResume = found;
@@ -751,6 +773,7 @@ function resumeRun(found) {
 
 /** Cierra sin jugarlo un combate empezado: rendirse ('left') o algo guardado que no se puede seguir. */
 function giveUp(date, mode, end) {
+  retryFound = null;
   runDate = date;
   runMode = mode;
   stats = loadStats();
@@ -764,8 +787,9 @@ function giveUp(date, mode, end) {
 
 async function startRun() {
   if (starting || playGate.closed) return;
-  const found = toResume;
+  const found = toResume ?? retryFound; // «Reintentar» sigue la misma partida
   toResume = null;
+  retryFound = found;
   if (touchQuery.matches) exitGuard.arm({ force: true }); // gesto del usuario: la entrada de historial no se salta
   starting = true;
   try {
@@ -794,11 +818,22 @@ async function startRun() {
       location.reload();
       return;
     }
+    // Ya con el candado: la portada puede ser vieja (otra pestaña jugó, o es de ayer).
+    if (saved && !(await resume.revalidate(found))) {
+      location.reload();
+      return;
+    }
+    // Sin partida que seguir, nunca un combate nuevo encima de uno sin cerrar: decide el arranque.
+    if (!practiceSeed && !saved && await resume.blocksNewFight(runDate, runMode)) {
+      reloadOnce(`${gameId}|${runDate}|${runMode}`);
+      return;
+    }
     if (saved && romSha !== saved.romSha) {
       giveUp(runDate, runMode, 'abandoned');
       return;
     }
     if (!practiceSeed && !saved && !canPlay(runMode, statusFor(runMode, runDate))) {
+      resume.detach();
       renderTitle();
       setState('title');
       return;
@@ -823,6 +858,7 @@ async function startRun() {
 
     // «Ya has jugado con tu @», si la respuesta ha llegado mientras cargaba: antes de gastar el intento.
     if (!practiceSeed && !saved && !(await ranking.confirmLaunch(runDate, runMode))) {
+      resume.detach();
       renderTitle();
       setState('title');
       return;
@@ -895,7 +931,7 @@ async function startRun() {
           exitGuard.arm();
           applySpeed(true);
         },
-        onDone: () => { ui.speed.disabled = false; applySpeed(speedChoice === 'x2'); },
+        onDone: () => { retryFound = null; ui.speed.disabled = false; applySpeed(speedChoice === 'x2'); },
         onFail: () => {
           stopEmulator();
           giveUp(run.date, run.mode, 'abandoned');
@@ -968,7 +1004,14 @@ function fightGivenUp() {
   if (runMode !== MODE_DAILY) return !otherModeRecorded && statusFor(runMode, runDate) === 'lost';
   return Boolean(resultFor(loadStats(), runDate)) && !resultFor(stats, runDate);
 }
-window.addEventListener('pageshow', (event) => { if (event.persisted && fightGivenUp()) location.reload(); });
+// Página devuelta tal cual por el navegador: lo que enseña (una oferta, «Jugar» o un combate en marcha)
+// puede haberse jugado ya en otra pestaña.
+window.addEventListener('pageshow', (event) => {
+  if (!event.persisted) return;
+  const fighting = app.dataset.state === 'playing' && !practiceSeed && !simulating;
+  const offering = app.dataset.state === 'title' && (resume.pending || !ui.play.hidden);
+  if (fighting || offering || fightGivenUp()) location.reload();
+});
 
 // Intentos y ranking: nada en prácticas (tampoco de equipos pasados) ni simulaciones.
 const rankingRun = () => ({ practice: Boolean(practiceSeed), simulating });
@@ -1746,7 +1789,7 @@ async function boot() {
   // Una partida de lloron dejada a medias también gasta el intento de ese modo ese día.
   if (!keep.has(MODE_LLORON)) history.settleAbandoned(MODE_LLORON);
   // Lo mismo con los intentos, y se reintenta lo que no llegó a enviarse. No se espera.
-  void ranking.boot((date, mode) => date === bootDate && keep.has(mode));
+  void ranking.boot((date, mode) => resume.holds(date, mode));
   if (modes.includes(resume.offered)) selectedMode = resume.offered;
 
   ui.gameTitle.textContent = manifest.name;

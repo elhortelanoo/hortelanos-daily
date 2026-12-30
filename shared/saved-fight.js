@@ -25,7 +25,10 @@ export function idbBackend(idb = globalThis.indexedDB) {
   function open() {
     if (db) return Promise.resolve(db);
     opening ??= new Promise((resolve, reject) => {
-      const request = idb.open(DB_NAME, 1);
+      // `noOpen`: ni se ha podido abrir (bloqueada por el navegador), así que aquí nunca se guardó nada nuevo.
+      const refused = (err) => reject(Object.assign(err ?? new Error('IndexedDB'), { noOpen: true }));
+      let request;
+      try { request = idb.open(DB_NAME, 1); } catch (err) { refused(err); return; }
       request.onupgradeneeded = () => {
         request.result.createObjectStore(FIGHTS);
         request.result.createObjectStore(JOURNALS);
@@ -36,7 +39,7 @@ export function idbBackend(idb = globalThis.indexedDB) {
         db.onclose = () => { db = null; };
         resolve(db);
       };
-      request.onerror = () => reject(request.error);
+      request.onerror = () => refused(request.error);
       request.onblocked = () => reject(new Error('IndexedDB bloqueada')); // i18n-ok: error interno
     }).finally(() => { opening = null; });
     return opening;
@@ -124,18 +127,31 @@ export function createSavedFights({ backend = idbBackend(), storage = defaultSto
     writing.delete(key);
   }
 
+  /** ¿Queda el diario en localStorage? Señal de que hubo una partida aunque el almacén no conteste. */
+  function hasJournal(key) {
+    try { return storage.getItem(JOURNAL_PREFIX + key) !== null; } catch { return false; }
+  }
+
   return {
     available: Boolean(backend),
+    hasJournal,
 
-    /** { record, journal } o null. `journal` null: no queda ninguna copia que sirva (partida dañada). */
+    /**
+     * { record, journal }, null si no hay partida, o undefined si no se ha podido mirar (lenta o con error).
+     * `journal` null: no queda ninguna copia que sirva (partida dañada).
+     */
     async load(key) {
-      const found = await safe(() => backend.read(key), null);
+      if (!backend) return null;
+      let failure = null;
+      const found = await safe(() => backend.read(key).catch((err) => { failure = err; throw err; }), undefined);
+      // Bloqueada del todo y sin rastro: no hay partida, y todo se cierra como siempre.
+      if (found === undefined) return failure?.noOpen && !hasJournal(key) ? null : undefined;
       if (!found?.record) return null;
       return { record: found.record, journal: pickJournal([localJournal(key), found.journal], found.record) };
     },
 
-    /** Claves con un estado guardado. */
-    keys: () => safe(() => backend.keys(), []),
+    /** Claves con un estado guardado; undefined si no se ha podido mirar. */
+    keys: () => (backend ? safe(() => backend.keys(), undefined) : Promise.resolve([])),
 
     /** Estado nuevo con el diario de ese momento, en una sola transacción. true si quedó escrito. */
     async save(key, record, journal) {
@@ -146,7 +162,9 @@ export function createSavedFights({ backend = idbBackend(), storage = defaultSto
     /** El diario: de golpe en localStorage y después en IndexedDB. */
     journal(key, journal) {
       if (removed.has(key)) return;
-      const copy = { id: journal.id, entries: journal.entries.map((e) => [e[0], e[1]]), seen: journal.seen };
+      const copy = {
+        id: journal.id, entries: journal.entries.map((e) => [e[0], e[1]]), seen: journal.seen, rev: journal.rev ?? 0,
+      };
       try { storage.setItem(JOURNAL_PREFIX + key, JSON.stringify(copy)); } catch { /* queda la copia de IndexedDB */ }
       if (!backend) return;
       next.set(key, copy);

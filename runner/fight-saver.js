@@ -15,7 +15,7 @@ import { sha256Hex } from './resume-roms.js';
 const PERIODIC_FRAMES = 1800;
 const JOURNAL_MS = 250;
 const RETRY_FRAMES = 30; // sin intento apuntado todavía, o si el almacén falla
-const SAVE_TIMEOUT_MS = 5000;
+export const SAVE_TIMEOUT_MS = 3000; // con las lecturas del final tiene que caber en CLOSE_WAIT_MS
 const LOAD_FRAMES = 600;
 
 const pipe = async (bytes, stream) => new Uint8Array(
@@ -77,6 +77,7 @@ export function createFightSaver({ emu, live, seed, rom, saved, key, meta, turnA
     if (mode !== 'record' || savedFrame === null || !dirty) return;
     dirty = false;
     flushed = performance.now();
+    journal.rev = (journal.rev ?? 0) + 1;
     saved.journal(key, journal);
   }
 
@@ -192,7 +193,13 @@ export function createFightSaver({ emu, live, seed, rom, saved, key, meta, turnA
     module.postMainLoop = (...args) => {
       before?.(...args);
       if (!active) return;
-      try { frameDone(); /*@test*/ } catch (err) { console.warn('partida: fallo en el gancho', err); mode = 'off'; }
+      try { frameDone(); /*@test*/ } catch (err) {
+        console.warn('partida: fallo en el gancho', err);
+        const pending = mode === 'loading' || mode === 'replay';
+        mode = 'off';
+        // A mitad de seguirlo: se avisa (sin derrota) y se suelta el mando.
+        if (pending) { press(0); replay?.onLost(); }
+      }
     };
     document.addEventListener('visibilitychange', onHidden);
     window.addEventListener('pagehide', onPageHide);
@@ -209,14 +216,18 @@ export function createFightSaver({ emu, live, seed, rom, saved, key, meta, turnA
     timings,
     get mode() { return mode; },
     /** Carga el estado y repite el diario. El diario guardado no cambia hasta que acaba. */
-    async resume({ record: from, journal: kept }, { onLoaded, onDone, onFail }) {
+    async resume({ record: from, journal: kept }, {
+      onLoaded, onDone, onFail, onLost,
+    }) {
       mode = 'off';
       const state = await gunzip(from.state);
       if (!unhook) return; // cerrada mientras se descomprimía
       journal = rebase(kept, from.id, from.frame);
       savedFrame = from.frame;
       lastFrame = null;
-      replay = { from: from.frame, waited: 0, onLoaded, onDone, onFail };
+      replay = {
+        from: from.frame, waited: 0, onLoaded, onDone, onFail, onLost,
+      };
       press(keysAt(journal, from.frame + 1));
       mode = 'loading';
       await emu.loadState(new Blob([state]));

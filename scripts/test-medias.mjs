@@ -14,6 +14,9 @@ import { CHOSEN_OFFSET, parseResumeRoms } from '../runner/resume-roms.js';
 import { createResumeFight, intact, savedProblem } from '../runner/resume-fight.js';
 import { findBases, STATUS_AT } from '../runner/live-memory.js';
 import { busy, inTurn } from '../runner/save-state-queue.js';
+import { SAVE_TIMEOUT_MS, createFightSaver } from '../runner/fight-saver.js';
+import { CLOSE_WAIT_MS, FINAL_TIMEOUT_MS, FINAL_TRIES } from '../runner/history-recorder.js';
+import { MARK_HOLD_MS } from '../shared/attempts.js';
 
 let passed = 0;
 async function test(name, fn) {
@@ -37,7 +40,7 @@ await test('diario: solo se anotan los cambios de teclas y se leen por fotograma
 
 await test('diario: al cambiar de estado se queda con las teclas de ese fotograma y lo posterior', () => {
   const j = rebase(journalOf(null, [[1, 0], [5, 1], [9, 2], [14, 0]], 12), 'b', 10);
-  assert.deepEqual(j, { id: 'b', entries: [[10, 2], [14, 0]], seen: 12 });
+  assert.deepEqual(j, { id: 'b', entries: [[10, 2], [14, 0]], seen: 12, rev: 0 });
   assert.equal(keysAt(j, 11), 2);
   assert.equal(rebase(j, 'c', 30).seen, 30);
 });
@@ -137,18 +140,18 @@ await test('almacén: borrar se lleva todo y un diario que llega tarde no lo res
   assert.equal(backend.fights.size + backend.journals.size, 0);
 });
 
-await test('almacén bloqueado, lleno, colgado o sin IndexedDB: no lanza y no hay partida', async () => {
+await test('almacén bloqueado, lleno, colgado o sin IndexedDB: no lanza', async () => {
   const broken = () => Promise.reject(new Error('QuotaExceededError'));
   const failing = { read: broken, keys: broken, write: broken, writeJournal: broken, remove: broken };
   const throwing = { getItem: () => { throw new Error('SecurityError'); }, setItem: () => { throw new Error('SecurityError'); }, removeItem: () => { throw new Error('SecurityError'); } };
   const hung = () => new Promise(() => {});
-  for (const saved of [
-    createSavedFights({ backend: failing, storage: throwing }),
-    createSavedFights({ backend: { read: hung, keys: hung, write: hung, writeJournal: hung, remove: hung }, storage: memoryStorage({ full: true }), timeoutMs: 20 }),
-    createSavedFights({ backend: null, storage: null }),
+  for (const [saved, loaded, keys] of [
+    [createSavedFights({ backend: failing, storage: throwing }), undefined, undefined],
+    [createSavedFights({ backend: { read: hung, keys: hung, write: hung, writeJournal: hung, remove: hung }, storage: memoryStorage({ full: true }), timeoutMs: 20 }), undefined, undefined],
+    [createSavedFights({ backend: null, storage: null }), null, []],
   ]) {
-    assert.equal(await saved.load(KEY), null);
-    assert.deepEqual(await saved.keys(), []);
+    assert.equal(await saved.load(KEY), loaded, 'sin poder mirar no es lo mismo que no haber partida');
+    assert.deepEqual(await saved.keys(), keys);
     assert.equal(await saved.save(KEY, { frame: 1 }, emptyJournal()), false);
     saved.journal(KEY, emptyJournal());
     await saved.remove(KEY);
@@ -294,6 +297,149 @@ await test('rendirse o acabar borra lo guardado', async () => {
 await test('sin candados del navegador no se ofrece nada', async () => {
   const out = await booted({ locks: null });
   assert.deepEqual([out.keep, out.resume.offered], [[], null]);
+});
+
+// --- Lo que encontró la revisión ----------------------------------------------------------------
+
+const DAY = '2026-11-02';
+const PENDING = { pending: DAY, lastPlayed: '2026-11-01' };
+
+/** Un arranque con almacén, tabla, candados y lo de «ahora» a la medida. */
+async function scene({
+  record = recordOf(), backend = memoryBackend(), storage = memoryStorage(), locks = fakeLocks(), roms = async () => RESUME_ROMS,
+  entry = { attemptId: 'i1', result: null }, stats = PENDING, history = null, date = DAY,
+} = {}) {
+  const saved = createSavedFights({ backend, storage, timeoutMs: 20 });
+  if (record) {
+    const journal = { ...journalOf(record.prevId, [[record.frame, 0]], record.frame), rev: 1 };
+    await backend.write?.(KEY, record, journal);
+  }
+  const now = { date, lang: 'es', stats, history };
+  const removed = [];
+  const resume = createResumeFight({
+    gameId: 'dailyred', saved: { ...saved, remove: (k) => { removed.push(k); return saved.remove(k); } }, locks, roms, retryMs: 1,
+    emulator: () => null, onResume() {}, onSurrender() {}, attempt: (of, mode) => (mode === 'daily' && of === DAY ? entry : null),
+    symbols: async () => ({ symbols: { romSha256: ES_RED } }), context: () => now,
+  });
+  const keep = [...await resume.boot({ ...now })];
+  await new Promise((done) => { setTimeout(done, 10); });
+  return { resume, keep, removed, backend, saved, now, locks };
+}
+
+const failingRead = (err) => ({ ...memoryBackend(), read: () => Promise.reject(err), write: undefined });
+
+await test('no se ha podido mirar (tabla, almacén lento o con error): no se borra ni se cierra nada', async () => {
+  const slow = { ...memoryBackend(), read: () => new Promise(() => {}), write: undefined };
+  for (const over of [{ roms: async () => null }, { backend: slow }, { backend: failingRead(new Error('x')) }]) {
+    const out = await scene(over);
+    assert.deepEqual([out.keep, out.removed, out.resume.pending, out.resume.offered], [['daily'], [], true, 'daily']);
+    assert.equal(out.resume.holds(DAY, 'daily'), true);
+  }
+});
+
+await test('no se ha podido mirar: un fallo pasajero se reintenta; sin rastro de combate no se avisa', async () => {
+  let calls = 0;
+  const flaky = await scene({ roms: async () => (calls++ ? RESUME_ROMS : null) });
+  assert.deepEqual([flaky.keep, flaky.resume.offered, flaky.resume.pending], [['daily'], 'daily', true]);
+  const clean = await scene({ backend: failingRead(new Error('x')), record: null, entry: null, stats: {} });
+  assert.deepEqual([clean.keep, clean.resume.pending], [[], false]);
+});
+
+await test('IndexedDB que no se abre nunca: se cierra como antes; con diario en localStorage, no', async () => {
+  const blocked = () => failingRead(Object.assign(new Error('SecurityError'), { noOpen: true }));
+  const none = await scene({ backend: blocked(), record: null });
+  assert.deepEqual([none.keep, none.resume.pending], [[], false]);
+  const storage = memoryStorage();
+  storage.setItem(JOURNAL_PREFIX + KEY, '{}');
+  const trace = await scene({ backend: blocked(), storage, record: null });
+  assert.deepEqual([trace.keep, trace.resume.pending], [['daily'], true]);
+});
+
+await test('portada vieja: si otra pestaña siguió la partida, lo ofrecido ya no vale', async () => {
+  const out = await scene();
+  const offered = { record: recordOf(), journal: (await out.saved.load(KEY)).journal };
+  assert.equal(await out.resume.revalidate(offered), true);
+  await out.backend.writeJournal(KEY, { ...offered.journal, id: 'a', rev: 2 });
+  assert.equal(await out.resume.revalidate(offered), false, 'diario más nuevo');
+  await out.backend.writeJournal(KEY, offered.journal);
+  out.now.stats = { lastPlayed: DAY };
+  assert.equal(await out.resume.revalidate(offered), false, 'ya tiene resultado');
+  out.now.stats = PENDING;
+  out.now.date = '2026-11-03';
+  assert.equal(await out.resume.revalidate(offered), false, 'es de ayer');
+});
+
+await test('«Jugar» no empieza un combate encima de uno sin cerrar', async () => {
+  const open = await scene();
+  assert.equal(await open.resume.blocksNewFight(DAY, 'daily'), true);
+  for (const over of [
+    { record: null, entry: null }, // solo el pendiente
+    { record: null, entry: { attemptId: 'i1', result: null }, stats: {} }, // solo el intento
+    { record: recordOf({ attempt: { attemptId: 'i1' } }), entry: null, stats: {} }, // solo lo guardado (el navegador murió antes de escribir lo demás)
+  ]) assert.equal(await (await scene(over)).resume.blocksNewFight(DAY, 'daily'), true);
+  assert.equal(await (await scene({ record: null, entry: null, stats: {} })).resume.blocksNewFight(DAY, 'daily'), false);
+  assert.equal(await (await scene({ record: null, entry: { result: { outcome: 'won' } }, stats: { lastPlayed: DAY } })).resume.blocksNewFight(DAY, 'daily'), false);
+});
+
+await test('medianoche: con la partida de ayer abierta en otra pestaña no se borra ni se cierra', async () => {
+  const locks = fakeLocks();
+  locks.held.add(lockName(KEY));
+  const out = await scene({ locks, date: '2026-11-03' });
+  assert.deepEqual([out.keep, out.removed, out.resume.pending], [['daily'], [], true]);
+  assert.equal(out.resume.holds(DAY, 'daily'), true);
+  assert.equal(await out.resume.blocksNewFight('2026-11-03', 'daily'), true);
+  // En sus primeros segundos todavía no hay estado guardado: basta el candado y el pendiente.
+  const early = await scene({ locks, record: null, date: '2026-11-03' });
+  assert.deepEqual(early.keep, ['daily']);
+  // Acabada, ya no retiene nada aunque siga abierta.
+  const done = await scene({ locks, date: '2026-11-03', stats: { lastPlayed: DAY }, entry: { result: { outcome: 'won' } } });
+  assert.deepEqual([done.keep, done.removed], [[], []]);
+});
+
+await test('diario: gana la revisión más nueva aunque haya visto menos', () => {
+  const record = { id: 'b', prevId: 'a' };
+  const stale = { ...journalOf('a', [[100, 0]], 2000), rev: 3 };
+  const fresh = { ...journalOf('b', [[1500, 0], [1510, 1]], 1700), rev: 9 };
+  assert.equal(pickJournal([stale, fresh], record), fresh);
+  assert.equal(rebase(fresh, 'c', 1600).rev, 9);
+});
+
+await test('tiempos: guardado colgado y lecturas del final caben antes de enviar el resultado', async () => {
+  const worst = SAVE_TIMEOUT_MS + FINAL_TRIES * FINAL_TIMEOUT_MS;
+  assert.ok(worst < CLOSE_WAIT_MS, `${worst} ms de peor caso y se esperan ${CLOSE_WAIT_MS}`);
+  assert.ok(CLOSE_WAIT_MS < MARK_HOLD_MS);
+  // Y la fila, a escala: el guardado no responde, la primera lectura tampoco y la segunda sí.
+  const scale = 100;
+  const emu = {};
+  const started = Date.now();
+  const hung = () => new Promise(() => {});
+  inTurn(emu, hung, SAVE_TIMEOUT_MS / scale).catch(() => {});
+  await inTurn(emu, hung, FINAL_TIMEOUT_MS / scale).catch(() => {});
+  assert.equal(await inTurn(emu, async () => 'final', FINAL_TIMEOUT_MS / scale), 'final');
+  assert.ok(Date.now() - started < CLOSE_WAIT_MS / scale);
+});
+
+await test('fallo del gancho cargando o repitiendo: se avisa como perdido, sin derrota y soltando teclas', async () => {
+  globalThis.document ??= { addEventListener() {}, removeEventListener() {} };
+  globalThis.window ??= { addEventListener() {}, removeEventListener() {} };
+  const module = {};
+  const pressed = new Set();
+  const emu = {
+    getEmscriptenModule: () => module, loadState: async () => {},
+    pressDown: (k) => pressed.add(k), pressUp: (k) => pressed.delete(k),
+  };
+  const calls = [];
+  const saver = createFightSaver({
+    emu, live: { frame: () => { throw new Error('montón'); } }, seed: 77, rom: { choose: 1, chosen: 2 },
+    saved: {}, key: KEY, meta: () => null,
+  });
+  await saver.resume({ record: recordOf(), journal: journalOf('a', [[500, 1]], 600) }, {
+    onLoaded: () => calls.push('loaded'), onDone: () => calls.push('done'), onFail: () => calls.push('fail'), onLost: () => calls.push('lost'),
+  });
+  module.postMainLoop();
+  module.postMainLoop();
+  assert.deepEqual([calls, saver.mode, pressed.size], [['lost'], 'off', 0]);
+  saver.stop();
 });
 
 // --- ROM, memoria viva y fila ---------------------------------------------------------------------

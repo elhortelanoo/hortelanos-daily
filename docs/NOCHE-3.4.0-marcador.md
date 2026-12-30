@@ -7,9 +7,9 @@ Diseño y contrato: `docs/MARCADOR.md`. Nada de esto está desplegado; producci�
 - [x] Ramas `version-3.4.0` (desde `web`, 360fa74) y `marcador-intentos`; diseño.
 
 ## Siguiente
-- [ ] Paso 1: servidor
-- [ ] Paso 2: leer el final del combate
-- [ ] Paso 3: web y app
+- [x] Paso 1: servidor (57 pruebas; `smoke:local` bien)
+- [ ] Paso 2: leer el final del combate (código subido; falta comprobar las cuatro ROMs con combates reales)
+- [ ] Paso 3: web y app (hecho: envío de intentos, menú, panel, versus; en curso: pantalla del daily)
 - [ ] Paso 4: comprobar
 - [ ] Paso 5: juntarlo
 
@@ -20,5 +20,13 @@ Diseño y contrato: `docs/MARCADOR.md`. Nada de esto está desplegado; producci�
 - El aviso «Pon tu @ antes de pelear» sale en la pantalla del daily, al pulsar «Jugar», y sustituye a la ventana que salía desde el menú.
 - El histórico va en su propia fila de contadores: leerlo sumando todos los días gastaría demasiadas filas.
 - «Horte ya ha jugado» solo se dice cuando su combate ha terminado, no mientras pelea.
+
+- Una victoria sin `attempt_id` usa el intento de ese dispositivo: perder el identificador guardado no cuesta la victoria.
+- El menú enseña siempre «Unirme al ranking» a quien no tiene @, porque ya no salta la ventana al lanzar un daily.
+- En móvil horizontal no hay tira: ahí la frase del menú ya estaba oculta y no hay hueco.
+
+## Filas de D1 por combate (medidas en local, leídas / escritas)
+- Sin @, perdido: 14 / 8. Con @, perdido: 14 / 9 (13 / 13 la primera vez del @). Con @, ganado: 33 / 25 (un launcher antiguo ya gastaba 23 / 16).
+- Borrado posterior: 4 / 1 por intento. `/marcador` con 300 abiertos: 629 / 0, y 0 / 0 desde la caché.
 
 ## Dudas

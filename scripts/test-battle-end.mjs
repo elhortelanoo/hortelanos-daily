@@ -229,6 +229,13 @@ for (const manifest of manifests) {
     assert.equal(fight(memory({ hps: DEAD, faint: 6, rivals: 4, parties: rivalRegions(manifest, 4).map(([a]) => [a, new Uint8Array(600)]) }), false).rivals, 4, 'equipos rivales ya borrados: vale el contador');
     assert.equal(fight(memory({ hps: DEAD, faint: 6, rivals: 4, parties: [] }), false).rivals, 4, 'ilegibles: vale el contador');
     assert.equal(fight(memory({ hps: DEAD, faint: 6, rivals: 7, parties: [] }), false).rivals, null, 'más de los que lleva');
+    // Doble, como en los combates reales de Steven: el primer hueco con los seis y el otro, una copia vieja.
+    const [first, ...others] = rivalRegions(manifest, 4);
+    for (const [address, old] of others) {
+      for (let i = 0; i < 3; i++) first[1].set(old.slice(i * 100, i * 100 + 100), (3 + i) * 100);
+      const stale = rivalRegions(manifest, 0).find(([a]) => a === address);
+      assert.equal(fight(memory({ hps: DEAD, faint: 6, rivals: 4, parties: [first, stale] }), false).rivals, 4, 'copia vieja del otro rival');
+    }
     assert.equal(fight(memory({ rivals: 5 }), true).rivals, null, 'ganar sin tumbarlos a todos no puede ser');
   });
 

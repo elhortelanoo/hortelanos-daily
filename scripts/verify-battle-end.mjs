@@ -29,6 +29,8 @@ const cases = option('--cases', 'natural,win,lose,half').split(',');
 const times = Number(option('--times', '2'));
 const minutes = Number(option('--minutes', '8'));
 const games = args.length ? args : ['dailygold', 'dailyred', 'dailysteven', 'dailycintia'];
+const FIRST = Number(option('--day', '0')); // para probar otros días
+const RATIO = Number(option('--ratio', '5')); // avance rápido del emulador, solo aquí (la web va a x2)
 const SHOTS = option('--shots', null); // carpeta donde dejar capturas, para depurar
 const PORT = Number(process.env.VERIFY_PORT || 8873);
 const ROOT = new URL('../', import.meta.url);
@@ -112,7 +114,7 @@ async function install({ symbols, slots, rig }) {
       const br = mem.read(symbols.gBattleResults, 22);
       const own = readParty(mem.read(symbols.gPlayerParty, 600));
       const parties = slots.map((s) => readParty(mem.read(symbols.gPlayerParty + s * 600, 600)));
-      const rivals = [...new Map(parties.flat().map((m) => [`${m.personality}:${m.species}`, m])).values()];
+      const rivals = [...new Map(parties.flat().sort((a, b) => b.hp - a.hp).map((m) => [`${m.personality}:${m.species}`, m])).values()];
       rivalsDownSeen = br[1];
       return {
         playerFaints: br[0],
@@ -124,6 +126,7 @@ async function install({ symbols, slots, rig }) {
         rivals: rivals.length,
         down: rivals.filter((m) => m.hp === 0).length,
         rivalHp: rivals.reduce((n, m) => n + m.hp, 0),
+        detail: parties.map((p) => p.map((m) => `${m.species}:${m.personality.toString(16)}:${m.hp}/${m.max}`)),
         species: rivals.map((m) => m.species).sort((a, b) => a - b),
       };
     },
@@ -145,7 +148,11 @@ async function fight(browser, game, rig, day) {
     await page.setRequestInterception(true);
     page.on('request', (r) => {
       const url = new URL(r.url());
-      if (url.protocol.startsWith('http') && url.hostname !== 'localhost') r.abort(); else r.continue();
+      if (url.protocol.startsWith('http') && url.hostname !== 'localhost') r.abort();
+      else if (url.pathname === '/runner/game-speed.js') {
+        const body = readFileSync(new URL('runner/game-speed.js', ROOT), 'utf8').replace("'2.000000'", `'${RATIO}.000000'`);
+        r.respond({ contentType: 'text/javascript', body });
+      } else r.continue();
     });
     await page.evaluateOnNewDocument((now) => {
       const Real = Date;
@@ -155,6 +162,7 @@ async function fight(browser, game, rig, day) {
         static now() { return Real.now() + shift; }
       };
       localStorage.setItem('hortelano:speed', 'x2');
+      localStorage.setItem('hortelano:ranking-ask', 'never'); // sin @: aquí no se envía nada
       localStorage.setItem('hortelano:order-tip', 'never'); // la ventana «¿Quién sale primero?» taparía el juego
     }, DAY_ZERO + day * 86400000);
     await page.goto(`http://localhost:${PORT}/runner/?game=${game}`, { waitUntil: 'load' });
@@ -191,8 +199,8 @@ async function fight(browser, game, rig, day) {
         }
         button = queue.shift() ?? PRESSES[n % PRESSES.length];
       }
-      await page.evaluate((b) => window.hortelano.emulator?.press(b, 1, 60), button).catch(() => {});
-      await wait(120);
+      await page.evaluate((b, ms) => window.hortelano.emulator?.press(b, 1, ms), button, Math.max(25, 120 / RATIO)).catch(() => {});
+      await wait(Math.max(50, 240 / RATIO));
       if (n % 3) continue;
       const t1 = Date.now();
       const s = await page.evaluate(() => (window.hortelano.emulator ? window.verify.sample() : null))
@@ -229,6 +237,7 @@ async function fight(browser, game, rig, day) {
       mismatches: samples.filter((s) => s.down !== s.counter).length,
       longestMismatch: Math.max(0, lag, ...lags),
       unresolved: lag,
+      stuck: lag > 5 ? samples.slice(-lag - 2, samples.length - lag + 1).map((s) => ({ c: s.counter, d: s.down, t: s.turns, detail: s.detail })) : null,
       mismatchSamples: samples.filter((s) => s.down !== s.counter).slice(0, 3).map((s) => `${s.counter}/${s.down}`),
       counters: [...new Set(samples.map((s) => s.counter))],
       downs: [...new Set(samples.map((s) => s.down))],
@@ -255,7 +264,7 @@ try {
       args: ['--no-sandbox', '--mute-audio', '--autoplay-policy=no-user-gesture-required'],
     });
     try {
-      let day = g * 3;
+      let day = FIRST + g * 3;
       for (const rig of cases) {
         for (let i = 0; i < times; i += 1) {
           day += 1;

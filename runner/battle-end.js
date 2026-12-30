@@ -139,12 +139,16 @@ export function readParty(partyBytes) {
   } : null)).filter((m) => m && m.max > 0 && m.hp <= m.max);
 }
 
-// Rivales tumbados según gParties. En los combates dobles un hueco puede llevar también el equipo
-// del otro rival: cada Pokémon cuenta una vez.
+// Rivales tumbados según gParties. En los combates dobles el primer hueco lleva durante el combate a
+// los Pokémon de los dos rivales y el otro se queda como una copia vieja: cada Pokémon cuenta una vez,
+// con los PS más bajos de sus copias.
 function readRivalParties(mem, parties) {
   const mons = new Map();
   for (const address of parties) {
-    for (const m of readParty(mem.read(address, PARTY_BYTES))) mons.set(`${m.personality}:${m.species}`, m);
+    for (const m of readParty(mem.read(address, PARTY_BYTES))) {
+      const key = `${m.personality}:${m.species}`;
+      if (!mons.has(key) || m.hp < mons.get(key).hp) mons.set(key, m);
+    }
   }
   return { size: mons.size, fainted: [...mons.values()].filter((m) => m.hp === 0).length };
 }

@@ -8,6 +8,7 @@ export default {
   resumeSure: 'If you forfeit, it counts as a loss.',
   resumeSureYes: 'Yes, forfeit',
   resumeBack: 'Back',
+  bootSlow: 'This is taking too long to open. Press Retry.',
   resumeUnknown: "Your battle couldn't be checked",
   resumeUnknownText: 'It is as you left it, nothing is lost. Try again.',
   resumeRetry: 'Retry',

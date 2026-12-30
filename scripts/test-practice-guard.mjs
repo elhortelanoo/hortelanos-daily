@@ -13,14 +13,14 @@ const never = async () => false;
 for (const id of ['dailygold', 'dailyred', 'dailysteven', 'dailycintia']) {
   const { client } = JSON.parse(read(`games/${id}/game.manifest.json`));
   configureDaily({ statsKey: client.statsKey, seedPrefix: client.seedPrefix });
-  await test(`${id}: hoy y los próximos ${DAYS_AHEAD} días, no; los pasados, sí`, async () => {
+  await test(`${id}: días que se practican`, async () => {
     const now = at(12);
     const guard = createPracticeGuard({ seedFor: dailySeed, dev: never, clock: async () => now, now: () => now });
     for (const n of [0, 1, 2, 30, 365, DAYS_AHEAD]) assert.equal(await guard.allows(dailySeed(addDays('2027-03-10', n))), false, `+${n}`);
     for (const n of [1, 2, 30, 100]) assert.equal(await guard.allows(dailySeed(addDays('2027-03-10', -n))), true, `-${n}`);
     assert.equal(await guard.allows(12345), true);
   });
-  await test(`${id}: medianoche, con la página abierta`, async () => {
+  await test(`${id}: cambio de día`, async () => {
     let now = at(23, 59);
     const guard = createPracticeGuard({ seedFor: dailySeed, dev: never, clock: async () => null, now: () => now });
     const [today, tomorrow] = [dailySeed('2027-03-10'), dailySeed('2027-03-11')];
@@ -30,7 +30,7 @@ for (const id of ['dailygold', 'dailyred', 'dailysteven', 'dailycintia']) {
     const closed = firstClosedDay(now); // en España ya ha cambiado de día solo si el aparato no va por delante
     assert.equal(await guard.allows(today), closed === '2027-03-11');
   });
-  await test(`${id}: con la hora del aparato cambiada manda también la del servidor`, async () => {
+  await test(`${id}: las dos horas`, async () => {
     const real = at(12);
     const seed = dailySeed('2027-03-10');
     for (const days of [-3, 5, 60]) {
@@ -49,7 +49,7 @@ await test('día de España: justo antes y después de su medianoche, en inviern
   assert.equal(isClosedSeed(dailySeed(madridDay(at(12))), { seedFor: dailySeed, clocks: [at(12)] }), true);
 });
 
-await test('desarrollo: hace falta la respuesta de scripts/serve.mjs, no basta con localhost', async () => {
+await test('servidor de desarrollo', async () => {
   const says = (status, body) => async () => new Response(body, { status });
   assert.equal(await isDevServer({ hostname: 'localhost', request: says(200, '{"dev":true}') }), true);
   assert.equal(await isDevServer({ hostname: '127.0.0.1', request: says(404, 'Not found') }), false); // la app de escritorio
@@ -66,7 +66,7 @@ await test('hora del servidor: la cabecera Date, o nada', async () => {
   assert.equal(await serverClock({ url: '/', request: async () => { throw new TypeError('sin red'); } }), null);
 });
 
-await test('el juego lo comprueba al abrir, al empezar y antes de enseñar un equipo pasado', () => {
+await test('uso en el juego', () => {
   const app = read('runner/app.js');
   assert.equal(app.match(/practiceGuard\.allows\(/g).length, 3);
   assert.match(app, /const found = practiceSeed \? null : toResume/);

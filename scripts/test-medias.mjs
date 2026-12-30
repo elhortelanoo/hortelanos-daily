@@ -488,6 +488,15 @@ await test('fila de save states: de uno en uno, y se sabe si está ocupada', asy
   assert.equal(busy(emu), false);
 });
 
+await test('almacén colgado sin rastro de combate: se abre tras una sola espera', async () => {
+  let asked = 0;
+  const hung = () => { asked += 1; return new Promise(() => {}); };
+  const out = await scene({ record: null, backend: { read: hung, keys: hung, write: hung, writeJournal: hung, remove: hung }, entry: null, stats: { pending: null } });
+  assert.deepEqual([out.keep, asked], [[], 1]);
+  const trace = await scene({ record: null, backend: { read: hung, keys: hung, write: hung, writeJournal: hung, remove: hung } });
+  assert.deepEqual(trace.keep, ['daily'], 'con un combate sin cerrar sí se insiste, y no se cierra');
+});
+
 await test('tarjeta del menú: sin cerrar es «a medias» solo si hay partida guardada', async () => {
   const { attemptFor } = await import('../shell/daily-card.js');
   const day = '2026-12-30';

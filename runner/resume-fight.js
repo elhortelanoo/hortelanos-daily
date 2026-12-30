@@ -182,7 +182,8 @@ export function createResumeFight({
     booted = { date, lang, stats, history };
     if (!enabled) return keep;
     const ctx = booted;
-    const keys = (await saved.keys()) ?? [];
+    const listed = await saved.keys();
+    const keys = listed ?? [];
     for (const mode of MODES) {
       try {
         // Otros días: si la partida sigue abierta en otra pestaña (pasó la medianoche) no se toca nada.
@@ -196,6 +197,8 @@ export function createResumeFight({
         if (open) continue;
         const key = fightKey(gameId, date, mode);
         if (await takenElsewhere(key)) { keepElsewhere(date, mode, keep); continue; }
+        // El almacén no contesta y no hay rastro de un combate: no se hace esperar a quien solo viene a jugar.
+        if (!listed && !unfinished(date, mode, ctx)) continue;
         let result = await inspect(date, mode, ctx);
         for (let i = 1; result.status === 'unknown' && i < CHECK_TRIES; i += 1) {
           await sleep(retryMs);

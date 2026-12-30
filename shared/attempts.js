@@ -650,6 +650,17 @@ export function createAttempts({
     return entry ? JSON.parse(JSON.stringify(entry)) : null;
   }
 
+  /**
+   * Repone la entrada de un combate empezado que el navegador no llegó a escribir (se apagó de golpe) y que
+   * sí quedó guardado con la partida a medias. Nunca pisa una que haya ni repone un resultado.
+   */
+  function restore(entry) {
+    const key = keyOf(entry);
+    if (read(key)) return false;
+    insert(key, { ...entry, seen: now(), result: null, done: null, lock: undefined });
+    return true;
+  }
+
   async function settleLeft({ gameId, date, mode }) {
     const key = keyOf({ gameId, date, mode });
     cancel(`settle:${key}`);
@@ -696,5 +707,5 @@ export function createAttempts({
     fighting.clear();
   }
 
-  return { check, begin, mark, finish, peek, flush, settleLeft, dispose };
+  return { check, begin, mark, finish, peek, flush, restore, settleLeft, dispose };
 }

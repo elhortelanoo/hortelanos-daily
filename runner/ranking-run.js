@@ -119,6 +119,12 @@ export function createRankingRun({ gameId, seedFor, recorder, bossName }) {
     },
 
     state: (state) => notes.state(state),
-    boot: () => tracker.boot(),
+    /** `skip(date, mode)`: combates que no se dan por abandonados (runner/resume-fight.js). */
+    boot: (skip) => tracker.boot(undefined, skip),
+
+    restore: (entry) => attempts.restore(entry),
+
+    /** El intento guardado de ese combate, o null. */
+    attempt: (date, mode) => attempts.peek({ gameId, date, mode }),
   };
 }

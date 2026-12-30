@@ -113,6 +113,18 @@
               <button class="button button-play" id="play" type="button" data-i18n="runner.play">Jugar</button>
               <p class="download-note" id="download-note" hidden></p>
               <p class="download-note offline-note" id="offline-note" role="status" hidden></p>
+              <div class="resume" id="resume" hidden>
+                <p class="resume-title" id="resume-title"></p>
+                <p class="resume-text" id="resume-text" aria-live="polite"></p>
+                <div class="resume-actions" data-for="ask">
+                  <button class="button button-play resume-main" id="resume-go" type="button" data-i18n="runner.resumeGo">Seguir el combate</button>
+                  <button class="button button-quiet" id="resume-quit" type="button" data-i18n="runner.resumeQuit">Rendirme</button>
+                </div>
+                <div class="resume-actions" data-for="sure">
+                  <button class="button button-play resume-main" id="resume-no" type="button" data-i18n="runner.resumeBack">Volver</button>
+                  <button class="button button-quiet" id="resume-yes" type="button" data-i18n="runner.resumeSureYes">Sí, rendirme</button>
+                </div>
+              </div>
               <div class="played" id="played" hidden>
                 <p class="played-result" id="played-result"></p>
                 <p class="played-phrase" id="played-phrase" hidden></p>
@@ -140,6 +152,7 @@
               <p class="card-note" id="error-text"></p>
               <button class="button button-play" id="retry" type="button" data-i18n="runner.retry">Reintentar</button>
             </div>
+            <p class="resume-banner" id="resume-banner" role="status" hidden data-i18n="runner.resuming">Retomando el combate…</p>
             <div class="order-tip" id="order-tip" role="dialog" aria-modal="true" aria-labelledby="order-tip-title" aria-describedby="order-tip-text" hidden>
               <div class="order-tip-box">
                 <h2 class="order-tip-title" id="order-tip-title" data-i18n="runner.orderTitle">¿Quién sale primero?</h2>

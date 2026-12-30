@@ -70,7 +70,8 @@ export function createCover({ gameId, attempts, bossName }) {
     askedDate = date;
     askedAt = Date.now();
     const reply = await fetchHorte(gameId, date);
-    if (!reply.ok || shown.date !== date) return;
+    if (!reply.ok) { askedDate = null; return; } // sin respuesta no cuenta: se volverá a preguntar
+    if (shown.date !== date) return;
     horte = { date, data: reply.data };
     paintVersus();
   }
@@ -87,6 +88,7 @@ export function createCover({ gameId, attempts, bossName }) {
   $('versus-close')?.addEventListener('click', () => dialog.close());
   window.addEventListener('resize', () => { if (shown) paintVersus(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && shown) void ask(); });
+  window.addEventListener('online', () => { if (shown) void ask(); });
 
   return { render };
 }

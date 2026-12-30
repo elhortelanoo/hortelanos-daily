@@ -8,9 +8,13 @@ Parte 1: `ranking-y-comunidad` (y `movil-350` para los fallos de móvil). Parte 
 - [x] 1A Ranking: «Primeros» y «Más rápidos», en el menú y en el juego
 - [x] 1B Pokédex: servidor (75 pruebas) y pestañas «Tú» y «Todos»
 - [x] 1C Fallos de móvil (cabeza de Steven, aviso «Sin conexión», turnos con el PC lento)
-- [ ] 2 Combate a medias: diseño hecho ([COMBATE-A-MEDIAS.md](COMBATE-A-MEDIAS.md), en su rama); programándose
+- [x] 2 Combate a medias ([COMBATE-A-MEDIAS.md](COMBATE-A-MEDIAS.md)), en las cuatro ROM, es y en
 - [x] `probar:marcador` ampliado
-- [ ] Unión, pruebas en verde, revisión final, capturas y `PUBLICAR-3.5.0.md`
+- [x] Primera revisión final: nueve fallos del combate a medias, arreglados
+- [x] Arreglo de la práctica
+- [x] [PUBLICAR-3.5.0.md](PUBLICAR-3.5.0.md)
+- [ ] Segunda revisión y todas las pruebas sobre la unión
+- [ ] App de escritorio con datos aparte
 
 ## Decisiones
 - Los equipos salen de una tabla privada (`official_teams`) que se carga una vez desde el banco dorado: 1.460 filas y ninguna escritura por
@@ -20,3 +24,5 @@ Parte 1: `ranking-y-comunidad` (y `movil-350` para los fallos de móvil). Parte 
 - La pantalla de juego no tenía ranking: ahora hay un panel plegado bajo la consola que solo pide datos al abrirlo.
 - Combate a medias: el azar de las cuatro ROM avanza en cada fotograma y pulsar A acelera el texto. Guardar solo la partida dejaría repetir la
   suerte; se guardan también las pulsaciones y se reproducen al volver.
+- Equipos pasados: «ayer» es el de España o el del aparato, el que vaya más atrasado. En España no cambia nada.
+- Las prácticas de cualquier día siguen funcionando con `npm run serve`.

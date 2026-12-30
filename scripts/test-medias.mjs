@@ -420,7 +420,7 @@ await test('tiempos: guardado colgado y lecturas del final caben antes de enviar
 });
 
 await test('fallo del gancho cargando o repitiendo: se avisa como perdido, sin derrota y soltando teclas', async () => {
-  globalThis.document ??= { addEventListener() {}, removeEventListener() {} };
+  globalThis.document ??= { getElementById: () => null, addEventListener() {}, removeEventListener() {} };
   globalThis.window ??= { addEventListener() {}, removeEventListener() {} };
   const module = {};
   const pressed = new Set();

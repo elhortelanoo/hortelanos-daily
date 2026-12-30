@@ -15,7 +15,7 @@
       "name": "Daily Gold",
       "boss": "GOLD",
       "blurb": "Un combate al d\u00eda contra GOLD.",
-      "contentVersion": "0.2.0",
+      "contentVersion": "0.2.1",
       "protocolId": "dailymax-conf-v1+status-v1",
       "packPath": "games/dailygold",
       "menu": {
@@ -36,7 +36,7 @@
       "name": "Daily Red",
       "boss": "RED",
       "blurb": "Un combate al d\u00eda contra RED en la cima del monte.",
-      "contentVersion": "0.3.0",
+      "contentVersion": "0.3.1",
       "protocolId": "dailymax-conf-v1+status-v1",
       "packPath": "games/dailyred",
       "menu": {
@@ -57,7 +57,7 @@
       "name": "Daily Steven",
       "boss": "STEVEN",
       "blurb": "Un combate doble al d\u00eda contra STEVEN y su compa\u00f1ero.",
-      "contentVersion": "0.1.14",
+      "contentVersion": "0.1.15",
       "protocolId": "dailymax-conf-v1+status-v1",
       "packPath": "games/dailysteven",
       "menu": {
@@ -77,7 +77,7 @@
       "name": "Daily Cintia",
       "boss": "CINTIA",
       "blurb": "Un combate al d\u00eda contra CINTIA.",
-      "contentVersion": "0.1.7",
+      "contentVersion": "0.1.8",
       "protocolId": "dailymax-conf-v1+status-v1",
       "packPath": "games/dailycintia",
       "menu": {

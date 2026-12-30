@@ -12,7 +12,7 @@ marca y no se recalcula**, y ante la duda una victoria nueva se acepta o se deja
   Índice único parcial `(game_id, play_date, mode, instagram) WHERE instagram IS NOT NULL`.
   Índice parcial `(opened_at, play_date, game_id, mode) WHERE result IS NULL AND counted = 1`.
 - `battle_counters` (WITHOUT ROWID, clave `game_id, play_date, mode`): `started, wins, losses, lefts,
-  streak, best_streak, best_turns, perfect`. Una fila por día y otra con `play_date = 'all'` (histórico).
+  streak, best_streak, best_turns, perfect, newcomers`. Una fila por día y otra con `play_date = 'all'` (histórico).
 - `attempt_quota` (`day` UTC, `n`): intentos contados ese día.
 - `horte_days` (clave `game_id, play_date`): `opened_at, result, turns, rivals_down, alive_count,
   published_at, settled_token, better, better_at`. Solo modo daily. No se borra nunca.
@@ -86,14 +86,18 @@ Las victorias sin intento no entran en el marcador.
 
 ```
 { date,
-  today: { fights, rivals, players, fighting },            // los cuatro dailies, modo daily
+  today: { fights, rivals, players, fighting, people },    // los cuatro dailies, modo daily
   games: { <id>: { fights, rivals, players, fighting, losses, lefts, streak, best_streak, best_turns, perfect } },
-  all_time: { today-like total, games: {…} },
+  all_time: { today-like total (sin people), games: {…}, hardest_day: { game_id, fights, players } | null },
   chill: { today: {…}, games: {…}, all_time: {…} } }
 ```
 - `players` = victorias. `rivals` = derrotas + abandonos + sin resultado pasadas 2 h =
   `started − wins − (abiertos hace menos de 2 h)`. `fights = rivals + players`.
 - `fighting` = abiertos hace menos de 20 min. Se lee solo el tramo de 2 h del índice de abiertos.
+- `people` = personas distintas que han empezado algún daily ese día. Sale de `newcomers`: al abrir un intento, su fila de
+  contadores (que ya se escribía) suma 1 si ese dispositivo y ese @ no tenían otro ese día. No gasta filas escritas.
+- `hardest_day` = el daily y día ya cerrado con menor proporción de victorias (20 combates o más). Se lee una vez al día por
+  instancia del Worker y va **sin fecha**, para no señalar ningún día.
 - Caché de 60 s (cabecera y memoria del Worker; abiertos e histórico se leen una vez para todas las fechas). Mientras el resultado de Horte está oculto, su combate no se suma.
 
 ## Horte (@elhortelanoo)

@@ -102,6 +102,11 @@ export function createRankingRun({ gameId, seedFor, recorder, bossName }) {
     started: (date, mode, run) => tracker.started(date, mode, run),
     ended: (date, mode, outcome, record, run) => { void tracker.ended(date, mode, outcome, record, run); },
     gaveUp: (date, mode) => tracker.gaveUp(date, mode),
+    /** Lo que decide el aviso sin red: qué sabe el servidor del intento y con qué @ va (o ninguno). */
+    intent(date, mode) {
+      const entry = attempts.peek({ gameId, date, mode });
+      return { remote: entry?.remote ?? null, handle: entry ? entry.instagram : loadInstagram() || null };
+    },
 
     /** La portada se ha pintado. */
     title({ date, mode, result, practice, playable }) {
@@ -114,6 +119,12 @@ export function createRankingRun({ gameId, seedFor, recorder, bossName }) {
     },
 
     state: (state) => notes.state(state),
-    boot: () => tracker.boot(),
+    /** `skip(date, mode)`: combates que no se dan por abandonados (runner/resume-fight.js). */
+    boot: (skip) => tracker.boot(undefined, skip),
+
+    restore: (entry) => attempts.restore(entry),
+
+    /** El intento guardado de ese combate, o null. */
+    attempt: (date, mode) => attempts.peek({ gameId, date, mode }),
   };
 }

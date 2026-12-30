@@ -18,7 +18,7 @@ const CHECK_TIMEOUT_MS = 4000;
 const LOCK_MS = 30_000;
 const WAIT_RETRY_MS = 300_000;
 // Lo que se espera a los datos de un combate marcado antes de enviarlo sin ellos.
-const MARK_HOLD_MS = 15_000;
+export const MARK_HOLD_MS = 15_000;
 const BACKOFF_MS = [2000, 4000, 8000, 10_000];
 
 const IDENTITY = new Set([
@@ -650,6 +650,17 @@ export function createAttempts({
     return entry ? JSON.parse(JSON.stringify(entry)) : null;
   }
 
+  /**
+   * Repone la entrada de un combate empezado que el navegador no llegó a escribir (se apagó de golpe) y que
+   * sí quedó guardado con la partida a medias. Nunca pisa una que haya ni repone un resultado.
+   */
+  function restore(entry) {
+    const key = keyOf(entry);
+    if (read(key)) return false;
+    insert(key, { ...entry, seen: now(), result: null, done: null, lock: undefined });
+    return true;
+  }
+
   async function settleLeft({ gameId, date, mode }) {
     const key = keyOf({ gameId, date, mode });
     cancel(`settle:${key}`);
@@ -696,5 +707,5 @@ export function createAttempts({
     fighting.clear();
   }
 
-  return { check, begin, mark, finish, peek, flush, settleLeft, dispose };
+  return { check, begin, mark, finish, peek, flush, restore, settleLeft, dispose };
 }

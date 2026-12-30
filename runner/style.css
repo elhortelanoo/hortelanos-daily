@@ -262,6 +262,41 @@ a:hover { color: var(--gold); }
 .played-result { font: 600 max(17px, 5.6cqh)/1.2 var(--font-pixel); }
 .played-next { font: 600 max(13px, 3.9cqh)/1.2 var(--font-pixel); color: var(--muted); }
 
+/* Combate a medias (runner/resume-fight.js). */
+.resume { display: flex; flex-direction: column; align-items: center; gap: 2cqh; max-width: 100%; }
+.resume[hidden], .resume-banner[hidden] { display: none; }
+.resume p { margin: 0; }
+.resume-title { font: 600 max(18px, 6cqh)/1.15 var(--font-pixel); color: var(--green); }
+.resume-text { max-width: 34ch; font: 600 max(14px, 3.9cqh)/1.35 var(--font-pixel); }
+.resume-text:empty { display: none; }
+.resume-actions { display: none; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2cqh 12px; }
+.resume[data-step="ask"] [data-for="ask"], .resume[data-step="sure"] [data-for="sure"] { display: flex; }
+.resume .resume-main { width: auto; min-height: 44px; padding: 0 22px; font-size: max(16px, 4.8cqh); box-shadow: 0 4px 0 var(--gold-deep); }
+.resume-banner {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: 4%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 6px 14px;
+  white-space: nowrap;
+  font: 600 max(13px, 4cqh)/1.2 var(--font-pixel);
+  color: var(--text);
+  background: rgba(7, 8, 24, 0.86);
+  border: 2px solid var(--line-strong);
+  border-radius: 8px;
+  pointer-events: none;
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  .resume { gap: 12px; padding: 6px 0; }
+  .resume-title { font-size: 22px; }
+  .resume-text { font-size: 17px; }
+  .resume-actions { gap: 10px; width: 100%; flex-direction: column; align-items: stretch; }
+  .resume .resume-main { width: 100%; min-height: 58px; font-size: 24px; }
+  .resume-actions .button-quiet { min-height: 48px; }
+}
+
 /* Peso de la primera descarga y aviso sin conexión (solo táctil). */
 .download-note { margin: 0; font-size: 13px; line-height: 1.3; color: var(--muted); }
 
@@ -515,7 +550,7 @@ kbd {
   margin-top: 24px;
 }
 
-.rival-teams, .archive {
+.rival-teams, .archive, .day-ranking {
   min-width: 0;
   padding: 24px;
   background: var(--panel);
@@ -526,7 +561,32 @@ kbd {
 .rival-summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; cursor: pointer; list-style: none; }
 .rival-summary::-webkit-details-marker { display: none; }
 .rival-summary::after { content: "+"; color: var(--cyan); }
-.rival-teams[open] > .rival-summary::after { content: "−"; }
+.rival-teams[open] > .rival-summary::after, .day-ranking[open] > .rival-summary::after { content: "−"; }
+
+/* El ranking de la portada (runner/day-ranking.js y shared/ranking.css): a lo ancho, sobre lo demás, y solo
+   cuando no se está jugando. La ventana de «Ver más» cuelga del body y usa los mismos colores. */
+.day-ranking { grid-column: 1 / -1; }
+.app:is([data-state="loading"], [data-state="playing"]) .day-ranking { display: none; }
+@font-face {
+  font-family: 'Hortelano Arroba'; /* en Pixelify Sans la «@» parece una «e» */
+  src: url('../shell/assets/fonts/numeros-Jersey10.woff2') format('woff2');
+  unicode-range: U+40;
+  size-adjust: 120%;
+}
+.day-ranking-body, .ranking-modal {
+  --font: 'Hortelano Arroba', var(--font-pixel);
+  --font-num: var(--font);
+  --green: #5cff8a;
+  --amber: #ffd45c;
+  font-family: var(--font);
+}
+.day-ranking-body { max-width: 480px; margin: 12px auto 0; }
+.day-ranking-body .ranking-board { min-height: 0; }
+.day-ranking-body .ranking-status { margin-bottom: 6px; }
+@media (pointer: coarse) {
+  .day-ranking-body :is(.ranking-tab, .ranking-more) { min-height: 44px; }
+  .ranking-modal-close { min-width: 44px; min-height: 44px; }
+}
 
 /* Pantalla completa en escritorio: el juego al mayor tamaño posible, con la barra encima. */
 @media (pointer: fine) {
@@ -1097,9 +1157,9 @@ kbd {
   .stats dt { font-size: 13px; }
 
   .panels { gap: 10px; margin-top: 22px; }
-  .rival-teams, .archive { padding: 0 16px; border-radius: 10px; }
+  .rival-teams, .archive, .day-ranking { padding: 0 16px; border-radius: 10px; }
   .rival-summary { min-height: 48px; }
-  .rival-teams[open] { padding-bottom: 16px; }
+  .rival-teams[open], .day-ranking[open] { padding-bottom: 16px; }
   .guide-heading { font-size: 18px; }
   .archive { padding-top: 16px; padding-bottom: 16px; }
   .footer { margin-top: 20px; }
@@ -1114,7 +1174,7 @@ kbd {
   .app:is([data-state="loading"], [data-state="playing"]) .console {
     position: relative;
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr); /* juego, avisos (si hay) y mando */
     height: 100vh;
     height: 100dvh;
     margin: 0;
@@ -1140,7 +1200,7 @@ kbd {
 
   /* Foto fija del campamento detrás del mando, oscurecida. */
   .app:is([data-state="loading"], [data-state="playing"]) .pad-scene {
-    grid-area: 2 / 1;
+    grid-area: 3 / 1;
     display: block;
     width: 100%;
     height: 100%;
@@ -1154,7 +1214,7 @@ kbd {
   .app[data-state="playing"] .pad {
     --dp: min(204px, 41.5vw);
     --btn: min(92px, 20vw);
-    grid-area: 2 / 1;
+    grid-area: 3 / 1;
     position: relative;
     display: grid;
     align-content: space-evenly;
@@ -1165,6 +1225,26 @@ kbd {
   .face { gap: 12px; }
   .meta { gap: 18px; }
   .pad-pill { min-width: 112px; min-height: 48px; }
+
+  /* Los avisos ocupan su propia fila: no tapan ni el juego ni el mando. */
+  .app .float-notes { position: static; width: auto; transform: none; gap: 6px; }
+  .app:is([data-state="loading"], [data-state="playing"]) .float-notes { grid-area: 2 / 1; }
+  .float-notes:has(> :not([hidden])) { padding: 8px 12px 0; }
+  .float-notes .slow-note { padding: 4px 4px 4px 10px; font-size: 13px; line-height: 1.3; }
+}
+
+/* Móvil vertical muy bajo (con la barra del navegador): mientras hay aviso el mando se compacta, y los
+   dos avisos salen de uno en uno (el de x2 aparece al cerrar el otro). */
+@media (pointer: coarse) and (orientation: portrait) and (max-height: 620px) {
+  .float-notes > #net-note:not([hidden]) ~ #speed-note { display: none !important; }
+  .app[data-state="playing"] .console:has(.float-notes > :not([hidden])) .pad {
+    --dp: min(132px, 36vw);
+    --btn: min(68px, 17vw);
+    gap: 6px 8px;
+    padding-top: 4px;
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+  }
+  .app .console:has(.float-notes > :not([hidden])) .pad-pill { min-height: 40px; }
 }
 
 /* Aviso de lentitud: va sobre la consola, nunca encima del juego. */
@@ -1198,8 +1278,13 @@ kbd {
   .slow-note { margin: 0 0 8px; }
 }
 
-/* El aviso de x2 flota: en pantalla completa solo se ve lo que está dentro de la consola. */
-.speed-note {
+/* Los avisos de la partida (x2 y sin red) flotan apilados: en pantalla completa solo se ve lo que
+   está dentro de la consola. El hueco que no ocupa ninguno deja pasar los toques. */
+.float-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
   position: fixed;
   z-index: 120;
   left: 50%;
@@ -1208,11 +1293,7 @@ kbd {
   margin: 0;
   transform: translateX(-50%);
 }
-
-/* En vertical, en la franja libre entre el juego y el mando. */
-@media (pointer: coarse) and (orientation: portrait) {
-  .speed-note { top: 50%; bottom: auto; margin: 0; transform: translate(-50%, -50%); }
-}
+.float-notes .slow-note { margin: 0; pointer-events: auto; }
 
 /* Pantalla completa simulada (iPhone): la consola ocupa toda la pantalla. */
 html.fs-lock, html.fs-lock body { overflow: hidden; }
@@ -1339,7 +1420,9 @@ html.fs-lock, html.fs-lock body { overflow: hidden; }
   .pad-pill[data-button="start"] { right: max(20px, calc(env(safe-area-inset-right) + 8px)); }
 
   .slow-note { margin: 0; border-radius: 0; }
-  .speed-note { top: max(6px, env(safe-area-inset-top)); bottom: auto; width: min(60vw, 420px); border-radius: 10px; }
+  /* Arriba y entre la flecha de volver y los botones: no pisa ningún control. */
+  .float-notes { top: max(6px, env(safe-area-inset-top)); bottom: auto; width: min(420px, max(220px, calc(100vw - 340px))); gap: 6px; }
+  .float-notes .slow-note { padding: 4px 4px 4px 10px; border-radius: 10px; font-size: 13px; line-height: 1.3; }
   .panels, .footer { margin-left: var(--gutter); margin-right: var(--gutter); }
 
   .console:fullscreen { display: block; padding: 0; }
@@ -1531,6 +1614,12 @@ html.fs-lock, html.fs-lock body { overflow: hidden; }
 .versus-dialog { padding: 12px; }
 .versus-dialog .exit-dialog-actions { margin-top: 10px; }
 
+/* A pantalla completa en el ordenador, los avisos de la partida van arriba: abajo está el texto del combate. */
+@media (pointer: fine) {
+  .console:fullscreen .float-notes { top: 6px; bottom: auto; }
+  .console:fullscreen .float-notes .slow-note { padding: 4px 4px 4px 10px; font-size: 13px; line-height: 1.3; }
+}
+
 /* A pantalla completa en el ordenador, la nota flota abajo. */
 @media (pointer: fine) {
   .console:fullscreen .rank-note {
@@ -1549,7 +1638,7 @@ html.fs-lock, html.fs-lock body { overflow: hidden; }
 @media (pointer: coarse) and (orientation: portrait) {
   .app:is([data-state="loading"], [data-state="playing"]) .rank-note {
     position: relative;
-    grid-area: 2 / 1;
+    grid-area: 3 / 1;
     align-self: start;
     z-index: 5;
     margin: 8px 12px 0;

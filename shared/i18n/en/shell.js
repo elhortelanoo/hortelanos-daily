@@ -230,6 +230,7 @@ export default {
   intentoLibre: 'not played',
   intentoGanado: 'won ✓',
   intentoJugado: 'played',
+  intentoAMedias: 'unfinished',
   rachaDias: ({ n }) => `🔥 ${n} ${n === 1 ? 'day' : 'days'}`,
   actualizacionLista: 'Update {version} available',
   pasarProgreso: 'Move your progress',

@@ -230,6 +230,7 @@ export default {
   intentoLibre: 'sin jugar',
   intentoGanado: 'ganado ✓',
   intentoJugado: 'ya jugado',
+  intentoAMedias: 'a medias',
   rachaDias: ({ n }) => `🔥 ${n} ${n === 1 ? 'día' : 'días'}`,
   actualizacionLista: 'Actualización {version} disponible',
   pasarProgreso: 'Pasar tu progreso',

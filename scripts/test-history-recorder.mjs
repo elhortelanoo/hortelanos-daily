@@ -579,6 +579,61 @@ await test('una lectura que no responde no arrastra a las demás', async () => {
   assert.ok(loadHistory().days[DATE].team, 'el segundo intento lo lee');
 });
 
+// PC muy lento: el save state del final tarda más que el segundo que pasa hasta cerrar el emulador.
+async function finalFight({ snapshot, finalTimeoutMs }) {
+  const manifest = manifests.find((m) => m.id === 'dailyred');
+  const env = { emulator: {} };
+  const recorder = createHistoryRecorder({
+    manifest,
+    getEmulator: () => env.emulator,
+    seedFor: (date) => daily.dailySeed(date),
+    loadSymbols: async () => ({ gPlayerParty: 0x02000000, gBattleResults: 0x03000000, romSha256: ROM }),
+    readTeam: async () => TEAM,
+    snapshotMemory: snapshot,
+    retries: 0,
+    ...(finalTimeoutMs ? { finalTimeoutMs } : {}),
+  });
+  daily.configureDaily({ statsKey: manifest.client.statsKey, seedPrefix: manifest.client.seedPrefix, onBattleStarted: () => {}, onRecorded: recorder.onRecorded });
+  const loaded = daily.loadStats();
+  await recorder.ready(loaded);
+  daily.recordResult(daily.settleAbandonedGame(loaded), DATE, true);
+  return { recorder, env };
+}
+/** Memoria con 19 en el contador de turnos: 20 turnos jugados. */
+const MEMORY = { read: (address, n) => { const bytes = new Uint8Array(n); if (address === 0x03000000) bytes[n - 1] = 19; return bytes; } };
+const later = (ms, value) => new Promise((resolve) => { setTimeout(() => resolve(value), ms); });
+
+await test('PC lento: la memoria ya copiada vale aunque el emulador se haya cerrado mientras tanto', async () => {
+  const { recorder, env } = await finalFight({ snapshot: () => later(40, MEMORY) });
+  await later(5);
+  env.emulator = null; // se cerró la partida
+  await recorder.idle();
+  assert.equal(loadHistory().days[DATE].fight?.turns, 20);
+});
+
+await test('PC lento: antes de cerrar se espera al save state del final, y entonces ya están los turnos', async () => {
+  const { recorder, env } = await finalFight({ snapshot: () => later(1700, MEMORY) });
+  await recorder.beforeClose(DATE, 'daily');
+  env.emulator = null;
+  assert.equal(loadHistory().days[DATE].fight?.turns, 20, 'al cerrar ya estaba guardado');
+  assert.equal((await recorder.fightData(DATE, 'daily')).turns, 20);
+  assert.equal((await recorder.winData(DATE)).turns, 20);
+});
+
+await test('un save state colgado no se lleva el del final: se pide otra vez', async () => {
+  let calls = 0;
+  const { recorder } = await finalFight({ snapshot: () => (calls++ ? Promise.resolve(MEMORY) : new Promise(() => {})), finalTimeoutMs: 30 });
+  await recorder.beforeClose(DATE, 'daily');
+  assert.equal(loadHistory().days[DATE].fight?.turns, 20);
+});
+
+await test('la app cierra la partida del daily después de esperar al final, y los datos para el ranking esperan lo mismo', async () => {
+  const app = readFileSync(new URL('../runner/app.js', import.meta.url), 'utf8');
+  assert.match(app, /function endDailyGame\(delayMs\) \{[^]*?await historyRecorder\?\.beforeClose\([^]*?stopEmulator\(\);/);
+  const source = readFileSync(new URL('../runner/history-recorder.js', import.meta.url), 'utf8');
+  assert.equal(source.match(/\{ timeoutMs = CLOSE_WAIT_MS \}/g)?.length, 3, 'winData, fightData y beforeClose');
+});
+
 await test('cierre forzado: la copia del navegador se quedó atrás y la del disco tiene la victoria', async () => {
   // WebView2 puede no guardar lo último si la app se cierra de golpe. Manda el disco, que ya tiene el resultado.
   const manifest = manifests.find((m) => m.id === 'dailyred');

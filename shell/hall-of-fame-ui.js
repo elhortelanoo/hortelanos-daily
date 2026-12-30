@@ -24,7 +24,12 @@ import { isPackV2 } from '../runner/pack-v2.js';
 import { loadPackV2 } from '../runner/pack-loader.js';
 import { prefetchNames, useNamesDisk } from '../runner/names-cache.js';
 import { bossName } from '../runner/rival-variant.js';
-import { formatDate, lang, t } from '../shared/i18n.js';
+import { frontSpriteFor } from '../runner/sprite-variant.js';
+import { namesTableFor, speciesNameEs } from '../runner/names-es.js';
+import { NAMES_EN } from '../runner/names-en-data.js';
+import { fetchPokedex } from '../shared/ranking-client.js';
+import { dexAllModel } from './dex-todos.js';
+import { formatDate, lang, locale, t } from '../shared/i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const runnerBase = new URL('../runner/', import.meta.url);
@@ -44,9 +49,11 @@ const ui = {
 };
 
 let getCatalog = () => [];
-let state = { games: [], data: {}, tab: null, entry: null, view: 'hof', achNotice: undefined, loading: false, loadError: null };
+let state = { games: [], data: {}, tab: null, entry: null, view: 'hof', dexAll: false, achNotice: undefined, loading: false, loadError: null };
 // Cada apertura tiene su número: una carga que termina después de otra apertura no pinta nada.
 let openSeq = 0;
+// Cada pintado tiene el suyo: una respuesta de «Todos» que llega tarde no pisa otra pestaña o daily.
+let renderSeq = 0;
 
 // Qué logros ya se habían visto (solo estado de interfaz, no es progreso): para avisar de los nuevos.
 const SEEN_KEY = 'hortelano:achievements:seen';
@@ -333,7 +340,12 @@ function renderDex(game) {
   ui.note.textContent = `${t('estadisticas.dexNote', { since: sinceText(dex.since ?? best.since) })}${openNote}`;
   ui.detail.hidden = true;
   ui.list.hidden = false;
-  ui.list.replaceChildren();
+  ui.list.replaceChildren(dexHead(game));
+  if (state.dexAll) { // lo de todos: sin la nota de tu historial
+    ui.note.textContent = '';
+    ui.list.append(dexAllPanel(game, dex.entries));
+    return;
+  }
   const sinceDate = best.since ? prettyDate(best.since, shortFmt) : null;
   const stats = el('div', 'hof-stats');
   stats.append(
@@ -368,6 +380,139 @@ function renderDex(game) {
     grid.append(card);
   }
   ui.list.append(grid);
+}
+
+// ——— Pokédex de todos (pestañas «Tú» y «Todos») ———
+
+const DEX_TABS = [[false, 'estadisticas.dexYou'], [true, 'estadisticas.dexEveryone']];
+
+/** «Cintia», no «CINTIA»: el nombre del rival dentro de una frase. */
+function rivalName(game) {
+  const name = boss(game) || game.name;
+  return name.charAt(0) + name.slice(1).toLowerCase();
+}
+
+function selectDexTab(all) {
+  state.dexAll = all;
+  render();
+  const scroller = ui.list.closest('.hof-body');
+  if (scroller) scroller.scrollTop = 0; // la otra pestaña empieza arriba
+  ui.list.querySelector('.hof-dextab[aria-selected="true"]')?.focus({ preventScroll: true });
+}
+
+function dexHead(game) {
+  const head = el('div', `hof-dexhead${state.dexAll ? ' hof-dexhead-all' : ''}`);
+  if (state.dexAll) head.append(el('h3', 'hof-dexhead-title', t('estadisticas.dexAllTitle', { boss: rivalName(game) })));
+  const tabs = el('div', 'hof-dextabs');
+  tabs.setAttribute('role', 'tablist');
+  tabs.setAttribute('aria-label', 'Pokédex'); // i18n-ok: igual en los dos
+  for (const [all, key] of DEX_TABS) {
+    const b = el('button', 'hof-dextab', t(key));
+    const on = state.dexAll === all;
+    b.type = 'button';
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', String(on));
+    b.tabIndex = on ? 0 : -1;
+    b.addEventListener('click', () => selectDexTab(all));
+    b.addEventListener('keydown', (e) => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+      e.preventDefault();
+      e.stopPropagation(); // en el menú las flechas cambian de rival
+      selectDexTab(e.key === 'Home' ? false : e.key === 'End' ? true : !all);
+    });
+    tabs.append(b);
+  }
+  head.append(tabs);
+  return head;
+}
+
+const num = (n) => new Intl.NumberFormat(locale(), { useGrouping: 'always' }).format(n);
+
+function oddsText(o) {
+  if (o.kind === 'n') return t('estadisticas.dexOdds', { n: num(o.n) });
+  return t({ few: 'estadisticas.dexOddsFew', none: 'estadisticas.dexOddsNone', all: 'estadisticas.dexOddsAll', most: 'estadisticas.dexOddsMost' }[o.kind]);
+}
+
+function overallBox(o) {
+  if (o.kind === 'n') return statBox(t('estadisticas.dexOneIn', { n: num(o.n) }), t('estadisticas.dexWinsIts'));
+  if (o.kind === 'all' || o.kind === 'most') return statBox(t(o.kind === 'all' ? 'estadisticas.dexAllValue' : 'estadisticas.dexMostValue'), t('estadisticas.dexWinTheirs'));
+  return statBox('—', oddsText(o));
+}
+
+// El nombre sale de la tabla del daily; cada una solo trae las especies de su pool, así que si falta
+// se mira en las de los otros y, al final, en el inglés (en los Pokémon coincide con el español).
+function dexAllNames(game) {
+  const tables = [game, ...state.games.filter((g) => g.id !== game.id)]
+    .map((g) => namesTableFor({ reader: 'steven-archive', game: g.id }));
+  return (id) => {
+    const name = tables.map((table) => speciesNameEs(table, id)).find(Boolean);
+    const en = NAMES_EN.species[id]; // «Garchomp» aunque la tabla traiga «GARCHOMP»
+    if (name && en && name.toUpperCase() === en.toUpperCase()) return en;
+    return name ?? en ?? `#${id}`;
+  };
+}
+
+function dexAllCard(mon, nameOf, top) {
+  const card = el('div', `hof-dexall-card${top ? ' hof-dexall-top' : ''}`);
+  const name = nameOf(mon.id);
+  const sprite = frontSpriteFor('steven-archive', { id: mon.id, personality: null, otId: null, shiny: null }, 'expansion-8fb02c6');
+  if (sprite) {
+    const img = el('img', 'hof-dexall-sprite');
+    img.loading = 'lazy'; // antes que src: hay 180 y más
+    img.alt = '';
+    img.width = 96;
+    img.height = 96;
+    img.src = spriteUrl(sprite.path);
+    card.append(img);
+  } else {
+    card.append(el('span', 'hof-dexall-sprite hof-dexall-nosprite', '?'));
+  }
+  card.append(
+    el('span', 'hof-dexall-name', name),
+    el('span', 'hof-dexall-fights', num(mon.fights)),
+    el('span', 'hof-dexall-unit', t('estadisticas.dexFightsUnit', { n: mon.fights })),
+    el('span', 'hof-dexall-odds', oddsText(mon.odds)),
+    el('span', 'hof-dexall-mine', t('estadisticas.dexMine', { n: num(mon.mine) })),
+  );
+  return card;
+}
+
+function fillDexAll(panel, game, model) {
+  const since = model.since ?? '2026-12-30';
+  const foot = el('p', 'hof-dexall-foot', t('estadisticas.dexUntilYesterday', { date: formatDate(new Date(`${since}T12:00:00`), { day: 'numeric', month: 'long', year: 'numeric' }) }));
+  if (model.empty) {
+    panel.replaceChildren(el('p', 'hof-dexall-msg', t('estadisticas.dexEmpty')), foot);
+    return;
+  }
+  const stats = el('div', 'hof-dexall-stats');
+  stats.append(
+    statBox(num(model.fights), t('estadisticas.dexFightsVs', { n: model.fights, boss: rivalName(game) })),
+    statBox(num(model.pokemon), t('estadisticas.dexDistinct')),
+    overallBox(model.odds),
+  );
+  const grid = el('div', 'hof-dexall-grid');
+  const nameOf = dexAllNames(game);
+  model.species.forEach((mon, i) => grid.append(dexAllCard(mon, nameOf, i === 0)));
+  panel.replaceChildren(stats, grid, foot);
+}
+
+/** El panel de «Todos»: se pide al abrirlo (caché por daily y día, en ranking-client.js). */
+function dexAllPanel(game, myEntries) {
+  const panel = el('div', 'hof-dexall');
+  panel.setAttribute('role', 'tabpanel');
+  const message = (key) => el('p', 'hof-dexall-msg', t(key));
+  panel.append(message('estadisticas.loading'));
+  const seq = renderSeq;
+  void fetchPokedex(game.id).catch(() => ({ ok: false })).then((res) => {
+    if (seq !== renderSeq) return; // ya se ha pintado otra cosa
+    const model = res.ok ? dexAllModel(res.data, myEntries) : null;
+    if (model) { fillDexAll(panel, game, model); return; }
+    const retry = el('button', 'hof-button', t('estadisticas.dexRetry'));
+    retry.type = 'button';
+    retry.addEventListener('click', () => selectDexTab(true));
+    panel.replaceChildren(message(res.error === 'network' || res.error === 'timeout' ? 'estadisticas.dexOffline' : 'estadisticas.dexUnavailable'), retry);
+  });
+  return panel;
 }
 
 // Estadísticas personales: cifras y listas, calculadas al abrir (runner/personal-stats.js).
@@ -636,6 +781,7 @@ function renderPending() {
 }
 
 function render() {
+  renderSeq += 1;
   closeSheet();
   renderViews();
   if (state.loading || state.loadError) {
@@ -690,6 +836,7 @@ async function open(view) {
     .map((g) => ({ id: g.manifest.id, name: g.name || g.manifest.name, boss: g.boss, manifest: g.manifest }));
   if (!state.games.some((g) => g.id === state.tab)) state.tab = state.games[0]?.id ?? null;
   state.entry = null;
+  state.dexAll = false; // al abrir, siempre «Tú»
   state.achNotice = undefined; // el aviso de logros nuevos se calcula una vez por apertura
   state.loading = true;
   state.loadError = null;

@@ -10,13 +10,14 @@ import { clientIp } from './client-ip.js';
 import { computeStreaks } from './streaks.js';
 import {
   ALIVE_RANGE, DATE_RE, DEVICE_RE, GAME_RE, RATE, RIVALS_DOWN_RANGE, TURNS_RANGE, addUtcDays, fail, isAllowedPlayDate,
-  json, normalizeInstagram, optionalInt, rateLimit, readJsonBody, utcToday,
+  json, madridDate, normalizeInstagram, optionalInt, rateLimit, readJsonBody, utcToday,
 } from './http.js';
 import {
   ATTEMPT_ID_RE, closeStatements, dayStats, foughtToday, handleAttempt, handleAttemptFinish, readAttempt, readClose,
   readMovedAttempt, renameAttemptsStatement, transferAttemptsStatements,
 } from './attempts.js';
 import { handleMarcador } from './marcador.js';
+import { handlePokedex } from './pokedex.js';
 import { HORTE_HANDLE, handleHorte, hiddenHorteDays, notHidden } from './horte.js';
 
 const MAX_ENTRIES = 100;
@@ -131,8 +132,16 @@ async function listEntries(db, gameId, playDate, sort = 'time') {
     .all();
   const rows = results || [];
   const badges = await badgesFor(db, rows.map((r) => r.instagram), hidden);
-  // The first winner of the day, whatever the order of this board.
-  const firstWonAt = rows.reduce((min, r) => (min === null || r.won_at < min ? r.won_at : min), null);
+  // The first winner of the day, whatever the order of this board. A full board in another order
+  // may have left them out: then ask for that time.
+  let firstWonAt = rows.reduce((min, r) => (min === null || r.won_at < min ? r.won_at : min), null);
+  if (sort !== 'time' && rows.length === MAX_ENTRIES) {
+    const first = await db
+      .prepare(`SELECT MIN(won_at) AS won_at FROM daily_wins WHERE game_id = ?1 AND play_date = ?2${notHidden(hidden)}`)
+      .bind(gameId, playDate)
+      .first();
+    firstWonAt = first?.won_at ?? firstWonAt;
+  }
   return rows.map((row, index) => ({
     rank: index + 1,
     instagram: row.instagram,
@@ -773,17 +782,18 @@ async function handleRankingAll(request, env) {
     const inGame = `${gameId ? 'game_id = ?1' : '?1 IS NULL'}${skip}`;
 
     if (sort === 'turns') {
-      // Best mark per @: fewest turns in a single win (wins without data don't count).
+      // Best mark per @: fewest turns in a single win. Who never sent turns goes last, with no
+      // mark and no day, by their first win.
       // B4: of several wins with that mark, the earliest one is shown, and equal marks rank by
       // who got there first (then by @), so the order never depends on how rows are stored.
       const { results } = await env.DB.prepare(
-        `SELECT instagram, turns AS best_turns, play_date, won_at FROM (
+        `SELECT instagram, turns AS best_turns, CASE WHEN turns IS NOT NULL THEN play_date END AS play_date FROM (
            SELECT instagram, turns, play_date, won_at,
-                  ROW_NUMBER() OVER (PARTITION BY instagram ORDER BY turns ASC, won_at ASC) AS rn
-           FROM daily_wins WHERE ${inGame} AND turns IS NOT NULL
+                  ROW_NUMBER() OVER (PARTITION BY instagram ORDER BY turns IS NULL, turns ASC, won_at ASC) AS rn
+           FROM daily_wins WHERE ${inGame}
          )
          WHERE rn = 1
-         ORDER BY best_turns ASC, won_at ASC, instagram ASC LIMIT ?2`,
+         ORDER BY turns IS NULL, turns ASC, won_at ASC, instagram ASC LIMIT ?2`,
       )
         .bind(gameId, MAX_ENTRIES)
         .all();
@@ -1350,6 +1360,7 @@ async function reportDayTeam(db, { gameId, playDate, team }) {
  * GET /stats/pokemon?game=<id>[&date=YYYY-MM-DD]
  * Per day, the most reported team wins (one forged client cannot change it), weighted by that
  * day's wins. Species are sorted by how many wins they were part of.
+ * Only days already over in Spain: today's team is never given away.
  */
 async function handleStatsPokemon(request, env) {
   const ip = clientIp(request, env);
@@ -1372,7 +1383,7 @@ async function handleStatsPokemon(request, env) {
       `WITH ranked AS (
          SELECT play_date, species,
                 ROW_NUMBER() OVER (PARTITION BY play_date ORDER BY reports DESC, species ASC) AS rn
-         FROM day_teams WHERE game_id = ?1 AND ${onDay}
+         FROM day_teams WHERE game_id = ?1 AND ${onDay} AND play_date < ?3
        ),
        wins AS (
          SELECT play_date, COUNT(*) AS n FROM daily_wins
@@ -1383,7 +1394,7 @@ async function handleStatsPokemon(request, env) {
        WHERE r.rn = 1
        ORDER BY r.play_date DESC`,
     )
-      .bind(gameId, date)
+      .bind(gameId, date, madridDate())
       .all();
 
     const bySpecies = new Map();
@@ -1626,6 +1637,8 @@ export default {
         response = await handleAttemptFinish(request, env);
       } else if (request.method === 'GET' && url.pathname === '/marcador') {
         response = await handleMarcador(request, env);
+      } else if (request.method === 'GET' && url.pathname === '/pokedex') {
+        response = await handlePokedex(request, env);
       } else if (request.method === 'GET' && url.pathname === '/horte') {
         response = await handleHorte(request, env);
       } else if (request.method === 'GET' && url.pathname === '/stats/pokemon') {

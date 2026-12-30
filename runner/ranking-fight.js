@@ -90,12 +90,12 @@ export function createFightTracker({ attempts, gameId, seedFor, recorder, onDone
      * Al abrir la pantalla: completa lo que quedó a medias, da por abandonado lo que no tenga ya
      * ninguna pestaña peleando y reintenta lo pendiente. Después de cerrar el historial.
      */
-    async boot(now = today()) {
+    async boot(now = today(), skip = () => false) {
       try {
         for (const date of [now, addDays(now, -1)]) {
           for (const mode of [MODE_DAILY, MODE_LLORON]) {
             const entry = attempts.peek({ gameId, date, mode });
-            if (!entry || entry.done) continue;
+            if (!entry || entry.done || skip(date, mode)) continue;
             if (!entry.result) await attempts.settleLeft({ gameId, date, mode });
             else if (entry.result.partial) await complete(date, mode, entry.result.outcome);
           }

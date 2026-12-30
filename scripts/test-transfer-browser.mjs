@@ -214,7 +214,8 @@ try {
           assert.ok(m.card.right <= help.left - 8 || m.card.top >= help.bottom, where);
           assert.ok(m.lang.right <= help.left, where);
           if (width <= 980) continue; // dos columnas: la sesión va debajo
-          if (width > 1180) assert.ok(m.panel.bottom - m.card.top <= 716, where); // lo que medía antes del código, en inglés
+          // Lo que medía antes del código, en inglés (716), más la fila «Primeros / Más rápidos» del ranking (3.5.0).
+          if (width > 1180) assert.ok(m.panel.bottom - m.card.top <= 760, where);
           if (height >= 900) assert.ok(m.panel.bottom <= height - 24, where);
         }
         if (!size.touch) await page.setViewport({ width: 1440, height: 900 });

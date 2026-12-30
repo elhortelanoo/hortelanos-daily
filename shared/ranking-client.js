@@ -146,11 +146,14 @@ async function request(path, options = {}) {
   }
 }
 
-export async function fetchRanking(gameId, playDate) {
+/** `sort`: 'time' (quién ganó antes) o 'turns' (en cuántos turnos). La clave de 'time' es la que siembra `submitWin`. */
+export async function fetchRanking(gameId, playDate, sort = 'time') {
   if (!(await rankingEnabled(gameId))) return { ok: false, disabled: true, entries: [] };
   // Cached for the whole session; only invalidated by the player's own win in this ROM.
-  return cached(cacheKey('today', gameId, playDate), async () => {
+  const extra = sort === 'turns' ? ['turns'] : [];
+  return cached(cacheKey('today', gameId, playDate, ...extra), async () => {
     const q = new URLSearchParams({ game: gameId, date: playDate });
+    if (extra.length) q.set('sort', sort);
     const result = await request(`/ranking?${q}`);
     if (!result.ok) return { ...result, entries: [] };
     const entries = Array.isArray(result.data?.entries) ? result.data.entries : [];
@@ -158,16 +161,30 @@ export async function fetchRanking(gameId, playDate) {
   });
 }
 
-/** All-time ranking by number of wins (all ROMs unless `gameId` is given). */
-export async function fetchAllTimeRanking(gameId = '') {
+/** All-time ranking by number of wins, or by best mark with `sort: 'turns'` (all ROMs unless `gameId` is given). */
+export async function fetchAllTimeRanking(gameId = '', sort = 'time') {
   const config = await loadConfig();
   if (!apiBase(config)) return { ok: false, disabled: true, entries: [] };
-  return cached(cacheKey('all', gameId), async () => {
+  const extra = sort === 'turns' ? ['turns'] : [];
+  return cached(cacheKey('all', gameId, ...extra), async () => {
     const q = new URLSearchParams(gameId ? { game: gameId } : {});
+    if (extra.length) q.set('sort', sort);
     const result = await request(`/ranking/all?${q}`);
     if (!result.ok) return { ...result, entries: [] };
     const entries = Array.isArray(result.data?.entries) ? result.data.entries : [];
     return { ok: true, entries, data: result.data };
+  });
+}
+
+/** «Pokédex de todos» de un daily: agregados hasta ayer. Solo se guarda en caché si llega bien. */
+export async function fetchPokedex(gameId) {
+  const config = await loadConfig();
+  if (!apiBase(config)) return { ok: false, disabled: true, error: 'ranking_disabled' };
+  return cached(cacheKey('pokedex', gameId), async () => {
+    const result = await request(`/pokedex?${new URLSearchParams({ game: gameId })}`);
+    if (!result.ok) return result;
+    if (!Array.isArray(result.data?.species)) return { ok: false, error: 'bad_response' };
+    return { ok: true, data: result.data };
   });
 }
 

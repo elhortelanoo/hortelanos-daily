@@ -24,3 +24,16 @@ OK de Javier a las 18:41 para el servidor y la web. El launcher no se publica to
 - Pokédex: 200 en los cuatro dailies, hasta el 29/12, con 0 combates (cuenta desde el 30/12). Ningún equipo del 30 ni del 31 visible.
 - La web de la 3.4.0 funciona con el servidor nuevo: menú, ranking, marcador y portada del juego, en español e inglés, sin errores.
 - Durante unos segundos tras el despliegue parte de las respuestas aún venían del Worker anterior; después, 12 de 12 del nuevo.
+
+## 5. Web — 18:57
+- CI en verde sobre 361c1ef. Desde 3ed9bf0 solo cambian dos documentos. PR #65 fusionada en `web`: 8e848f4, publicada a las 18:58, etiqueta `web-v52`.
+- Comprobado en la web real, sin pelear y con los envíos cortados, en 1366 (español e inglés) y 390: menú, «Primeros» y «Más rápidos» de hoy y del histórico, panel del juego, marcador y Pokédex «Todos» de los cuatro dailies («Mañana saldrán los primeros datos»). Sin errores.
+- Quien ya la tenía abierta: en ordenador, una recarga. En móvil con copia guardada, el juego a la primera; el **menú falló hasta las 19:01**, porque GitHub deja guardar cada archivo 10 minutos y se mezclaban nuevos y viejos. Se arregló solo. Puede pasar en cualquier publicación.
+- Combate en marcha durante el cambio, simulado en local en móvil y ordenador: sigue, sin recargas. Si se empezó con la web de antes y se cierra a medias, cuenta como abandonado, como hasta ahora.
+
+## Recuentos finales — 19:05
+- `daily_wins` 55, `device_identities` 237, `attempts` 166, `official_teams` 1.460; las demás, igual que antes. La victoria nueva es real, de Red.
+- Ningún jugador tiene menos victorias que antes; el resto de cambios del ranking global son puestos que se mueven por esa victoria.
+
+## 6. Launcher — sin publicar
+- Rama `lanzador-3.5.0`, PR #66 en borrador: versión 3.5.0 y notas en español e inglés. 44 grupos de pruebas en verde. Sin etiqueta ni release: espera a que Javier pruebe el combate a medias en su móvil.

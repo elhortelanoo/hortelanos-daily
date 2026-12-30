@@ -477,7 +477,7 @@ function applyArchiveVisibility() {
   ui.archive.hidden = !show;
   if (show && !was) {
     syncArchiveDateBounds();
-    showArchivePreview();
+    showKnownArchive();
   }
 }
 
@@ -715,7 +715,7 @@ function updateCountdown() {
     renderTitle();
     if (archiveEnabled()) {
       syncArchiveDateBounds();
-      showArchivePreview();
+      showKnownArchive();
     }
     return;
   }
@@ -1147,21 +1147,28 @@ function renderSavedTeam(team) {
 
 let archiveRequest = 0;
 
-async function showArchivePreview() {
-  if (!archiveEnabled() || gameRunning()) return;
+/**
+ * Lo que se puede enseñar de la fecha elegida SIN arrancar el emulador: un equipo ya generado, el
+ * guardado de la ROM anterior o su aviso. En el resto, la invitación a pulsar «Ver equipo». Es lo que
+ * se llama al entrar y al cambiar de modo, de día o de fecha: nunca genera nada ni bloquea «Jugar».
+ * @returns {boolean} true si falta generar el equipo
+ */
+function showKnownArchive() {
+  if (!archiveEnabled()) return false;
   const date = selectedArchiveDate();
-  const requestId = ++archiveRequest;
-  if (!date) {
-    archiveSeed = null;
-    setFightReady(false);
-    ui.archiveTeam.hidden = true;
-    ui.archiveStatus.hidden = false;
-    ui.archiveStatus.textContent = t('runner.pickDate');
-    return;
-  }
-
+  // El jugador ya ha pulsado y su equipo está en camino: no se le quita.
+  if (date && previewBusy && archiveSeed === dailySeed(date)) return false;
+  archiveRequest += 1; // lo que se estuviera generando era de otra fecha: ya no se pinta
+  setPreviewBusy(false);
   setFightReady(false);
   ui.archiveStatus.hidden = false;
+  if (!date) {
+    archiveSeed = null;
+    ui.archiveTeam.hidden = true;
+    ui.archiveStatus.textContent = t('runner.pickDate');
+    return false;
+  }
+
   const played = readHistory();
   if (isFromPreviousRom(date, { history: played, manifest, since: archiveSince })) {
     // La ROM instalada daría otros Pokémon: ni se genera el equipo ni se ofrece el combate.
@@ -1170,21 +1177,29 @@ async function showArchivePreview() {
     if (team) renderSavedTeam(team);
     else ui.archiveTeam.hidden = true;
     ui.archiveStatus.textContent = previousRomText(date, manifest.name, Boolean(team));
-    setPreviewBusy(false);
-    return;
+    return false;
   }
 
   archiveSeed = dailySeed(date);
-  const statusText = t('runner.archiveStatus', { date });
   const cached = peekArchiveParty(archiveSeed);
   if (cached) {
     renderArchiveTeam(cached);
     setFightReady(true);
-    ui.archiveStatus.textContent = statusText;
-    return;
+    ui.archiveStatus.textContent = t('runner.archiveStatus', { date });
+    return false;
   }
 
   ui.archiveTeam.hidden = true;
+  ui.archiveStatus.textContent = t('runner.archiveInvite', { date });
+  return true;
+}
+
+/** «Ver equipo»: lo único que arranca el emulador de equipos pasados. */
+async function showArchivePreview() {
+  if (!archiveEnabled() || gameRunning()) return;
+  if (!showKnownArchive()) return;
+  const requestId = archiveRequest;
+  const statusText = t('runner.archiveStatus', { date: selectedArchiveDate() });
   ui.archiveStatus.textContent = t('runner.generating');
   setPreviewBusy(true);
   try {
@@ -1281,10 +1296,10 @@ async function initArchive() {
     archiveAvailable = true;
     ui.archive.hidden = !offersArchive(selectedMode);
     syncArchiveDateBounds();
-    ui.archiveDate.addEventListener('change', () => { showArchivePreview(); });
+    ui.archiveDate.addEventListener('change', () => { showKnownArchive(); });
     onClick(ui.archivePreview, () => { showArchivePreview(); });
     onClick(ui.archiveFight, fightArchiveTeam);
-    showArchivePreview();
+    showKnownArchive();
   } catch {
     archiveAvailable = false;
     ui.archive.hidden = true;
@@ -1596,7 +1611,7 @@ async function boot() {
   showVolume();
   showFullscreen();
   ui.fullscreen.hidden = !canFullscreen();
-  await playGate.during(initArchive);
+  await initArchive(); // sin cerrar «Jugar»: aquí no se genera ningún equipo
 
   window.hortelano = {
     get emulator() { return emu; },

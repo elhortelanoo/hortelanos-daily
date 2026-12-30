@@ -102,6 +102,7 @@ export default {
   statSpd: 'Sp. Def',
   pickDate: 'Pick a date up to yesterday. Today\'s team only lives in the emulator.',
   archiveStatus: 'Team from {date} · practice (doesn\'t count for your daily). Hover over a Pokémon to see its summary.',
+  archiveInvite: 'Press "View team" to see the team from {date}.',
   generating: 'Generating the team in the ROM…',
   teamFailed: 'Couldn\'t get the team. {error}',
   summaryFailed: 'Couldn\'t read the full summary ({error}). Showing species only.',

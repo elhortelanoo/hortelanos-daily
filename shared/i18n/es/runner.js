@@ -102,6 +102,7 @@ export default {
   statSpd: 'Def. Esp.',
   pickDate: 'Elige una fecha hasta ayer. El equipo de hoy solo está en el emulador.',
   archiveStatus: 'Equipo del {date} · práctica (no cuenta para el diario). Pasa el ratón por un Pokémon para ver el summary.',
+  archiveInvite: 'Pulsa «Ver equipo» para ver el equipo del {date}.',
   generating: 'Generando el equipo en la ROM…',
   teamFailed: 'No se pudo recuperar el equipo. {error}',
   summaryFailed: 'No se pudo leer el summary completo ({error}). Mostrando especies.',

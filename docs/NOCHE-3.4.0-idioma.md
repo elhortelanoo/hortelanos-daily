@@ -1,4 +1,4 @@
-EN CURSO
+LISTA
 
 # Noche 3.4.0: los cuatro dailies en inglés
 
@@ -43,4 +43,4 @@ Entre los pasos 1 y 5 no se rompe nada: los dailies sin ROM inglesa se siguen ju
 - El menú OPTION sale en inglés también en las ROM españolas.
 
 ## Pendiente
-- Banco dorado completo (365 fechas por modo) con las ROM inglesas: en marcha.
+- Extra, no hace falta para juntar: banco dorado completo (365 fechas por modo) con las ROM inglesas, en marcha.

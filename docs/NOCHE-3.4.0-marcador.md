@@ -58,7 +58,7 @@ caducidad en hora local, página restaurada tras «Salir» y una prueba debilita
 
 ## Filas de D1 por combate (medidas en local, leídas / escritas)
 - Sin @, perdido: 14 / 8. Con @, perdido: 14 / 9 (13 / 13 la primera vez del @). Con @, ganado: 33 / 25 (un launcher antiguo ya gastaba 23 / 16).
-- Borrado posterior: 4 / 1 por intento. `/marcador` con 300 abiertos: 641 / 0, y 0 / 0 desde la caché.
+- Borrado posterior: 4 / 1 por intento. `/marcador` con 300 abiertos: 650 / 0, y 0 / 0 desde la caché.
 
 ## Dudas y límites que conviene saber
 - Horte tiene que jugar con la 3.4.0: con un launcher antiguo solo llegan victorias y no hay versus hasta medianoche.

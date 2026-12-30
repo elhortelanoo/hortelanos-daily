@@ -34,11 +34,23 @@ assert.equal(winner(mine('won'), horte(null)), null);
 const full = vs(mine('won', 14, 3, 6), horte('lost', 20, 0, 4));
 assert.deepEqual(full.rows.map((r) => [r.key, r.label, r.mine, r.horte]), [
   ['result', 'Resultado', 'Victoria', 'Derrota'],
-  ['rivals', 'Rivales tumbados', '6', '4'],
-  ['turns', 'Turnos aguantados', '14', '20'],
+  ['rivals', 'rivales tumbados', '6', '4'],
+  ['turns', 'turnos aguantados', '14', '20'],
   ['alive', 'Pokémon en pie', '3', '0'],
 ]);
-assert.equal(full.verdict, 'Ganas tú');
+assert.equal(full.verdict, '¡Tú has podido y Horte no!');
+assert.equal(vs(mine('won', 12), horte('won', 15)).verdict, '¡Has ganado en menos turnos que Horte!');
+assert.equal(vs(mine('lost', 9, 0, 5), horte('lost', 6, 0, 4)).verdict, '¡Has aguantado más que Horte!');
+assert.equal(vs(mine('lost', 9, 0, 2), horte('won', 6, 1, 6)).verdict, 'Esta vez gana Horte');
+assert.equal(vs(mine('won', 12), horte('won', 12)).verdict, 'Empate');
+
+// El mejor número de cada fila.
+const best = (m, h) => Object.fromEntries(vs(m, h).rows.map((r) => [r.key, r.best]));
+assert.deepEqual(best(mine('lost', 9, 0, 5), horte('lost', 6, 0, 4)), { result: null, rivals: 'me', turns: 'me', alive: null });
+assert.deepEqual(best(mine('won', 9, 2, 6), horte('won', 6, 1, 6)), { result: null, rivals: null, turns: 'horte', alive: 'me' }, 'ganando los dos, menos turnos es mejor');
+assert.equal(vs(mine('won', 9), horte('won', 6)).rows.find((r) => r.key === 'turns').label, 'turnos para ganar');
+assert.equal(best(mine('won', 14, 3, 6), horte('lost', 20, 0, 4)).turns, null, 'si no acabaron igual, los turnos no se comparan');
+assert.equal(best(mine('won', 14), horte('won')).turns, null, 'falta uno');
 assert.equal(full.better, '27 lo han hecho mejor que Horte hoy');
 assert.deepEqual(vs(mine('won', 14), horte('won')).rows.map((r) => [r.key, r.mine, r.horte]),
   [['result', 'Victoria', 'Victoria'], ['turns', '14', '—']], 'sin dato en los dos no hay fila');

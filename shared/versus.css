@@ -1,34 +1,56 @@
 /* Caja «Tú contra Horte» (shared/versus.js), en el menú y en la pantalla de juego. */
+@font-face {
+  font-family: "Hortelano Numeros";
+  src: url("../shell/assets/fonts/numeros-Jersey10.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+30-39;
+  size-adjust: 128%;
+}
+
+.num { font-family: "Hortelano Numeros", "Pixelify Sans", system-ui, sans-serif; }
+
 .versus {
+  --versus-num: "Hortelano Numeros", "Pixelify Sans", system-ui, sans-serif;
   box-sizing: border-box;
-  padding: 10px 12px;
+  padding: 14px 16px;
+  font-family: "Pixelify Sans", system-ui, sans-serif;
   text-align: center;
   color: #e8fff0;
-  background: #10291d;
-  border: 2px solid var(--amber, #ffd45c);
-  border-radius: 8px;
+  background: #0c1d15;
+  border: 3px solid #1e5a38;
+  border-radius: 10px;
 }
 
-.versus > * { margin: 0; }
-.versus > * + * { margin-top: 8px; }
-.versus-title { font-size: 14px; letter-spacing: 0.06em; color: var(--amber, #ffd45c); }
-.versus-note,
-.versus-better { font-size: 13px; line-height: 1.4; }
-.versus-verdict { font-size: 18px; font-weight: 700; color: #fff8e7; }
-.versus-verdict[data-winner="me"] { color: var(--green, #5cff8a); }
+.versus > *,
+.versus-head > * { margin: 0; }
+.versus > * + * { margin-top: 10px; }
+.versus-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; text-align: left; }
+.versus-title { font-size: 17px; font-weight: 400; line-height: 1.2; letter-spacing: 0.04em; text-transform: uppercase; color: #ffd45c; }
+.versus-when { font-size: 14px; color: #9bbda8; }
+.versus-note { font-size: 15px; line-height: 1.4; }
+.versus-verdict { font-size: 18px; line-height: 1.25; color: #fff8e7; }
+.versus-verdict[data-winner="me"] { color: #5cff8a; }
+.versus-verdict[data-winner="horte"] { color: #ff7b7b; }
+.versus-better { font-size: 14px; line-height: 1.3; color: #9bbda8; }
+.versus > .versus-better { margin-top: 4px; }
 
-.versus-table {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
-  font-size: 13px;
-  line-height: 1.3;
-}
-
+.versus-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
 .versus-table th,
-.versus-table td { padding: 4px 2px; font-weight: 400; }
-.versus-table thead th { font-weight: 700; color: var(--muted, #9bbda8); }
-.versus-table thead td { width: 46%; }
-.versus-table tbody th { text-align: left; color: #c9f5da; }
-.versus-table tbody tr { border-top: 1px solid rgba(200, 255, 224, 0.16); }
-.versus-table tbody td { font-family: var(--font-num, inherit); font-size: 15px; }
+.versus-table td { padding: 0; font-weight: 400; vertical-align: middle; }
+.versus-side { width: 30%; padding-bottom: 8px !important; }
+.versus-name { display: block; font-size: 24px; line-height: 1.1; }
+.versus-side.is-me .versus-name { color: #5cff8a; }
+.versus-side.is-horte .versus-name { color: #ff7b7b; }
+.versus-result { display: block; margin-top: 4px; font-size: 14px; line-height: 1.2; color: #9bbda8; }
+.versus-vs { font-size: 26px; color: #9bbda8; }
+
+.versus-table tbody th { padding: 6px 2px; font-size: 15px; line-height: 1.2; color: #d9f5e4; background: #143326; }
+.versus-table tbody td { font-family: var(--versus-num); font-size: 26px; font-weight: 700; line-height: 1; color: #9bbda8; background: #143326; }
+.versus-table tbody .is-me.is-best { color: #5cff8a; }
+.versus-table tbody .is-horte.is-best { color: #ff7b7b; }
+/* Sin rayas entre celdas cuando el ancho no es entero. */
+.versus-table tbody tr > :not(:last-child) { box-shadow: 1px 0 0 #143326; }
+.versus-table tbody tr:first-child > :first-child { border-top-left-radius: 8px; }
+.versus-table tbody tr:first-child > :last-child { border-top-right-radius: 8px; }
+.versus-table tbody tr:last-child > :first-child { border-bottom-left-radius: 8px; }
+.versus-table tbody tr:last-child > :last-child { border-bottom-right-radius: 8px; }

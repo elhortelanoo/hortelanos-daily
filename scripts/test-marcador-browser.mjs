@@ -32,11 +32,11 @@ const NOW = new Date();
 const TODAY = `${NOW.getFullYear()}-${pad(NOW.getMonth() + 1)}-${pad(NOW.getDate())}`;
 
 const counts = (rivals, players, extra = {}) => ({ fights: rivals + players, rivals, players, fighting: 0, losses: rivals, lefts: 0, streak: 0, best_streak: 0, best_turns: null, perfect: 0, ...extra });
-const sum = (games) => Object.values(games).reduce((t, g) => ({ fights: t.fights + g.fights, rivals: t.rivals + g.rivals, players: t.players + g.players, fighting: t.fighting + g.fighting }), { fights: 0, rivals: 0, players: 0, fighting: 0 });
-const view = (today, all) => ({ today: sum(today), games: today, all_time: { ...sum(all), games: all } });
-function board(today, { all = today, chill = {}, chillAll = chill } = {}) {
+const sum = (games) => Object.values(games).reduce((t, g) => ({ fights: t.fights + g.fights, rivals: t.rivals + g.rivals, players: t.players + g.players, fighting: t.fighting + g.fighting, people: t.people + Math.ceil((g.rivals + g.players) * 0.4) }), { fights: 0, rivals: 0, players: 0, fighting: 0, people: 0 });
+const view = (today, all, hardest = null) => ({ today: sum(today), games: today, all_time: { ...sum(all), people: undefined, games: all, hardest_day: hardest } });
+function board(today, { all = today, chill = {}, chillAll = chill, hardest = null } = {}) {
   const fill = (games) => Object.fromEntries(GAMES.map((id) => [id, games[id] ?? counts(0, 0)]));
-  return { date: TODAY, ...view(fill(today), fill(all)), chill: view(fill(chill), fill(chillAll)) };
+  return { date: TODAY, ...view(fill(today), fill(all), hardest), chill: view(fill(chill), fill(chillAll)) };
 }
 const FULL = board({
   dailygold: counts(96, 8, { fighting: 2, streak: 12, best_streak: 31, best_turns: 14, perfect: 1 }),
@@ -50,6 +50,7 @@ const FULL = board({
     dailysteven: counts(3302, 140, { best_streak: 120, best_turns: 15, perfect: 6 }),
     dailycintia: counts(1502, 39, { best_streak: 88, best_turns: 18, perfect: 2 }),
   },
+  hardest: { game_id: 'dailysteven', fights: 122, players: 2 },
   chill: { dailyred: counts(9, 14), dailycintia: counts(3, 1) },
   chillAll: { dailyred: counts(210, 388), dailycintia: counts(130, 41), dailygold: counts(77, 60) },
 });
@@ -167,7 +168,7 @@ const strip = (page) => page.waitForSelector('#marcador-strip', { visible: true 
 const openPanel = async (page) => { await strip(page); await page.click('#marcador-strip'); await page.waitForSelector('#marcador-modal[open]'); };
 const click = (page, sel) => page.$eval(sel, (e) => { e.scrollIntoView({ block: 'center', behavior: 'instant' }); e.click(); });
 const isOpen = (page, sel) => page.$eval(sel, (d) => d.open);
-const versusBoxes = (page) => page.$$eval('#marcador-versus > div', (list) => list.map((d) => d.dataset.game));
+const versusBoxes = (page) => page.$$eval('#marcador-versus > div', (list) => list.map((d) => d.dataset.game).filter(Boolean));
 /** La caja de todo lo que hay en el menú, menos la tira. */
 const boxes = (page) => page.evaluate(() => [...document.querySelectorAll('#shell, #menu, #menu *, .lang-anchor, #menu-help, #help-fab')]
   .filter((e) => !e.closest('#marcador-strip'))
@@ -229,7 +230,10 @@ try {
           return { inside: card.left >= 0 && card.right <= innerWidth && card.top >= 0 && card.bottom <= innerHeight, over: body.scrollWidth - body.clientWidth, tall: body.scrollHeight - body.clientHeight, wide };
         });
         assert.deepEqual([fit.inside, fit.over, fit.wide], [true, 0, []]);
-        assert.ok(fit.tall > 0, 'se desplaza');
+        assert.ok(sz.name === '1440' ? fit.tall === 0 : fit.tall > 0, `se desplaza salvo en 1440×900 (${fit.tall})`);
+        // En el ordenador, ancho y en dos columnas con los dailies en fila; en móvil, una y de dos en dos.
+        const shape = await page.evaluate(() => { const x = (s) => new Set([...document.querySelectorAll(s)].map((e) => Math.round(e.getBoundingClientRect().x))).size; return [x('.marcador-col'), x('.marcador-game'), x('.marcador-facts li')]; });
+        assert.deepEqual(shape, sz.touch ? [1, 2, 2] : [2, 4, 4]);
         await shot(page, `panel-arriba-${sz.name}-${lang}`);
         for (const [name, sel] of [['versus', '.marcador-versus'], ['dailies', '.marcador-dailies'], ['historico', '.marcador-alltime'], ['chill', '.marcador-chill']]) {
           await page.$eval(sel, (e) => e.scrollIntoView({ block: 'start', behavior: 'instant' }));
@@ -261,32 +265,37 @@ try {
     assert.match(page.url(), /\/shell\//);
   });
 
-  test('el panel: total, proporciones, hueso, asequible, dailies, histórico y Chill', {}, async (page, log) => {
+  test('el panel: total, fichas, hueso, una frase por daily, histórico y Chill', {}, async (page, log) => {
     await openPanel(page);
     assert.deepEqual(log.marcador, [TODAY]);
-    assert.equal(await text(page, '.marcador-today .marcador-score'), 'Rivales 312 – 28 Jugadores');
-    assert.equal(await text(page, '.marcador-live'), 'Peleando ahora: 3');
-    assert.equal(await text(page, '.marcador-today .marcador-odds'), 'Gana 1 de cada 12');
-    assert.deepEqual(await page.$$eval('.marcador-extreme', (l) => l.map((e) => e.textContent)), ['El hueso de hoy: CINTIA', 'El más asequible: RED']);
-    assert.deepEqual(await page.$$eval('.marcador-dailies h4', (l) => l.map((e) => e.textContent)), ['GOLD', 'RED', 'STEVEN', 'CINTIA']);
-    assert.match(await text(page, '.marcador-dailies [data-game="dailysteven"]'), /Rivales 71 – 3 Jugadores .*Racha actual 42 Mejor racha 42 Menos turnos 22 Con los 6 en pie 0/);
-    assert.match(await text(page, '.marcador-alltime'), /Rivales 11\.994 – 1178 Jugadores/);
-    assert.match(await text(page, '.marcador-chill'), /Va aparte.*Rivales 12 – 15 Jugadores/);
+    assert.equal(await text(page, '.marcador-today .marcador-score'), '312 RIVALES – 28 JUGADORES');
+    assert.equal(await text(page, '.marcador-live'), '3 peleando ahora');
+    assert.deepEqual(await page.$$eval('.marcador-facts li', (l) => l.map((e) => e.textContent)), ['340 combates hoy', '1 de 12 gana su combate', '137 han jugado hoy', '5 ganaron con el equipo entero']);
+    assert.deepEqual(await page.$$eval('.marcador-game', (l) => l.map((e) => [e.querySelector('h4').textContent, e.querySelector('.marcador-tag')?.textContent ?? '', e.querySelector('.marcador-phrase').textContent, e.querySelectorAll('.marcador-phrase').length])), [
+      ['Gold', '', 'Lleva 12 seguidos sin perder', 1], ['Red', '', 'El más asequible de hoy', 1], ['Steven', '', 'Lleva 42 seguidos sin perder', 1], ['Cintia', 'El hueso de hoy', 'Lleva 57 seguidos sin perder', 1]]);
+    await page.waitForFunction(() => [...document.querySelectorAll('.marcador-trainer')].filter((i) => i.naturalWidth === 64).length === 4);
+    assert.equal(await page.$eval('[data-game="dailysteven"] .marcador-score', (e) => e.textContent), '71 Rivales – 3 Jugadores', 'también se lee de quién es cada número');
+    assert.deepEqual(await page.$$eval('.marcador-alltime dl > div', (l) => l.map((e) => e.textContent)), [
+      'Rivales – Jugadores11.994 – 1178', 'Racha más larga de un rivalSteven, 120', 'El día más duroSteven, 1 de 61', 'Victoria más rápida8 turnos']);
+    assert.match(await page.$eval('.marcador-chill', (e) => e.textContent), /Hoy12 Rivales – 15 Jugadores.*En total417 Rivales – 489 Jugadores.*Va aparte/);
     assert.equal(await has(page, '#marcador-versus > div'), false, 'sin haber terminado ningún daily');
+    assert.equal(await has(page, '.marcador-after'), false);
     assert.deepEqual(log.horte, [], 'sin terminar no se pregunta por Horte');
   });
 
-  test('menos de 20 combates: ni proporciones, ni hueso, ni Chill vacío', { marcador: FEW }, async (page) => {
+  test('menos de 20 combates: ni proporciones, ni hueso, ni Chill vacío', { marcador: FEW, store: PLAYED }, async (page) => {
     await openPanel(page);
-    assert.equal(await text(page, '.marcador-today .marcador-score'), 'Rivales 14 – 4 Jugadores');
-    for (const sel of ['.marcador-odds', '.marcador-extreme', '.marcador-live', '.marcador-chill']) assert.equal(await has(page, sel), false, sel);
-    assert.equal(await text(page, '.marcador-dailies [data-game="dailysteven"]'), 'STEVEN Sin combates');
+    await page.waitForSelector('#marcador-versus .versus-table');
+    assert.equal(await text(page, '.marcador-today .marcador-score'), '14 RIVALES – 4 JUGADORES');
+    for (const sel of ['[data-fact="odds"]', '.marcador-tag', '.marcador-live', '.marcador-chill', '.marcador-after']) assert.equal(await has(page, sel), false, sel);
+    assert.equal(await text(page, '.marcador-dailies [data-game="dailysteven"]'), 'Steven Sin combates');
   });
 
   test('singulares', { marcador: ONE }, async (page) => {
     await openPanel(page);
     assert.equal(await text(page, '#marcador-strip-text'), 'Hoy: Rival 1 – 1 Jugador');
-    assert.equal(await text(page, '.marcador-dailies [data-game="dailygold"] .marcador-score'), 'Rival 1 – 0 Jugadores');
+    assert.equal(await text(page, '.marcador-today .marcador-score'), '1 RIVAL – 1 JUGADOR');
+    assert.equal(await page.$eval('.marcador-dailies [data-game="dailygold"] .marcador-score', (e) => e.textContent.replace(/ Rival| Jugadores/g, '')), '1 – 0');
   });
 
   for (const lang of ['es', 'en']) {
@@ -294,7 +303,7 @@ try {
       await openPanel(page);
       assert.equal(await text(page, '#marcador-strip-text'), lang === 'es' ? 'Hoy: Rivales 0 – 0 Jugadores' : 'Today: Rivals 0 – 0 Players');
       assert.equal(await text(page, '.marcador-today .marcador-empty'), lang === 'es' ? 'Aún no ha peleado nadie hoy' : 'Nobody has battled today yet');
-      for (const sel of ['.marcador-bar', '.marcador-alltime', '.marcador-chill', '.marcador-odds']) assert.equal(await has(page, sel), false, sel);
+      for (const sel of ['.marcador-bar', '.marcador-alltime', '.marcador-chill', '.marcador-facts']) assert.equal(await has(page, sel), false, sel);
       await shot(page, `panel-sin-combates-360-${lang}`);
     });
   }
@@ -333,22 +342,28 @@ try {
   test('Tú contra Horte: publicado y sin publicar, solo de lo terminado en modo daily', { handle: 'jugador_uno', store: PLAYED }, async (page, log) => {
     await openPanel(page);
     await page.waitForSelector('#marcador-versus .versus-table');
-    assert.deepEqual(await versusBoxes(page), ['dailygold', 'dailyred']);
     assert.deepEqual(log.horte.sort(), ['dailygold', 'dailyred']);
-    const gold = '#marcador-versus [data-game="dailygold"]';
-    assert.equal(await text(page, `${gold} .versus-verdict`), 'Ganas tú');
-    assert.deepEqual(await page.$$eval(`${gold} tbody tr`, (l) => l.map((tr) => [...tr.cells].map((c) => c.textContent))), [
-      ['Resultado', 'Victoria', 'Derrota'], ['Rivales tumbados', '6', '4'], ['Turnos aguantados', '14', '19'], ['Pokémon en pie', '3', '0']]);
-    assert.equal(await text(page, `${gold} .versus-better`), '27 lo han hecho mejor que Horte hoy');
-    const red = '#marcador-versus [data-game="dailyred"]';
-    assert.equal(await text(page, `${red} .versus-note`), 'Horte ya ha jugado. Su resultado sale a medianoche.');
-    assert.equal(await has(page, `${red} table`), false);
+    assert.deepEqual(await page.$$eval('.marcador-pick', (l) => l.map((b) => [b.textContent, b.getAttribute('aria-pressed')])), [['Gold', 'true'], ['Red', 'false']]);
+    assert.deepEqual(await versusBoxes(page), ['dailygold']);
+    const box = '#marcador-versus .versus';
+    assert.equal(await text(page, `${box} .versus-when`), 'Gold, hoy');
+    assert.equal(await text(page, `${box} .versus-verdict`), '¡Tú has podido y Horte no!');
+    assert.deepEqual(await page.$$eval(`${box} thead .versus-side`, (l) => l.map((e) => [...e.children].map((x) => x.textContent))), [['Tú', 'Victoria'], ['Horte', 'Derrota']]);
+    assert.deepEqual(await page.$$eval(`${box} tbody tr`, (l) => l.map((tr) => [...tr.cells].map((x) => (x.classList.contains('is-best') ? `*${x.textContent}` : x.textContent)))), [
+      ['*6', 'rivales tumbados', '4'], ['14', 'turnos aguantados', '19'], ['*3', 'Pokémon en pie', '0']]);
+    assert.equal(await text(page, `${box} .versus-better`), '27 lo han hecho mejor que Horte hoy');
+    assert.equal(await text(page, '.marcador-after'), 'DESPUÉS DE PELEAR ¡Solo 8 han podido hoy con Gold! Hoy se han ganado 8 de 104 combates.');
+    await click(page, '.marcador-pick[data-pick="dailyred"]');
+    assert.deepEqual(await versusBoxes(page), ['dailyred']);
+    assert.equal(await text(page, `${box} .versus-note`), 'Horte ya ha jugado. Su resultado sale a medianoche.');
+    assert.equal(await has(page, `${box} table`), false);
+    assert.deepEqual(await page.$$eval('.marcador-pick', (l) => l.map((b) => b.getAttribute('aria-pressed'))), ['false', 'true']);
   });
 
   test('Tú contra Horte en inglés: perder contra una victoria', { lang: 'en', sz: size('390'), store: [history('dailycintia', { [TODAY]: day('lost', { turns: 12, alive: 0, rivals: 3 }) })] }, async (page) => {
     await openPanel(page);
     await page.waitForSelector('#marcador-versus .versus-table');
-    assert.equal(await text(page, '.versus-verdict'), 'Horte wins');
+    assert.equal(await text(page, '.versus-verdict'), 'Horte wins this time');
     assert.equal(await text(page, '.versus-better'), 'Nobody has done better than Horte today');
     await page.$eval('.marcador-versus', (e) => e.scrollIntoView({ block: 'start', behavior: 'instant' }));
     await shot(page, 'versus-derrota-390-en');

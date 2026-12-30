@@ -14,7 +14,7 @@ import { OFFLINE_NOTE, showOfflineNote } from './offline-note.js';
 import { downloadedKey, formatMegabytes, measureDownload, needsDownloadNote } from './download-size.js';
 import { getProtocolAdapter } from './protocols/index.js';
 import { DEFAULT_MODE, MODE_DAILY, MODE_LLORON, modeMatches, resolveModes } from './game-mode.js';
-import { STATUS, attemptStatus, canPlay, canPublishToRanking, offersArchive } from './mode-state.js';
+import { STATUS, attemptStatus, canPlay, offersArchive } from './mode-state.js';
 import { modePickerView } from './mode-picker.js';
 import { checkGameCompat, getCatalogGame, getLauncherVersion } from './compat.js';
 import {
@@ -43,13 +43,8 @@ import { applyI18n, lang, t, tData } from '../shared/i18n.js';
 import { mountLangSwitch } from '../shared/lang-switch.js';
 import { mountRivalTeams } from './rival-teams.js';
 import { spindaPixels } from './sprite-variant.js';
-import { LEGACY_EXPANSION_GAMES } from './legacy/games.js';
-import { loadInstagram, loadInstagramDeclined } from '../shared/player-profile.js';
-import {
-  promptInstagramIfNeeded,
-  rankingEnabled,
-  submitWin,
-} from '../shared/ranking-ui.js';
+import { loadInstagram } from '../shared/player-profile.js';
+import { createRankingRun } from './ranking-run.js';
 
 // Games built on the pokeemerald-expansion ROM (archive team read from RAM, no preview fallback).
 // v2 packs declare it (`engine.family`); v1 packs come from the frozen list in runner/legacy/games.js.
@@ -204,6 +199,11 @@ let volume = 25;
 let lastVolume = DEFAULT_VOLUME; // último volumen con sonido (para reactivarlo tras silenciar)
 let starting = false;
 
+// Intentos, ranking y lo que se enseña de ellos (runner/ranking-run.js).
+const ranking = createRankingRun({
+  gameId, seedFor: (date) => dailySeed(date), recorder: () => historyRecorder, bossName: () => bossName(),
+});
+
 // Mientras se genera un equipo pasado no se puede empezar una partida (runner/play-gate.js).
 let fightReady = false;
 const playGate = createPlayGate({ onChange: showPlayGate });
@@ -305,6 +305,7 @@ function showOrderTip() {
 
 function setState(state) {
   app.dataset.state = state;
+  ranking.state(state);
   if (state !== 'playing') uncover();
   if (state !== 'playing') orderTip.cancel();
   const playing = state === 'playing';
@@ -558,6 +559,7 @@ function renderTitle() {
   updateCountdown();
   void showDownloadNote();
   updateOfflineNote();
+  ranking.title({ date: titleDate, mode, result, practice: Boolean(practiceSeed), playable: !ui.play.hidden });
 }
 
 // Táctil, combate del día, sin conexión: aviso informativo bajo «Jugar» (no bloquea nada ni toca el ranking).
@@ -565,7 +567,9 @@ function renderTitle() {
 let offlineNoteToken = 0;
 async function updateOfflineNote() {
   const token = ++offlineNoteToken;
-  const gate = { touch: touchQuery.matches, practice: Boolean(practiceSeed), playAvailable: !ui.play.hidden };
+  // En Modo Chill no hay ranking del que avisar.
+  const playAvailable = !ui.play.hidden && selectedMode === MODE_DAILY;
+  const gate = { touch: touchQuery.matches, practice: Boolean(practiceSeed), playAvailable };
   let online = navigator.onLine;
   if (online && showOfflineNote({ ...gate, online: false })) online = await probeOnline();
   if (token !== offlineNoteToken) return;
@@ -668,42 +672,6 @@ const cardTrigger = createCardTrigger({
   refresh: () => renderTitle(),
 });
 
-let winSubmitPending = null;
-
-/** Publish win to shared ranking (UI lives in the launcher only). */
-async function publishWinIfNeeded(date, won) {
-  // El ranking solo recibe victorias del daily: lloron nunca (ni /win ni nada del ranking-api).
-  if (!canPublishToRanking({ won, mode: runMode, practice: Boolean(practiceSeed), simulating }) || !gameId) return;
-  // Por juego, no por motor: Red y Gold publican como siempre aunque ahora usen la expansión.
-  const sameDayOnly = LEGACY_EXPANSION_GAMES.has(gameId);
-  if (sameDayOnly) {
-    if (date !== today() || (loadInstagramDeclined() && !loadInstagram())) return;
-  }
-  if (!(await rankingEnabled(gameId))) return;
-  if (winSubmitPending === date) return;
-  winSubmitPending = date;
-  try {
-    const handle = await promptInstagramIfNeeded();
-    if (!handle || (sameDayOnly && date !== today())) return;
-    // Turnos, vivos y equipo (opcionales): si algo falla, la victoria se envía igualmente sin ellos.
-    let extra = {};
-    try {
-      extra = (await historyRecorder?.winData(date)) ?? {};
-    } catch { extra = {}; }
-    await submitWin({
-      gameId,
-      playDate: date,
-      seed: dailySeed(date),
-      instagram: handle,
-      turns: extra.turns,
-      aliveCount: extra.aliveCount,
-      team: extra.team,
-    });
-  } catch (err) {
-    console.warn('ranking submit failed', err);
-  }
-}
-
 function formatTime(ms) {
   const total = Math.max(0, Math.ceil(ms / 1000));
   const pad = (n) => String(n).padStart(2, '0');
@@ -769,6 +737,13 @@ async function startRun() {
     ui.loadingDetail.textContent = '';
     ui.meter.style.width = '100%';
 
+    // «Ya has jugado con tu @», si la respuesta ha llegado mientras cargaba: antes de gastar el intento.
+    if (!practiceSeed && !(await ranking.confirmLaunch(runDate, runMode))) {
+      renderTitle();
+      setState('title');
+      return;
+    }
+
     const canvas = document.createElement('canvas');
     canvas.className = 'game-canvas';
     screen.prepend(canvas);
@@ -801,6 +776,7 @@ async function startRun() {
     modeWarned = false;
     otherModeStarted = false;
     otherModeRecorded = false;
+    ranking.newRun();
     speedControl.attach(emu);
     startPoll();
     applySpeed(speedChoice === 'x2');
@@ -855,8 +831,18 @@ $('exit-stay').addEventListener('click', () => $('exit-dialog').close());
 $('exit-leave').addEventListener('click', () => {
   leavingFromDialog = true;
   $('exit-dialog').close();
+  if (battleSeen) fightEnded('left'); // salir es abandonar: se guarda ya, no al volver a abrir
   location.href = $('back-menu').href;
 });
+
+// Intentos y ranking: nada en prácticas, equipos pasados ni simulaciones.
+const liveFight = () => !practiceSeed && !simulating;
+
+/** `record` apunta el día en stats o historial; el resultado se guarda antes para no perderlo. */
+function fightEnded(outcome, record) {
+  if (liveFight()) ranking.ended(runDate, runMode, outcome, record);
+  else record?.();
+}
 
 function watchGame() {
   let status;
@@ -889,21 +875,19 @@ function watchGame() {
   }
   if (status.phase >= PHASE.BATTLE) {
     battleSeen = true;
+    if (liveFight()) ranking.started(runDate, runMode);
     markBattleStarted(stats, runDate);
     exitGuard.arm();
   } else if (battleSeen && status.result === RESULT.NONE) {
-    recordResult(stats, runDate, false, 'left');
+    fightEnded('left', () => recordResult(stats, runDate, false, 'left'));
     endDailyGame(0);
     return;
   }
   if (status.result !== RESULT.NONE) {
     const won = status.result === RESULT.WON;
     const before = resultFor(stats, runDate);
-    recordResult(stats, runDate, won);
-    if (!before && won) {
-      cardTrigger.dailyWon(runDate);
-      publishWinIfNeeded(runDate, true);
-    }
+    fightEnded(won ? 'won' : 'lost', () => recordResult(stats, runDate, won));
+    if (!before && won) cardTrigger.dailyWon(runDate);
   }
   if (status.phase === PHASE.FINISHED) endDailyGame(1000);
 }
@@ -912,6 +896,7 @@ function watchGame() {
 function watchOtherMode(status) {
   if (status.phase >= PHASE.BATTLE) {
     battleSeen = true;
+    if (liveFight()) ranking.started(runDate, runMode);
     if (!otherModeStarted) {
       otherModeStarted = true;
       historyRecorder?.onBattleStarted({ date: runDate, mode: runMode });
@@ -919,14 +904,15 @@ function watchOtherMode(status) {
   } else if (battleSeen && status.result === RESULT.NONE) {
     if (!otherModeRecorded) {
       otherModeRecorded = true;
-      historyRecorder?.onRecorded({ date: runDate, mode: runMode, won: false, end: 'left' });
+      fightEnded('left', () => historyRecorder?.onRecorded({ date: runDate, mode: runMode, won: false, end: 'left' }));
     }
     endDailyGame(0);
     return;
   }
   if (status.result !== RESULT.NONE && !otherModeRecorded) {
     otherModeRecorded = true;
-    historyRecorder?.onRecorded({ date: runDate, mode: runMode, won: status.result === RESULT.WON, end: 'battle' });
+    const won = status.result === RESULT.WON;
+    fightEnded(won ? 'won' : 'lost', () => historyRecorder?.onRecorded({ date: runDate, mode: runMode, won, end: 'battle' }));
   }
   if (status.phase === PHASE.FINISHED) endDailyGame(1000);
 }
@@ -957,11 +943,15 @@ function onClick(button, handler) {
   });
 }
 
-onClick(ui.play, () => {
-  // Táctil: «Jugar» también entra en pantalla completa. Se pide dentro del propio toque (el
-  // navegador exige un gesto) y sin esperar: si falla, la partida empieza igual.
+// Táctil: «Jugar» también entra en pantalla completa. Se pide dentro del toque que de verdad empieza
+// la partida (el navegador exige un gesto) y sin esperar: si falla, la partida empieza igual.
+function playFromTap() {
   if (touchQuery.matches) enterFullscreen();
-  return startRun();
+  return startRun().catch((err) => { console.error(err); });
+}
+onClick(ui.play, () => {
+  if (starting || playGate.closed) return undefined;
+  return ranking.press({ date: today(), mode: practiceSeed ? MODE_DAILY : selectedMode, practice: Boolean(practiceSeed) }, playFromTap);
 });
 onClick(ui.retry, startRun);
 
@@ -1599,6 +1589,8 @@ async function boot() {
   stats = settleAbandonedGame(loadedStats);
   // Una partida de lloron dejada a medias también gasta el intento de ese modo ese día.
   history.settleAbandoned(MODE_LLORON);
+  // Lo mismo con los intentos, y se reintenta lo que no llegó a enviarse. No se espera.
+  void ranking.boot();
 
   ui.gameTitle.textContent = manifest.name;
   document.title = `${manifest.name} · Hortelano's Daily`;

@@ -246,14 +246,19 @@ await test('Steven y Cintia: ninguna fecha cuenta como de otra ROM', () => {
   }
 });
 
-await test('el llorón nunca llega al ranking: la única llamada a submitWin va detrás de canPublishToRanking', () => {
+await test('el llorón nunca llega al ranking: a /win solo se va desde los intentos y solo en daily', () => {
   for (const won of [true, false]) assert.equal(canPublishToRanking({ won, mode: 'lloron' }), false);
   assert.equal(canPublishToRanking({ won: true, mode: 'daily' }), true);
+  // La pantalla de juego no envía victorias por su cuenta: todo pasa por shared/attempts.js.
+  for (const f of ['app', 'ranking-run', 'ranking-fight', 'ranking-screen', 'ranking-cover']) assert.ok(!/\bsubmitWin\b/.test(read(`runner/${f}.js`)), f);
+  const attempts = read('shared/attempts.js');
+  assert.equal(attempts.match(/return sendWin\(key, entry, handle, legacy\);/g).length, 1);
+  assert.ok(attempts.includes("if (result.outcome === 'won' && entry.mode === 'daily' && handle) return sendWin("));
+  // Ni prácticas ni simulaciones abren o cierran intentos.
   const app = read('runner/app.js');
-  assert.equal(app.match(/\bsubmitWin\(/g).length, 1);
-  const fn = app.slice(app.indexOf('async function publishWinIfNeeded'));
-  const guard = fn.indexOf('if (!canPublishToRanking({ won, mode: runMode');
-  assert.ok(guard > 0 && guard < fn.indexOf('rankingEnabled(') && guard < fn.indexOf('submitWin('));
+  assert.ok(app.includes('const liveFight = () => !practiceSeed && !simulating;'));
+  assert.equal(app.match(/\branking\.started\(/g).length, app.match(/if \(liveFight\(\)\) ranking\.started\(/g).length);
+  assert.equal(app.match(/\branking\.ended\(/g).length, 1);
 });
 
 await test('la caché antigua (sin ROM) ya no se usa y ningún día se lee con el lector del pack instalado', () => {

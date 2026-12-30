@@ -77,7 +77,7 @@ export default {
   'boss.dailycintia': 'CINTIA',
   nextBattle: 'Próximo combate en {time}',
   firstDownload: 'Primera descarga: {size}',
-  offlineNote: 'Sin conexión: tu resultado de hoy no entrará en el ranking',
+  offlineNote: 'Sin conexión: si no vuelve durante el combate, hoy no contará en el ranking',
   drawing: 'Dibujando…',
   cardFailed: 'No se pudo dibujar la tarjeta: {error}',
   cardSaved: 'Guardada: {file}.',

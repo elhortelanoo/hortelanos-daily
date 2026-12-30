@@ -46,6 +46,8 @@ import { initHallOfFame, hallOfFameOpen } from './hall-of-fame-ui.js';
 import { colorFor, createDailyCard, noticesFor } from './daily-card.js';
 import { initMarcador, marcadorOpen } from './marcador-ui.js';
 import { initWorldVideo } from './world-video.js';
+import { createAttempts } from '../shared/attempts.js';
+import { noticeText } from '../shared/attempt-notices.js';
 import { initFeedback, feedbackOpen } from './feedback-ui.js';
 import { copyText } from './feedback.js';
 import { initTransfer, transferOpen } from './transfer-ui.js';
@@ -1550,6 +1552,15 @@ if (changelogModal) {
 window.addEventListener('keydown', onKey);
 
 initPlayerIg();
+
+// Victorias y resultados que no llegaron a enviarse: al abrir el menú y al volver la red (lo segundo
+// lo escucha shared/attempts.js). Aquí no se cierra ninguna pelea: puede estar en otra pestaña.
+void createAttempts({
+  onNotice: (notice) => {
+    const message = noticeText(notice);
+    if (message && igStatus) setStatusText(igStatus, message.text, message.error, { onWhy: openIdentityHelp });
+  },
+}).flush();
 
 // Fetch catalog first (never blocked by Tauri IPC). Desktop ready / enrich is best-effort.
 const askHandle = new URLSearchParams(location.search).get('arroba') === '1';

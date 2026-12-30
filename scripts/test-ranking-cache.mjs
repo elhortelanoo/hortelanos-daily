@@ -215,3 +215,30 @@ test('only errors that need a human carry the Instagram contact link', () => {
     assert.equal(identityErrorNeedsContact(error), false, String(error));
   }
 });
+
+test('«Más rápidos» has its own cache; the time view keeps its key and winning drops both', async () => {
+  cache.resetRankingCache();
+  calls.length = 0;
+  const day = '2026-11-24';
+  await client.fetchRanking('dailygold', day);
+  await client.fetchRanking('dailygold', day, 'time');
+  assert.equal(network('/ranking?'), 1, "'time' is the default: one request");
+  assert.ok(!calls.some((c) => c.includes('sort=')), "'time' asks as it always did");
+  assert.ok(cache.cachePeek(cache.cacheKey('today', 'dailygold', day)), 'same key as before (submitWin seeds it)');
+  await client.fetchRanking('dailygold', day, 'turns');
+  await client.fetchRanking('dailygold', day, 'turns');
+  await client.fetchAllTimeRanking('dailygold');
+  await client.fetchAllTimeRanking('dailygold', 'turns');
+  await client.fetchAllTimeRanking('dailygold', 'turns');
+  assert.equal(network(`/ranking?game=dailygold&date=${day}&sort=turns`), 1);
+  assert.equal(network('/ranking/all?game=dailygold&sort=turns'), 1);
+  assert.equal(network('/ranking'), 4, 'one request per board and view');
+
+  await client.submitWin({ gameId: 'dailygold', playDate: day, seed: 1, instagram: 'me.player' });
+  calls.length = 0;
+  await client.fetchRanking('dailygold', day);
+  assert.equal(network('/ranking'), 0, 'the time view is seeded by the win');
+  await client.fetchRanking('dailygold', day, 'turns');
+  await client.fetchAllTimeRanking('dailygold', 'turns');
+  assert.equal(network('sort=turns'), 2, 'both turns views are refetched after a win');
+});

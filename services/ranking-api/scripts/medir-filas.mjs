@@ -133,5 +133,20 @@ await d1.prepare(`UPDATE horte_days SET published_at = 'x'`).run();
 await measure('GET /horte: liquidar y calcular better (~310 intentos)', () => send(`/horte?game=dailygold&date=${DAY}`));
 await measure('GET /horte: better ya guardado', () => send(`/horte?game=dailygold&date=${DAY}`));
 
+// A year of the Pokédex: 365 days × 4 dailies with their daily and chill counters and their team.
+await d1.prepare(`DELETE FROM battle_counters`).run();
+for (const game of ['dailygold', 'dailysteven', 'dailyred', 'dailycintia']) {
+  const days = `WITH RECURSIVE d(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM d WHERE n < 364)`;
+  for (const mode of ['daily', 'lloron']) {
+    await d1.prepare(`${days} INSERT INTO battle_counters (game_id, play_date, mode, started, wins)
+      SELECT '${game}', date('2026-12-30', '+' || n || ' days'), '${mode}', 50, 5 FROM d`).run();
+  }
+  await d1.prepare(`${days} INSERT INTO official_teams (game_id, play_date, species)
+    SELECT '${game}', date('2026-12-30', '+' || n || ' days'), json_array(n + 1, n + 2, n + 3, n + 4, n + 5, n + 6) FROM d`).run();
+}
+now = RealDate.parse('2027-12-30T12:00:00Z');
+await measure('GET /pokedex con 365 días (sin caché)', () => send('/pokedex?game=dailygold'));
+await measure('GET /pokedex en caché', () => send('/pokedex?game=dailygold'));
+
 console.table(rows);
 await platform.dispose();

@@ -4,7 +4,10 @@
  *
  *   node test/fixtures/record-migration-answers.mjs [git-ref]     # default: origin/web
  *
- * The committed fixture was recorded from commit 360fa74. CI has no origin/web, so the test reads
+ * The committed fixture was recorded from commit 360fa74, except the /stats/pokemon answers: since
+ * 3.5.0 they leave out today's team, so they were written again from the 3.5.0 Worker. Recording it
+ * all from an older ref would bring the old answers back.
+ * CI has no origin/web, so the test reads
  * the file instead of running git.
  */
 import { execFileSync } from 'node:child_process';

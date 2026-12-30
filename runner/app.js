@@ -1444,6 +1444,15 @@ window.addEventListener('keydown', (event) => {
   }
 });
 
+// El ranking de la portada: su código, sus listas y su CSS se piden la primera vez que se abre.
+$('day-ranking')?.addEventListener('toggle', (event) => {
+  const panel = event.currentTarget;
+  if (!panel.open) return;
+  import('./day-ranking.js')
+    .then((m) => m.showDayRanking(panel, { gameId, name: () => ui.gameTitle.textContent, date: today }))
+    .catch((err) => console.warn('Ranking no disponible', err));
+});
+
 document.addEventListener('visibilitychange', () => {
   if (!emu) return;
   if (document.hidden) emu.pause();

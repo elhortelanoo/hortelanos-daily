@@ -85,7 +85,7 @@ test('hidden: no public answer shows him, and nobody else moves down', () => sce
   assert.equal(by['/player/ana'][1].rank, 1);
   assert.deepEqual(by[`/stats/today?date=${DAY}`][1], { play_date: DAY, games: { dailygold: 1, dailysteven: 0, dailyred: 0, dailycintia: 0 }, total_wins: 1, players: 1 });
   assert.equal(by['/ranking/all?game=dailygold'][1].first_ever.instagram, 'ana');
-  assert.equal(by['/stats/pokemon?game=dailygold'][1].total_wins, 1, 'only her win weighs the team');
+  assert.equal(by['/stats/pokemon?game=dailygold'][1].total_wins, 0, 'today\'s team is not given away');
   const gold = by[`/marcador?date=${DAY}`][1].games.dailygold;
   assert.deepEqual([gold.fights, gold.players, gold.rivals, gold.perfect, gold.best_turns], [1, 1, 0, 0, 50]);
   assert.deepEqual(by[`/horte?game=dailygold&date=${DAY}`][1], { game_id: 'dailygold', play_date: DAY, attempted: true, published: false });

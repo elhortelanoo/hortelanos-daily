@@ -945,184 +945,6 @@ body {
   display: none !important;
 }
 
-.ranking-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 8px;
-}
-
-.ranking-title {
-  margin: 0;
-  font-size: 16px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #fff8e7;
-}
-
-.ranking-status {
-  margin: 0;
-  font-family: var(--font-num);
-  font-size: 13px;
-  color: #bfe3cc;
-}
-
-.ranking-board {
-  overflow: visible;
-  /* Tallest content = 5 rows (34px + 4px gap, the first one taller) + "Ver más". Reserving it keeps the
-     panel the same height on Hoy / Histórico, loading and empty states, so nothing jumps. */
-  min-height: calc(5 * 34px + 4 * 4px + 14px + 8px + 32px);
-}
-
-.ranking-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 4px;
-}
-
-.ranking-item {
-  display: grid;
-  grid-template-columns: 26px minmax(0, 1fr) auto;
-  gap: 5px;
-  align-items: center;
-  min-height: 34px;
-  padding: 2px 8px;
-  border-radius: 8px;
-  font-size: 14px;
-  min-width: 0;
-}
-
-.ranking-item:nth-child(odd) { background: rgba(255, 255, 255, 0.035); }
-
-.ranking-rank {
-  font-family: var(--font-num);
-  font-size: 16px;
-  text-align: center;
-  color: #bfe3cc;
-}
-
-/* Medallas: el dibujo tapa el número, que sigue ahí para el lector de pantalla. */
-.ranking-item:is(.is-top-1, .is-top-2, .is-top-3) .ranking-rank {
-  height: 28px;
-  overflow: hidden;
-  text-indent: -99px;
-  background: url("assets/medalla.png") center / 20px 28px no-repeat;
-  image-rendering: pixelated;
-}
-
-.ranking-item.is-top-2 .ranking-rank { filter: grayscale(1) brightness(1.35); }
-.ranking-item.is-top-3 .ranking-rank { filter: sepia(1) hue-rotate(-25deg) saturate(1.6) brightness(0.8); }
-
-.ranking-item.is-top-1 {
-  min-height: 42px;
-  margin-bottom: 6px;
-  background: #3a2f10;
-  box-shadow: inset 0 0 0 2px var(--amber);
-}
-
-.ranking-item.is-top-1 .ranking-handle { color: var(--amber); }
-
-.ranking-item.is-you {
-  background: #14402a;
-  box-shadow: inset 0 0 0 2px var(--green);
-}
-
-.ranking-you {
-  flex: none;
-  padding: 2px 5px;
-  font-size: 11px;
-  line-height: 1.1;
-  color: #06281a;
-  background: var(--green);
-  border-radius: 5px;
-}
-
-.ranking-handle {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: #fff8e7;
-  text-align: left;
-  cursor: pointer;
-}
-
-.ranking-handle-name {
-  min-width: 0;
-  line-height: 1.15;
-  overflow-wrap: anywhere;
-}
-
-.ranking-handle-name.is-long { font-size: 12px; }
-
-.ranking-handle:hover .ranking-handle-name,
-.ranking-handle:focus-visible .ranking-handle-name {
-  text-decoration: underline;
-  color: var(--amber);
-}
-
-.player-badges {
-  display: inline-flex;
-  flex: none;
-  gap: 2px;
-  margin-left: 2px;
-}
-
-.player-badge {
-  width: 24px;
-  height: 24px;
-  image-rendering: pixelated;
-}
-
-.player-badges-lg .player-badge {
-  width: 40px;
-  height: 40px;
-}
-
-.ranking-handle:focus-visible {
-  outline: 2px solid var(--green);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-
-.ranking-tabs {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 10px;
-}
-
-.ranking-tab {
-  flex: 1;
-  padding: 6px 10px;
-  font: inherit;
-  font-size: 15px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #bfe3cc;
-  cursor: pointer;
-  background: rgba(0, 0, 0, 0.25);
-  border: 1px solid rgba(92, 255, 138, 0.25);
-  border-radius: 6px;
-}
-
-.ranking-tab[aria-selected='true'] {
-  color: #06281a;
-  background: var(--green);
-  border-color: var(--green);
-}
-
-.ranking-tab:focus-visible {
-  outline: 2px solid var(--green);
-  outline-offset: 2px;
-}
-
 /* Tarjeta estrecha: columna del centro a menos de 440 px (móvil, horizontal y ventanas medianas). */
 @media (max-width: 1180px), (pointer: coarse) {
   .select-display { --scene: 115px; height: 178px; }
@@ -1137,178 +959,6 @@ body {
 @media (max-width: 380px) {
   .display-info { padding: 10px 8px; }
   .display-today { gap: 3px; padding: 8px 7px; font-size: 12px; }
-}
-
-/* Avatar: coloured initial, with the Instagram photo layered on top when it loads. */
-.avatar {
-  --avatar-hue: 140;
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  font-weight: 700;
-  color: #fff8e7;
-  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.6);
-  background: hsl(var(--avatar-hue) 45% 28%);
-  border: 2px solid #1a4d32;
-  border-radius: 50%;
-}
-
-.avatar-sm {
-  width: 22px;
-  height: 22px;
-  font-size: 11px;
-}
-
-.avatar-md {
-  width: 56px;
-  height: 56px;
-  font-size: 24px;
-}
-
-.avatar-lg {
-  width: 88px;
-  height: 88px;
-  font-size: 38px;
-  border-width: 3px;
-}
-
-.avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.ranking-time {
-  font-family: var(--font-num);
-  color: #d5eadc;
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.ranking-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 0;
-  padding: 14px 12px;
-  border: 2px solid #24523a;
-  border-radius: 8px;
-  background: #10291d;
-}
-
-.ranking-empty-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  margin-bottom: 2px;
-  border-radius: 8px;
-  border: 1px solid rgba(92, 255, 138, 0.28);
-  background: rgba(92, 255, 138, 0.08);
-  color: var(--green);
-  font: 700 14px/1 var(--font);
-}
-
-.ranking-empty-title {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 700;
-  color: #e8fff0;
-}
-
-.ranking-empty-copy {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.4;
-  color: #bfe3cc;
-}
-
-.ranking-more {
-  display: block;
-  width: 100%;
-  margin-top: 8px;
-  padding: 7px 10px;
-  border: 1px solid rgba(92, 255, 138, 0.35);
-  border-radius: 6px;
-  background: rgba(92, 255, 138, 0.1);
-  color: #c8ffe0;
-  font: 600 14px/1.2 var(--font-num);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-
-.ranking-more:hover {
-  background: rgba(92, 255, 138, 0.2);
-}
-
-.ranking-modal {
-  border: 0;
-  padding: 0;
-  background: transparent;
-  max-width: min(440px, calc(100vw - 32px));
-  width: 100%;
-}
-
-.ranking-modal::backdrop {
-  background: rgba(0, 0, 0, 0.65);
-}
-
-.ranking-modal-card {
-  border: 2px solid #2a8f4a;
-  border-radius: 12px;
-  background: #091811;
-  color: #e8fff0;
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
-  overflow: hidden;
-}
-
-.ranking-modal-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 16px 8px;
-}
-
-.ranking-modal-head h2 {
-  margin: 0;
-  font-size: 16px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.ranking-modal-close {
-  border: 0;
-  background: transparent;
-  color: #c8ffe0;
-  font-size: 22px;
-  line-height: 1;
-  cursor: pointer;
-  padding: 2px 6px;
-}
-
-.ranking-modal-close:hover {
-  color: #fff;
-}
-
-.ranking-modal-status {
-  margin: 0;
-  padding: 0 16px 8px;
-  font-family: var(--font-num);
-  font-size: 13px;
-  color: #bfe3cc;
-}
-
-.ranking-modal-board {
-  max-height: min(60vh, 420px);
-  overflow: auto;
-  padding: 0 10px 14px;
 }
 
 .trainer-rail {
@@ -3131,6 +2781,136 @@ body {
 
 .hof-dex-nowins {
   color: var(--hof-dark);
+}
+
+/* Pokédex de todos: pestañas «Tú» / «Todos» y el panel verde de la maqueta */
+.hof-note:empty { display: none; }
+
+.hof-dexhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.hof-dexhead-all {
+  padding: 12px 12px 4px;
+  margin-bottom: -10px; /* pegada al panel */
+  background: #0e1d14;
+}
+
+.hof-dexhead-title {
+  margin: 0 auto 0 0;
+  font: 700 18px/1.2 var(--font);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #ffd45e;
+}
+
+.hof-dextabs { display: flex; gap: 8px; }
+
+.hof-dextab {
+  min-width: 56px;
+  padding: 9px 16px;
+  font: 700 14px/1 var(--font);
+  color: #e8f0e8;
+  background: #0e1d14;
+  border: 2px solid #1f5436;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.hof-dextab[aria-selected='true'] {
+  color: #14210f;
+  background: #ffd45e;
+  border-color: #ffd45e;
+}
+
+.hof-dextab:focus-visible { outline: 2px solid #f8f8f8; outline-offset: 2px; }
+
+.hof-dexall {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  color: #f4f8f4;
+  background: #0e1d14;
+}
+
+.hof-dexall-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.hof-dexall-stats .hof-stat {
+  background: #143222;
+  box-shadow: none;
+  border-radius: 8px;
+  text-align: center;
+  align-items: center;
+}
+
+.hof-dexall-stats .hof-stat-value { font-family: var(--font-num); color: #f4f8f4; }
+.hof-dexall-stats .hof-stat-label { color: #b7ccbd; overflow-wrap: anywhere; }
+
+.hof-dexall-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.hof-dexall-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 6px;
+  text-align: center;
+  background: #12301f;
+  border: 2px solid #1f5436;
+  border-radius: 10px;
+}
+
+.hof-dexall-top { border-color: #ffd45e; }
+
+.hof-dexall-sprite {
+  width: 96px;
+  height: 96px;
+  image-rendering: pixelated;
+}
+
+.hof-dexall-nosprite {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 700 28px/1 var(--font-num);
+  color: #6f8f7a;
+}
+
+.hof-dexall-name { max-width: 100%; font: 700 14px/1.2 var(--font-num); overflow-wrap: anywhere; }
+.hof-dexall-fights { font: 700 22px/1 var(--font-num); }
+.hof-dexall-unit,
+.hof-dexall-odds { font: 400 12px/1.3 var(--font-num); color: #c8d8cc; }
+.hof-dexall-mine { font: 700 12px/1.3 var(--font-num); color: #ffd45e; }
+.hof-dexall-foot { margin: 0; font: 400 12px/1.4 var(--font-num); color: #8fac98; }
+.hof-dexall-msg { margin: 0; padding: 16px 4px; font: 700 13px/1.5 var(--font-num); text-align: center; }
+.hof-dexall .hof-button { align-self: center; }
+
+@media (max-width: 520px) {
+  .hof-dexall { padding: 8px; }
+  .hof-dexall-stats { gap: 6px; }
+  .hof-dexall-stats .hof-stat { padding: 8px 2px; }
+  .hof-dexall-stats .hof-stat-value { font-size: 18px; white-space: nowrap; }
+  .hof-dexall-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .hof-dexall-card { padding: 8px 4px; }
+  .hof-dexall-sprite { width: 80px; height: 80px; }
+}
+
+@media (pointer: coarse) {
+  .hof-dextab { min-height: 44px; min-width: 64px; }
 }
 
 .hof-ach {

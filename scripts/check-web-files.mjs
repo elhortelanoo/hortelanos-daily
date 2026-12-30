@@ -29,6 +29,7 @@ if (existsSync(join(ROOT, 'catalog/catalog.json'))) {
 // Idiomas: el módulo, el selector y los dos diccionarios completos (se importan de golpe al arrancar).
 const spaces = ['comun', 'shell', 'runner', 'ranking', 'logros', 'tarjeta', 'rival', 'estadisticas', 'marcador'];
 for (const f of ['shared/i18n.js', 'shared/lang-switch.js', 'shared/lang-switch.css', 'shared/versus.css',
+  'shared/ranking.css', 'runner/day-ranking.js',
   ...['es', 'en'].flatMap((l) => spaces.map((s) => `shared/i18n/${l}/${s}.js`))]) {
   if (!existsSync(join(ROOT, f))) errors.push(`Falta ${f}.`);
 }

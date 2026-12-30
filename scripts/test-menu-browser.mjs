@@ -4,6 +4,7 @@
 // y sin conexión.
 // Necesita puppeteer-core y Chrome:  npm i --no-save puppeteer-core ; CHROME_PATH=<chrome> npm run test:menu-browser
 // Con MENU_SHOTS=<carpeta> guarda además una captura de cada tamaño, con el vídeo corriendo y bloqueado.
+// Con RANKING_SHOTS=<carpeta>, las del ranking en sus dos vistas (ranking-menu-*.png).
 import puppeteer from 'puppeteer-core';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -18,6 +19,8 @@ const PORT = Number(process.env.MENU_TEST_PORT || 8794);
 const BASE = `http://localhost:${PORT}`;
 const SHOTS = process.env.MENU_SHOTS || null;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+const RANK_SHOTS = process.env.RANKING_SHOTS || null;
+if (RANK_SHOTS) mkdirSync(RANK_SHOTS, { recursive: true });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const SIZES = [
@@ -52,9 +55,14 @@ const ME = 'elhortelanoo';
 const PEOPLE = ['jugador_uno', LONG, 'rival_tres', ME, 'equipo_cinco', 'seis', 'siete'];
 // Una insignia cualquiera de las que hay: la fila más ancha.
 const BADGE = readFileSync(new URL('../shared/badges.js', import.meta.url), 'utf8').match(/^  '([\w-]+)': \{/m)[1];
+// Dos sin turnos guardados; el del @ largo, además, fue el primero del día (la fila más ancha).
+const TURNS = [19, 14, 11, 23, null, null, 30];
 const RANKING = PEOPLE.map((instagram, i) => ({
   rank: i + 1, instagram, wins: 40 - i, current_streak: 12 - i, won_at: new Date(2026, 0, 1, 11 + i, 2 + i).toISOString(), badges: i === 1 ? [BADGE] : [],
+  first_of_day: i === 1, turns: TURNS[i], has_metrics: TURNS[i] !== null, best_turns: TURNS[i],
 }));
+/** Lo que responde el servidor con `sort=turns`: por turnos y quien no los tiene, al final. */
+const byTurns = (entries) => [...entries].sort((a, b) => (a.turns ?? 999) - (b.turns ?? 999)).map((e, i) => ({ ...e, rank: i + 1 }));
 const stats = (o) => ({ wins: 5, losses: 1, winStreak: 0, dayStreak: 0, lastPlayed: null, lastResult: null, pending: null, ...o });
 // Los tres estados, y el caso más ancho: una racha de tres cifras con el intento por gastar.
 const PROGRESS = {
@@ -66,7 +74,7 @@ const PROGRESS = {
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
 function fakeRanking(url, entries) {
   const body = url.pathname === '/health' ? { ok: true, games: Object.keys(PROGRESS) }
-    : url.pathname.startsWith('/ranking') ? { entries } : null;
+    : url.pathname.startsWith('/ranking') ? { entries: url.searchParams.get('sort') === 'turns' ? byTurns(entries) : entries } : null;
   return body ? { contentType: 'application/json', headers: CORS, body: JSON.stringify(body) } : { status: 404, headers: CORS, body: '' };
 }
 
@@ -311,6 +319,76 @@ try {
       });
     }
   }
+  // Las dos vistas, en Hoy y en Histórico, en los cinco anchos y los dos idiomas.
+  const board = (page, root) => page.$$eval(`${root} .ranking-item`, (list) => list.map((li) => {
+    const time = li.querySelector('.ranking-time');
+    const box = (el) => el.getBoundingClientRect();
+    return {
+      who: li.querySelector('.ranking-handle-name').textContent, side: time.firstChild.textContent,
+      sr: time.querySelector('.ranking-sr')?.textContent ?? null, first: li.querySelector('.ranking-first')?.textContent ?? null,
+      // Ni la fila ni la cifra se salen.
+      over: Math.max(li.scrollWidth - li.clientWidth, Math.ceil(box(time).right - box(li).right), time.scrollWidth - time.clientWidth),
+    };
+  }));
+  const selectedSort = (page) => page.$eval('.ranking-sort[aria-selected="true"]', (b) => [b.dataset.rankSort, b.textContent]);
+  const RANK_SIZES = [
+    SIZES[0], SIZES[1], { name: '1149', width: 1149, height: 800, touch: false },
+    { name: '1366', width: 1366, height: 768, touch: false }, SIZES[5],
+  ];
+  const WORDS = {
+    es: { first: 'Primeros', fast: 'Más rápidos', wins: 'Victorias', label: 'Primero del día', turns: '11 turnos', none: 'sin turnos guardados' },
+    en: { first: 'First', fast: 'Fastest', wins: 'Wins', label: 'First of the day', turns: '11 turns', none: 'no turns saved' },
+  };
+  await Promise.all(RANK_SIZES.flatMap((size) => ['es', 'en'].map((lang) => cardGate(() => test(
+    `${size.name} ${lang}: «Primeros» y «Más rápidos», hoy e histórico`, { size, lang, me: LONG }, async (page) => {
+      const w = WORDS[lang];
+      const shot = async (name) => { if (RANK_SHOTS) await (await page.$('#ranking-panel')).screenshot({ path: `${RANK_SHOTS}/ranking-menu-${size.name}-${lang}-${name}.png` }); };
+      const fits = async () => assert.ok(await page.evaluate(() => document.querySelector('#ranking-panel').scrollWidth <= document.querySelector('#ranking-panel').clientWidth
+        && document.documentElement.scrollWidth <= innerWidth), 'el panel se desborda');
+      assert.deepEqual(await selectedSort(page), ['time', w.first], 'al abrir salen los primeros');
+      let list = await board(page, '#ranking-board');
+      assert.equal(list[1].first, w.label);
+      assert.equal(list.filter((x) => x.first).length, 1);
+      assert.ok(list.every((x) => x.over <= 1), JSON.stringify(list));
+      await fits();
+      await shot('hoy-primeros');
+      await page.click('.ranking-sort[data-rank-sort="turns"]');
+      await page.waitForFunction(() => /turn/.test(document.querySelector('#ranking-board .ranking-time')?.textContent));
+      list = await board(page, '#ranking-board');
+      assert.deepEqual(await selectedSort(page), ['turns', w.fast]);
+      assert.equal(list[0].side, w.turns);
+      assert.equal(list.find((x) => x.who.includes(LONG)).first, w.label);
+      assert.ok(list.every((x) => x.over <= 1), JSON.stringify(list));
+      await fits();
+      await shot('hoy-rapidos');
+      await page.click('.ranking-more');
+      await page.waitForSelector('#ranking-modal[open]');
+      const all = await board(page, '#ranking-modal');
+      assert.deepEqual(all.map((x) => x.side), ['11 ', '14 ', '19 ', '23 ', '30 ', '—', '—'].map((n) => (n === '—' ? n : n + w.turns.slice(3))));
+      assert.deepEqual(all.slice(-2).map((x) => x.sr), [w.none, w.none]);
+      assert.match(await page.$eval('#ranking-modal-title', (e) => e.textContent), new RegExp(w.fast));
+      assert.ok(all.every((x) => x.over <= 1), JSON.stringify(all));
+      if (RANK_SHOTS) await page.screenshot({ path: `${RANK_SHOTS}/ranking-menu-${size.name}-${lang}-ver-mas.png` });
+      await page.click('.ranking-modal-close');
+      await page.click('#ranking-tab-all');
+      await page.waitForFunction(() => document.querySelector('#ranking-board .ranking-item') && !document.querySelector('#ranking-board .ranking-first'));
+      assert.deepEqual(await selectedSort(page), ['turns', w.fast]);
+      assert.equal((await board(page, '#ranking-board'))[0].side, w.turns);
+      await fits();
+      await shot('historico-rapidos');
+      await page.click('.ranking-sort[data-rank-sort="time"]');
+      await page.waitForFunction(() => document.querySelector('.ranking-time').textContent.includes('🏆'));
+      assert.deepEqual(await selectedSort(page), ['time', w.wins]);
+      await shot('historico-victorias');
+    },
+  )))));
+  await test('las flechas cambian de vista sin cambiar de daily ni de pestaña', { size: SIZES[5] }, async (page) => {
+    await page.focus('.ranking-sort[data-rank-sort="time"]');
+    await page.keyboard.press('ArrowRight');
+    assert.deepEqual(await page.evaluate(() => [document.activeElement.dataset.rankSort, document.activeElement.getAttribute('aria-selected'),
+      document.querySelector('[data-rank-tab][aria-selected="true"]').dataset.rankTab]), ['turns', 'true', 'today']);
+    assert.match(await page.$eval('#display-name', (e) => e.textContent), /Gold/);
+  });
   for (const [name, ranking] of [['vacío', []], ['sin conexión', null]]) {
     await test(`ranking ${name}`, { size: SIZES[1], ranking }, async (page) => {
       assert.match(await page.$eval('.ranking-empty', (e) => e.innerText), ranking ? /Nadie ha ganado/ : /No se pudo cargar/);

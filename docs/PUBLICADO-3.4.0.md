@@ -33,6 +33,7 @@ Hora de Madrid. OK de Javier a las 12:29. Se apunta cada paso al terminarlo, sin
 - 13:34 · PR #61 (Gold 0.2.1) fusionada con la CI en verde. Publicado `dailycintia-v0.1.8`. Steven sigue en pruebas.
 - 13:42 · PR #62 (Cintia 0.1.8) fusionada con la CI en verde y comprobada en la web real; Gold también.
 - 13:46 · Steven jugado entero en local (español, inglés, perder y Chill) y publicado `dailysteven-v0.1.15`.
+- 13:55 · PR #63 (Steven 0.1.15) fusionada con la CI en verde. Los cuatro packs en inglés están en `web`.
 
 ## 4. App de escritorio (cerrar y reabrir)
 - 12:32–12:55 · 10 pasadas con el PC cargado: 9 limpias. En la otra el robot se quedó atascado dentro del combate, antes de
@@ -43,6 +44,7 @@ Hora de Madrid. OK de Javier a las 12:29. Se apunta cada paso al terminarlo, sin
   ahora los datos, y se repiten las 10 pasadas.
 - 13:22 · Segunda tanda de 10: 9 limpias, y en la otra el robot perdió el combate. En dos pasadas se dio el caso real (cierre a la
   fuerza con la copia del navegador atrasada) y la app recuperó todo. Tercera tanda en marcha, con el robot corregido.
-- 13:41 · Tercera tanda: 9 de 10 limpias. La otra destapó un fallo real, ya presente en las versiones publicadas: con el PC cargado,
-  la ventana puede quedarse en la dirección interna (`tauri.localhost`) en vez de la del servidor local, y ahí no se ven el
-  historial ni el @ guardados (no se pierden: vuelven al abrirla bien). Arreglo en marcha en `lanzador-3.4.0`.
+- 13:41 · Tercera tanda: 9 de 10 limpias. En la otra, la prueba no encontró la página al reabrir.
+- 13:57 · Aclarado: no era la app. La ventana acaba siempre en la dirección correcta; era la herramienta de pruebas, que se
+  enganchaba mientras la ventana cambiaba de página. Repitiendo ese paso: 8 fallos de 10 antes de corregir la prueba y 0 de 10
+  después, con la misma app. (Aquí se apuntó antes, por error, que era un fallo de la app.) Cuarta tanda completa en marcha.

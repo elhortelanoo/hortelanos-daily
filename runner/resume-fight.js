@@ -13,7 +13,9 @@ import { dayOf } from './history.js';
 
 const MODES = [MODE_DAILY, MODE_LLORON];
 const LOCATE_EVERY_MS = 500;
+const LOCATE_SLOW_MS = 3000; // tras LOCATE_TRIES: un PC muy lento tarda más de un minuto en arrancar
 const LOCATE_TRIES = 60;
+const FOUND_TRIES = 600; // siguiendo un combate, con la página a la vista: un minuto largo y se avisa
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 /** Por qué no vale lo guardado, o null si vale. Puro. */
@@ -250,11 +252,13 @@ export function createResumeFight({
       try {
         const live = createLiveMemory(run.emu, run.seed);
         let ready = false;
-        for (let i = 0; i < LOCATE_TRIES && !ready; i += 1) {
-          await sleep(found ? 100 : LOCATE_EVERY_MS);
+        // Mientras la partida siga en marcha no se deja de buscar. Con la página parada no cuenta el intento.
+        for (let i = 0; !ready && !(found && i >= FOUND_TRIES);) {
+          await sleep(found ? 100 : i < LOCATE_TRIES ? LOCATE_EVERY_MS : LOCATE_SLOW_MS);
           if (emulator() !== run.emu || current !== key) return;
-          if (!document.hidden) ready = await live.locate();
-          if (!ready && found && i === LOCATE_TRIES - 1) i = 0; // con la página parada no se desiste
+          if (document.hidden) continue;
+          ready = await live.locate();
+          i += 1;
         }
         const syms = (await symbols())?.symbols;
         if (emulator() !== run.emu || current !== key) return;

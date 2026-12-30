@@ -205,6 +205,10 @@ async function robot(page, until, { minutes = 4, weaken = false, slots = [1] } =
     await page.evaluate((b, ms) => window.hortelano.emulator?.press(b, 1, ms), button, Math.max(25, 120 / RATIO)).catch(() => {});
     await wait(Math.max(50, 240 / RATIO));
   }
+  console.log('  atasco', JSON.stringify(await page.evaluate(() => ({
+    state: document.querySelector('.app').dataset.state, mode: window.T?.mode, frame: window.T?.frame,
+    live: window.T?.live?.ready ?? null, emu: Boolean(window.hortelano?.emulator), hidden: document.hidden,
+  }))));
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/fallo-${PORT}.png` });
   throw new Error(`el robot no llegó: ${JSON.stringify({ ...seen, last: await look(page) })}`);
 }

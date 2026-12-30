@@ -948,7 +948,11 @@ function watchOtherMode(status) {
 function endDailyGame(delayMs) {
   clearInterval(pollTimer);
   pollTimer = null;
-  setTimeout(() => {
+  const date = runDate;
+  const mode = runMode;
+  setTimeout(async () => {
+    // PC lento: cerrar antes de que llegue el save state del final perdería los turnos. Si ya llegó, no espera.
+    await historyRecorder?.beforeClose(date, mode);
     stopEmulator();
     renderTitle();
     setState('title');

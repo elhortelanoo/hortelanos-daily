@@ -37,6 +37,13 @@ contador con los PS en memoria y con lo guardado en el historial.
 - El propio lanzador también podía hacerlo (equipo, rival y final a la vez). Ahora `runner/history-recorder.js` los pone en
   fila, con tope de 3 s, y el final del combate va el primero.
 
+## App de escritorio de prueba
+Compilada desde `version-3.4.0` (de763d3) en `C:\Users\Javier\orca\hortelanos-daily-340-app`, con identificador
+`com.hortelanos.daily.prueba340`, ranking local y sin salida a internet. Los scripts están en su carpeta `prueba` y no se suben.
+- Pasa: la pregunta del @, un combate entero ganado, el marcador, «Tú contra Horte» y volver a abrir la app.
+- En una de cinco pasadas, con el PC cargado, el historial o las estadísticas no eran idénticos byte a byte tras reabrir. El
+  resultado, el @ y el versus seguían bien. No se ha repetido y no se sabe la causa; la prueba ya imprime la diferencia.
+
 ## Decisiones
 - Panel: dos columnas desde 900 px. «Hoy» y «Uno a uno» a la izquierda; lo tuyo, el histórico y el Chill a la derecha.
 - Con varios dailies terminados se ve un «Tú contra Horte» cada vez, con botones para elegir cuál.

@@ -46,24 +46,25 @@ const PARTY = (k) => ['b', 'b', ...Array(k).fill('down'), 'a', 'a'];
 const RESCUES = [PARTY(1), PARTY(2), PARTY(3), PARTY(4), PARTY(5)];
 
 /** En la página, antes de que cargue nada: fecha fija y la traza de cada fotograma. */
-function preload({ now, lang, symbols, choose, chosen, day }) {
+function preload({ now, lang, symbols, choose, chosen, day, speed }) {
   const Real = Date;
   const shift = now + day * 86400000 - Real.now();
   window.Date = class extends Real {
     constructor(...a) { if (a.length) super(...a); else super(Real.now() + shift); }
     static now() { return Real.now() + shift; }
   };
-  localStorage.setItem('hortelano:speed', 'x2');
+  localStorage.setItem('hortelano:speed', speed);
   localStorage.setItem('hortelano:ranking-ask', 'never');
   localStorage.setItem('hortelano:order-tip', 'never');
   localStorage.setItem('hortelano:lang', lang);
-  const T = window.T = { trace: new Map(), confirms: [], frame: 0, fn: 0, live: null, mode: '', timings: [] };
+  const T = window.T = { trace: new Map(), confirms: [], frame: 0, fn: 0, live: null, mode: '', timings: [], ticks: [] };
   let last = null;
   window.__frame = (live, timings, mode) => {
     T.live = live; T.timings = timings; T.mode = mode;
     const frame = live.frame();
     if (frame === last) return;
     last = frame;
+    T.ticks.push([frame, performance.now()]);
     const fn = live.mainFunc();
     if (fn === chosen && T.fn !== chosen) T.confirms.push(frame);
     T.fn = fn; T.frame = frame;
@@ -79,7 +80,7 @@ function preload({ now, lang, symbols, choose, chosen, day }) {
 let server;
 let browser;
 
-async function newPage(game, { context = null, day = 0, lang = game.lang, size = null, touch = false } = {}) {
+async function newPage(game, { context = null, day = 0, lang = game.lang, size = null, touch = false, speed = 'x2' } = {}) {
   const ctx = context ?? await browser.createBrowserContext();
   const page = await ctx.newPage();
   page.ctx = ctx;
@@ -100,7 +101,7 @@ async function newPage(game, { context = null, day = 0, lang = game.lang, size =
   });
   if (size) await page.setViewport({ width: size[0], height: size[1], hasTouch: touch, isMobile: touch });
   await page.evaluateOnNewDocument(preload, {
-    now: DAY_ZERO, day, lang, symbols: game.symbols, choose: game.rom.choose, chosen: game.rom.chosen,
+    now: DAY_ZERO, day, lang, speed, symbols: game.symbols, choose: game.rom.choose, chosen: game.rom.chosen,
   });
   await page.goto(`${BASE}/runner/?game=${game.id}`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.hortelano && document.querySelector('.app').dataset.state === 'title'
@@ -167,6 +168,7 @@ async function robot(page, until, { minutes = 4, weaken = false, slots = [1] } =
             const at = 0x020004f4 + b * 140 + 42;
             if (live.u16(at) > 1) { live.read(at, 2).set([1, 0]); done = true; }
           }
+          if (done) window.T.rig = window.T.frame;
           return done;
         });
       }
@@ -192,7 +194,10 @@ async function robot(page, until, { minutes = 4, weaken = false, slots = [1] } =
   throw new Error(`el robot no llegó: ${JSON.stringify({ ...seen, last: await look(page) })}`);
 }
 
-const traceOf = (page) => page.evaluate(() => [...window.T.trace]);
+// Los fotogramas en los que la prueba escribe en la RAM (tumbar a los propios) no salen del juego ni del
+// diario: el de la escritura y el siguiente no se comparan.
+const traceOf = (page) => page.evaluate(() => [...window.T.trace]
+  .filter(([f]) => window.T.rig === undefined || f < window.T.rig || f > window.T.rig + 1));
 
 /** Mata la pestaña de golpe: el proceso de la página muere sin pagehide ni nada. */
 async function crash(page) {
@@ -388,7 +393,68 @@ async function assertClosed(page, game, end = 'abandoned') {
 
 const RED = () => gameOf('dailyred', 'es');
 
+/**
+ * Coste: lo que tarda el gancho en cada fotograma, la búsqueda en el montón y el hueco entre fotogramas al
+ * guardar frente a sin guardar. MEDIAS_CPU=1|4|6 (freno de la CPU), a x1 y x2 de verdad (MEDIAS_RATIO=2).
+ */
+async function cost() {
+  const cpu = Number(process.env.MEDIAS_CPU || 1);
+  const out = {};
+  for (const speed of ['x1', 'x2']) {
+    const game = gameOf(process.env.MEDIAS_GAME || 'dailyred', 'es');
+    const page = await newPage(game, { speed });
+    const cdp = await page.createCDPSession();
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu });
+    await toBattle(game, page);
+    // El gancho, medido por fuera y sin la traza de la prueba.
+    await page.evaluate(() => {
+      const module = window.hortelano.emulator.getEmscriptenModule();
+      const hook = module.postMainLoop;
+      window.__hook = [];
+      window.__frameKeep = window.__frame;
+      module.postMainLoop = (...args) => {
+        const t = performance.now();
+        hook(...args);
+        window.__hook.push(performance.now() - t);
+      };
+    });
+    const end = Date.now() + 40000;
+    await robot(page, () => Date.now() > end);
+    const data = await page.evaluate(() => ({ hook: window.__hook, ticks: window.T.ticks, saves: window.T.timings, search: window.T.live.searchMs }));
+    const sorted = (a) => [...a].sort((x, y) => x - y);
+    const q = (a, p) => (a.length ? Math.round(sorted(a)[Math.min(a.length - 1, Math.floor(a.length * p))] * 10) / 10 : null);
+    const near = data.saves.map(() => 0);
+    const calm = [];
+    let block = 0;
+    let inBlock = 0;
+    for (let i = 1; i < data.ticks.length; i += 1) {
+      const [frame, at] = data.ticks[i];
+      const gap = at - data.ticks[i - 1][1];
+      const k = data.saves.findIndex((s) => frame >= s.frame - 2 && frame <= s.frame + 40);
+      if (k >= 0) near[k] = Math.max(near[k], gap);
+      else {
+        block = Math.max(block, gap);
+        inBlock += 1;
+        if (inBlock === 43) { calm.push(block); block = 0; inBlock = 0; }
+      }
+    }
+    const saves = near.filter(Boolean);
+    out[speed] = {
+      busquedaMs: Math.round(data.search),
+      ganchoMs: { media: q(data.hook, 0.5), p99: q(data.hook, 0.99), max: q(data.hook, 1) },
+      huecoAlGuardarMs: { n: saves.length, mediana: q(saves, 0.5), max: q(saves, 1) },
+      huecoSinGuardarMs: { n: calm.length, mediana: q(calm, 0.5), max: q(calm, 1) },
+      guardadoMs: q(data.saves.map((s) => s.ms), 0.5),
+      estadoKB: data.saves[0] ? Math.round(data.saves[0].bytes / 1024) : null,
+      comprimidoKB: q(data.saves.map((s) => s.packed / 1024), 0.5),
+    };
+    await page.ctx.close();
+  }
+  return { cpu, ...out };
+}
+
 const CASES = {
+  coste: cost,
   async rendirse() {
     const game = RED();
     let page = await left(game);

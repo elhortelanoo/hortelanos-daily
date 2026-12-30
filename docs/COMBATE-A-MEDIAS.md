@@ -22,7 +22,8 @@ mismo, fotograma a fotograma, hasta lo último que vio el jugador. Solo entonces
 - `runner/save-state-queue.js`: la fila de save states que hoy está dentro de `history-recorder.js`, compartida.
 
 ## Cuándo se guarda
-1. **Al elegir la acción**: cuando `gBattleMainFunc` deja de ser el valor de elegir. Solo en combate y sin resultado.
+1. **Al elegir la acción**: cuando `gBattleMainFunc` pasa a valer «elegir» + 0x186C (`SetActionsAndBattlersTurnOrder`, igual en las ocho ROM; dura un
+   fotograma). No vale cualquier salida del valor de elegir: los avisos del menú también lo cambian un momento. Solo en combate y sin resultado.
 2. **Cada 1.800 fotogramas** sin guardado, para que el diario sea corto y volver sea rápido.
 3. **Al pasar a segundo plano** (`visibilitychange` oculto y `pagehide`): con la página oculta el emulador no corre y no puede
    escribir un save state; se escribe el diario de golpe (localStorage, síncrono, y copia en IndexedDB). Equivale: se vuelve al mismo fotograma.

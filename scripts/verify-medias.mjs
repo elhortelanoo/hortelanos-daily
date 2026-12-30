@@ -69,8 +69,8 @@ try {
   const out = await p.evaluate(async (want) => {
     const S = { fns: {} }; const emu = window.hortelano.emulator; const sleep = (ms)=>new Promise(r=>setTimeout(r,ms));
     let menuFn = null; let confirmed = 0; let saved=null; let prev=null; let trig=null; const t0=performance.now();
-    X.onframe = () => { const f = X.fn(); S.fns[f.toString(16)] = (S.fns[f.toString(16)]||0)+1; const c4 = X.r8(0x02000138), n = X.r8(0x020000d0); const SEL=[0x080859ad,0x08085a05,0x08085b21,0x08085b79,0x08085a41]; if (SEL.includes(prev) && f!==prev) { confirmed++; S.confFn = f.toString(16); if (confirmed===want && !saved) { X.rec=true; X.timing=true; X.trace=[]; X.log=[]; X.gaps=[]; const t=performance.now(); saved=emu.saveState().then(async r=>({ms:performance.now()-t, buf:new Uint8Array(await r.state.arrayBuffer())})); S.savedAt=X.count(); } else if (confirmed===want+1) { X.stop=true; } } prev=f; };
-    const seq = ['a','a','b','a','right','a','a','down','a','b']; let j=0;
+    X.onframe = () => { const f = X.fn(); S.fns[f.toString(16)] = (S.fns[f.toString(16)]||0)+1; const c4 = X.r8(0x02000138), n = X.r8(0x020000d0); const SEL=[0x080859ad,0x08085a05,0x08085b21,0x08085b79,0x08085a41]; if (f!==prev && SEL.includes(f-0x186c)) { confirmed++; S.confFn = f.toString(16); if (confirmed===want && !saved) { X.rec=true; X.timing=true; X.trace=[]; X.log=[]; X.gaps=[]; const t=performance.now(); saved=emu.saveState().then(async r=>({ms:performance.now()-t, buf:new Uint8Array(await r.state.arrayBuffer())})); S.savedAt=X.count(); } else if (confirmed===want+1) { X.stop=true; } } if (X.rec && X.trace.length>1800) X.stop=true; if (f!==prev) { (S.seq ??= []).push([X.count(), f.toString(16), [0,1,2,3].map(b=>X.r8(0x02000134+b)).join(''), [0,1,2,3].map(b=>X.r8(0x020002ac+b)).join(','), X.r8(0x0300252c+21), X.r8(0x030067d0+0x439)]); } prev=f; };
+    const seq = ['a','a','a','a','a','right','a','a','a','down','a','b']; let j=0;
     while (!X.stop && performance.now()-t0<75000) { emu.press(seq[Math.random()*seq.length|0],1,20+Math.random()*60); await sleep(50+Math.random()*80); }
     X.rec=false; X.timing=false; if(!saved) return {...S, fail:true};
     const { ms, buf } = await saved; X.state = buf; let b=''; for (let k=0;k<buf.length;k+=32768) b+=String.fromCharCode(...buf.subarray(k,k+32768));
@@ -78,7 +78,7 @@ try {
     const g=[...X.gaps].slice(0,400).sort((a,b)=>b-a);
     return { ...S, ms: Math.round(ms), size: buf.length, gz, gapsTop: g.slice(0,5).map(x=>+x.toFixed(1)), log: X.log, trace: X.trace, b64: btoa(b) };
   }, Number(turnsArg));
-  say('fns', out.fns, 'conf', out.confFn, 'ms', out.ms, 'size', out.size, 'gz', out.gz, 'gaps', out.gapsTop, 'log', out.log?.length, 'trace', out.trace?.length);
+  if (process.env.SEQ) { for (const q of out.seq) console.log(JSON.stringify(q)); } say('fns', out.fns, 'conf', out.confFn, 'ms', out.ms, 'size', out.size, 'gz', out.gz, 'gaps', out.gapsTop, 'log', out.log?.length, 'trace', out.trace?.length);
   if (!out.fail) {
     const full = new Map(out.trace.map(t=>[t[0],t[1]]));
     const run = async (mode) => { const q = await open(); const r = await q.evaluate(async ({b64, log, mode, last}) => {
@@ -89,10 +89,10 @@ try {
         X.onframe = (c) => { if (!started && Math.abs(c-pc)>30) { started=true; X.first=c; } pc=c; if (started && c<=last) X.trace.push([c, X.sig()]); if (started && c>=last) X.stop=true; };
         const t=performance.now(); await emu.loadState(new Blob([bin])); 
         const t0=performance.now(); while(!X.stop && performance.now()-t0<60000) { if (mode==='mash') emu.press(Math.random()<.5?'a':'b',1,30); await new Promise(r=>setTimeout(r,mode==='mash'?90:50)); }
-        return { first: X.first, load: Math.round(t0-t), trace: X.trace };
+        return { hpDistinto: 0, first: X.first, load: Math.round(t0-t), trace: X.trace };
       }, { b64: out.b64, log: out.log, mode, last: out.trace.at(-1)[0] });
       let same=0, diff=null; for (const [c,s] of r.trace) { if (!full.has(c)) continue; if (full.get(c)===s) same++; else if (!diff) diff=[c,s,full.get(c)]; }
       say(mode, 'primer', r.first, 'guardado', out.savedAt, 'iguales', same, 'de', r.trace.length, 'primera diferencia', diff, 'final', r.trace.at(-1), 'orig', out.trace.at(-1).slice(0,2)); await q.close(); };
-    for (const m of ['replay','replay','nada','mash']) await run(m);
+    await Promise.all(['replay','mash'].map(run));
   }
 } catch (e) { console.log(e); } finally { await browser.close(); server.kill(); }

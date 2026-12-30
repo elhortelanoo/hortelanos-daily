@@ -1,15 +1,24 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import worker from '../src/index.js';
+import { clearMarcadorCache } from '../src/marcador.js';
 
-/** Runs the real Worker against in-memory SQLite (same queries as D1). */
-export function createHarness(extraEnv = {}) {
+/**
+ * Runs the real Worker against in-memory SQLite (same queries as D1).
+ * `upTo` applies only the migrations up to that number; `migrate()` applies the rest later.
+ */
+export function createHarness(extraEnv = {}, { upTo = Infinity } = {}) {
   const sqlite = new DatabaseSync(':memory:');
+  clearMarcadorCache();
   // Every migration, in order (new ones are picked up without editing this list).
   const migrations = new URL('../migrations/', import.meta.url);
-  for (const file of readdirSync(migrations).filter((f) => f.endsWith('.sql')).sort()) {
-    sqlite.exec(readFileSync(new URL(file, migrations), 'utf8'));
-  }
+  const pending = readdirSync(migrations).filter((f) => f.endsWith('.sql')).sort();
+  const migrate = (limit = Infinity) => {
+    while (pending.length && Number.parseInt(pending[0], 10) <= limit) {
+      sqlite.exec(readFileSync(new URL(pending.shift(), migrations), 'utf8'));
+    }
+  };
+  migrate(upTo);
   // D1's run() reports affected rows as `meta.changes`; node:sqlite reports `changes`.
   const asD1 = (result) => ({ ...result, meta: { changes: Number(result.changes) } });
   // Every SQL text the Worker prepared, in order (to check query plans).
@@ -19,7 +28,8 @@ export function createHarness(extraEnv = {}) {
     async batch(statements) {
       sqlite.exec('BEGIN');
       try {
-        const results = statements.map((statement) => statement.run());
+        // Like D1: a SELECT inside a batch hands back its rows.
+        const results = statements.map((statement) => (statement.reads ? statement.all() : statement.run()));
         sqlite.exec('COMMIT');
         return results;
       } catch (error) {
@@ -37,6 +47,7 @@ export function createHarness(extraEnv = {}) {
         bind(...args) {
           const positional = order.map((i) => args[i]);
           return {
+            reads: /^\s*(SELECT|WITH)\b|\bRETURNING\b/i.test(sql),
             first: () => statement.get(...positional),
             all: () => ({ results: statement.all(...positional) }),
             run: () => asD1(statement.run(...positional)),
@@ -69,7 +80,7 @@ export function createHarness(extraEnv = {}) {
     .prepare(`EXPLAIN QUERY PLAN ${sql.replace(/\?\d+/g, '?')}`)
     .all()
     .map((row) => row.detail);
-  return { call, raw, exec, query, plan, sqlLog, close: () => sqlite.close() };
+  return { call, raw, exec, query, plan, sqlLog, migrate, close: () => sqlite.close() };
 }
 
 /**

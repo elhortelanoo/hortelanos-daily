@@ -8,38 +8,23 @@
 import { ALLOWED_GAMES, SPECIES_MAX, expectedSeed, isSpecialDay } from './seed.js';
 import { clientIp } from './client-ip.js';
 import { computeStreaks } from './streaks.js';
+import {
+  ALIVE_RANGE, DATE_RE, DEVICE_RE, GAME_RE, RATE, RIVALS_DOWN_RANGE, TURNS_RANGE, addUtcDays, fail, isAllowedPlayDate,
+  json, normalizeInstagram, optionalInt, rateLimit, readJsonBody, utcToday,
+} from './http.js';
+import {
+  ATTEMPT_ID_RE, closeStatements, dayStats, foughtToday, handleAttempt, handleAttemptFinish, readAttempt, readClose,
+  renameAttemptsStatement, transferAttemptsStatements,
+} from './attempts.js';
+import { handleMarcador } from './marcador.js';
+import { HORTE_HANDLE, handleHorte, hiddenHorteDays, notHidden } from './horte.js';
 
-const MAX_BODY_BYTES = 2048;
 const MAX_ENTRIES = 100;
 const MAX_WINS_PER_DAY = 5000;
 /** Renames allowed per UTC day after the first handle set (initial set is free). */
 const MAX_RENAMES_PER_DAY = 2;
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const HANDLE_RE = /^[a-z0-9._]{1,30}$/;
-const DEVICE_RE = /^[A-Za-z0-9._:-]{8,64}$/;
-const GAME_RE = /^[a-z0-9_-]{1,32}$/;
-
-/** Soft rate limit per isolate (best-effort on Free; enough to blunt spam). */
-const rateBuckets = new Map();
-const RATE = {
-  postPerIp: { limit: 10, windowMs: 60_000 },
-  getPerIp: { limit: 60, windowMs: 60_000 },
-  // Guessing transfer codes: much stricter than other POSTs (the code's entropy is the real guard).
-  claimPerIp: { limit: 5, windowMs: 60_000 },
-};
-
-function json(data, status = 200, extraHeaders = {}) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      'content-type': 'application/json; charset=utf-8',
-      'cache-control': status === 200 && !extraHeaders['cache-control']
-        ? 'public, max-age=30'
-        : 'no-store',
-      ...extraHeaders,
-    },
-  });
-}
+/** A /win before this many ms of its fight is answered `too_soon` and changes nothing. */
+const MIN_FIGHT_MS = 30_000;
 
 function corsHeaders(request, env) {
   const origin = request.headers.get('Origin') || '';
@@ -70,50 +55,6 @@ function withCors(response, request, env) {
   return new Response(response.body, { status: response.status, headers });
 }
 
-function rateLimit(key, { limit, windowMs }) {
-  const now = Date.now();
-  let bucket = rateBuckets.get(key);
-  if (!bucket || now > bucket.resetAt) {
-    bucket = { count: 0, resetAt: now + windowMs };
-    rateBuckets.set(key, bucket);
-  }
-  bucket.count += 1;
-  if (rateBuckets.size > 5000) {
-    for (const [k, v] of rateBuckets) {
-      if (now > v.resetAt) rateBuckets.delete(k);
-    }
-  }
-  return bucket.count <= limit;
-}
-
-function normalizeInstagram(raw) {
-  if (raw == null) return null;
-  let value = String(raw).trim();
-  if (value.startsWith('@')) value = value.slice(1);
-  value = value.trim().toLowerCase();
-  if (!HANDLE_RE.test(value)) return null;
-  return value;
-}
-
-function utcToday() {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function addUtcDays(isoDate, days) {
-  const d = new Date(`${isoDate}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
-function isAllowedPlayDate(playDate) {
-  if (!DATE_RE.test(playDate)) return false;
-  const today = utcToday();
-  // Accept today and yesterday (timezone skew) — reject future and older history spam.
-  const yesterday = addUtcDays(today, -1);
-  const tomorrow = addUtcDays(today, 1);
-  return playDate === today || playDate === yesterday || playDate === tomorrow;
-}
-
 function newId() {
   return crypto.randomUUID();
 }
@@ -122,7 +63,7 @@ function newId() {
 const BADGE_CINTIA_EVENT = 'cintia-event';
 
 /** handle → ['cintia-event', ...]. One query for a whole board; missing handles have no badges. */
-async function badgesFor(db, handles) {
+async function badgesFor(db, handles, hidden = []) {
   const unique = [...new Set(handles.filter(Boolean))];
   const map = new Map();
   if (!unique.length) return map;
@@ -132,7 +73,7 @@ async function badgesFor(db, handles) {
       .prepare(
         `SELECT DISTINCT i.instagram AS instagram
          FROM event_clears e JOIN device_identities i ON i.device_id = e.device_id
-         WHERE i.instagram IN (${marks})`,
+         WHERE i.instagram IN (${marks})${notHidden(hidden, 'e.', 'i.instagram')}`,
       )
       .bind(...unique)
       .all();
@@ -142,20 +83,6 @@ async function badgesFor(db, handles) {
     console.error('badges_failed', err);
   }
   return map;
-}
-
-/**
- * Optional speed metrics sent with a win. The client reports them and nothing proves them
- * (a modified client can lie): we only drop impossible values. An invalid value becomes NULL
- * instead of rejecting the win, so a bad memory read never costs a player their place.
- */
-const TURNS_RANGE = [1, 300];
-const ALIVE_RANGE = [0, 6];
-
-function optionalInt(value, [min, max]) {
-  if (value === null || value === undefined || value === '') return null;
-  const n = typeof value === 'number' ? value : Number(value);
-  return Number.isInteger(n) && n >= min && n <= max ? n : null;
 }
 
 /**
@@ -191,18 +118,19 @@ function parseSort(url) {
 }
 
 async function listEntries(db, gameId, playDate, sort = 'time') {
+  const hidden = await hiddenHorteDays(db);
   const { results } = await db
     .prepare(
       `SELECT instagram, won_at, alive_count, turns
        FROM daily_wins
-       WHERE game_id = ?1 AND play_date = ?2
+       WHERE game_id = ?1 AND play_date = ?2${notHidden(hidden)}
        ORDER BY ${SORTS[sort] || SORTS.time}
        LIMIT ?3`,
     )
     .bind(gameId, playDate, MAX_ENTRIES)
     .all();
   const rows = results || [];
-  const badges = await badgesFor(db, rows.map((r) => r.instagram));
+  const badges = await badgesFor(db, rows.map((r) => r.instagram), hidden);
   // The first winner of the day, whatever the order of this board.
   const firstWonAt = rows.reduce((min, r) => (min === null || r.won_at < min ? r.won_at : min), null);
   return rows.map((row, index) => ({
@@ -256,24 +184,13 @@ async function handleRanking(request, env) {
   }
 }
 
-async function readJsonBody(request, maxBytes = MAX_BODY_BYTES) {
-  const len = Number(request.headers.get('content-length') || 0);
-  if (len > maxBytes) return { error: 'body_too_large' };
-  const text = await request.text();
-  if (text.length > maxBytes) return { error: 'body_too_large' };
-  try {
-    return { data: JSON.parse(text) };
-  } catch {
-    return { error: 'invalid_json' };
-  }
-}
-
 /** HTTP status for a failed claimIdentity result. */
 const IDENTITY_ERROR_STATUS = {
   rename_limit: 429,
   instagram_taken: 409,
   handle_released: 409,
   identity_transferred: 409,
+  handle_locked_today: 409,
 };
 
 function identityErrorResponse(result) {
@@ -298,6 +215,7 @@ function identityErrorResponse(result) {
  *  - a handle held by another device is `instagram_taken`;
  *  - a handle someone abandoned is burned in `released_handles` → `handle_released`
  *    (also for its previous owner) until an admin releases it;
+ *  - an @ that already fought today (day in Spain) cannot be changed → `handle_locked_today`;
  *  - a real rename moves every past win to the new handle and burns the old one,
  *    all in a single atomic batch.
  * @returns {{ ok: true, instagram, renames_today, renames_left, changed: boolean, created: boolean }
@@ -387,8 +305,19 @@ async function claimIdentity(db, { deviceId, instagram, day }) {
     };
   }
 
+  if (await foughtToday(db, { deviceId, instagram: row.instagram })) {
+    return {
+      ok: false,
+      error: 'handle_locked_today',
+      renames_today: renamesToday,
+      renames_left: MAX_RENAMES_PER_DAY - renamesToday,
+      instagram: row.instagram,
+    };
+  }
+
   renamesToday += 1;
   await db.batch([
+    renameAttemptsStatement(db, row.instagram, instagram),
     // Past wins follow the player to the new handle (ranking reflects the rename).
     db.prepare(`UPDATE daily_wins SET instagram = ?1 WHERE device_id = ?2`).bind(instagram, deviceId),
     // Burn the abandoned handle for everyone.
@@ -513,6 +442,8 @@ async function handleWin(request, env, ctx) {
   // Optional (newer launchers): NULL when missing or impossible, never a reason to reject.
   const turns = optionalInt(body.turns, TURNS_RANGE);
   const aliveCount = optionalInt(body.alive_count, ALIVE_RANGE);
+  const rivalsDown = optionalInt(body.rivals_down, RIVALS_DOWN_RANGE);
+  const attemptId = String(body.attempt_id || '').trim();
 
   if (!GAME_RE.test(gameId) || !ALLOWED_GAMES.includes(gameId)) {
     return json({ error: 'invalid_game' }, 400, { 'cache-control': 'no-store' });
@@ -533,6 +464,7 @@ async function handleWin(request, env, ctx) {
   if (!expect || seed !== expect) {
     return json({ error: 'seed_mismatch' }, 400, { 'cache-control': 'no-store' });
   }
+  if (attemptId && !ATTEMPT_ID_RE.test(attemptId)) return fail('invalid_attempt');
 
   try {
     const existingDevice = await env.DB.prepare(
@@ -557,6 +489,11 @@ async function handleWin(request, env, ctx) {
       }
       const entries = await listEntries(env.DB, gameId, playDate);
       const rank = entries.findIndex((e) => e.instagram === existingDevice.instagram) + 1;
+      // `day` only for launchers that send their fight (and null for Horte's).
+      const fought = attemptId ? await readAttempt(env.DB, gameId, playDate, 'daily', deviceId) : null;
+      const day = existingDevice.instagram === HORTE_HANDLE
+        ? { day: null }
+        : fought && { day: await dayStats(env.DB, gameId, playDate, 'daily') };
       return json(
         {
           ok: true,
@@ -564,18 +501,55 @@ async function handleWin(request, env, ctx) {
           rank: rank || null,
           entries,
           count: entries.length,
+          ...day,
         },
         200,
         { 'cache-control': 'no-store' },
       );
     }
 
-    const identity = await claimIdentity(env.DB, {
-      deviceId,
-      instagram,
-      day: utcToday(),
-    });
-    if (!identity.ok) return identityErrorResponse(identity);
+    const fight = await readAttempt(env.DB, gameId, playDate, 'daily', deviceId);
+    const close = fight && {
+      gameId, playDate, mode: 'daily', deviceId, attemptId, result: 'won', turns, rivalsDown, aliveCount,
+      token: newId(),
+    };
+    if (!fight) {
+      if (attemptId) return fail('attempt_missing', 409);
+      // Off unless the variable holds a date: from that play_date a win needs its fight.
+      const from = String(env.REQUIRE_ATTEMPT_FROM || '').trim();
+      if (DATE_RE.test(from) && playDate >= from) return fail('attempt_required', 409);
+    } else {
+      if (fight.attempt_id !== attemptId) return fail('already_played', 409);
+      if (fight.instagram === null) {
+        // Counts on the scoreboard, but a fight started without @ does not enter the ranking.
+        let { result } = fight;
+        let cutStreak = 0;
+        if (result === null) {
+          const done = readClose(await env.DB.batch(closeStatements(env.DB, close)), 0, 'won');
+          cutStreak = done.cutStreak;
+          result = done.closed ? 'won' : (await readAttempt(env.DB, gameId, playDate, 'daily', deviceId))?.result;
+        }
+        if (result !== 'won') return fail('attempt_closed', 409);
+        return fail('attempt_anonymous', 409, { day: await dayStats(env.DB, gameId, playDate, 'daily', cutStreak) });
+      }
+      if (fight.result !== null) return fail('attempt_closed', 409);
+      const wait = fight.opened_at + MIN_FIGHT_MS - Date.now();
+      if (wait > 0) return fail('too_soon', 409, { retry_in: Math.ceil(wait / 1000) });
+    }
+
+    // With a fight, the @ is the device's current one (it follows a rename), whatever was sent.
+    const own = fight
+      ? await env.DB.prepare(`SELECT instagram FROM device_identities WHERE device_id = ?1`).bind(deviceId).first()
+      : null;
+    const handle = own?.instagram || instagram;
+    if (!own) {
+      const identity = await claimIdentity(env.DB, {
+        deviceId,
+        instagram,
+        day: utcToday(),
+      });
+      if (!identity.ok) return identityErrorResponse(identity);
+    }
 
     const countRow = await env.DB.prepare(
       `SELECT COUNT(*) AS n FROM daily_wins WHERE game_id = ?1 AND play_date = ?2`,
@@ -592,7 +566,7 @@ async function handleWin(request, env, ctx) {
       `SELECT device_id FROM daily_wins
        WHERE game_id = ?1 AND play_date = ?2 AND instagram = ?3`,
     )
-      .bind(gameId, playDate, instagram)
+      .bind(gameId, playDate, handle)
       .first();
 
     if (existingIg && existingIg.device_id !== deviceId) {
@@ -602,33 +576,95 @@ async function handleWin(request, env, ctx) {
     const wonAt = new Date().toISOString();
     const id = newId();
 
-    const insertWin = env.DB.prepare(
-      `INSERT INTO daily_wins
-        (id, game_id, play_date, seed, instagram, device_id, won_at, alive_count, turns, rival_variant)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
-    ).bind(id, gameId, playDate, seed, instagram, deviceId, wonAt, aliveCount, turns, rivalVariant);
+    const row = [id, gameId, playDate, seed, handle, deviceId, wonAt, aliveCount, turns, rivalVariant];
+    // With a fight, every statement only acts if THIS request closed it.
+    const ifClosed = `EXISTS (SELECT 1 FROM attempts WHERE game_id = ?2 AND play_date = ?3 AND mode = 'daily'
+         AND device_id = ?6 AND close_token = ?11)`;
+    const insertWin = fight
+      ? env.DB.prepare(
+        `INSERT INTO daily_wins
+          (id, game_id, play_date, seed, instagram, device_id, won_at, alive_count, turns, rival_variant, verified)
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1 WHERE ${ifClosed}`,
+      ).bind(...row, close.token)
+      : env.DB.prepare(
+        `INSERT INTO daily_wins
+          (id, game_id, play_date, seed, instagram, device_id, won_at, alive_count, turns, rival_variant)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
+      ).bind(...row);
 
     // A win on an event day (decided by the seed, never by the client) = event cleared.
     const eventCleared = isSpecialDay(gameId, playDate);
+    const statements = [insertWin];
     if (eventCleared) {
-      await env.DB.batch([
-        insertWin,
-        env.DB.prepare(
-          `INSERT OR IGNORE INTO event_clears (device_id, game_id, play_date, cleared_at)
-           VALUES (?1, ?2, ?3, ?4)`,
-        ).bind(deviceId, gameId, playDate, wonAt),
-      ]);
-      // Tell the owner. Never blocks or fails the win; only reached on a brand-new win,
-      // so retries (the `already` branch above) cannot notify twice.
-      notifyOwner(env, ctx, { instagram, gameId, playDate, wonAt });
-    } else {
-      await insertWin.run();
+      statements.push(
+        fight
+          ? env.DB.prepare(
+            `INSERT OR IGNORE INTO event_clears (device_id, game_id, play_date, cleared_at)
+             SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM attempts WHERE game_id = ?2 AND play_date = ?3
+               AND mode = 'daily' AND device_id = ?1 AND close_token = ?5)`,
+          ).bind(deviceId, gameId, playDate, wonAt, close.token)
+          : env.DB.prepare(
+            `INSERT OR IGNORE INTO event_clears (device_id, game_id, play_date, cleared_at)
+             VALUES (?1, ?2, ?3, ?4)`,
+          ).bind(deviceId, gameId, playDate, wonAt),
+      );
     }
+
+    let cutStreak = 0;
+    if (fight) {
+      const done = readClose(await env.DB.batch(closeStatements(env.DB, close, statements)), statements.length, 'won');
+      if (!done.closed) {
+        // A parallel request closed it first: answer what it left.
+        const saved = await env.DB.prepare(
+          `SELECT instagram FROM daily_wins WHERE game_id = ?1 AND play_date = ?2 AND device_id = ?3`,
+        )
+          .bind(gameId, playDate, deviceId)
+          .first();
+        if (!saved) return fail('attempt_closed', 409);
+        const entries = await listEntries(env.DB, gameId, playDate);
+        const rank = entries.findIndex((e) => e.instagram === saved.instagram) + 1;
+        return json(
+          {
+            ok: true,
+            already: true,
+            rank: rank || null,
+            entries,
+            count: entries.length,
+            day: saved.instagram === HORTE_HANDLE ? null : await dayStats(env.DB, gameId, playDate, 'daily'),
+          },
+          200,
+          { 'cache-control': 'no-store' },
+        );
+      }
+      cutStreak = done.cutStreak;
+    } else {
+      // Horte with an older launcher: his row goes with the win so it starts hidden. Without a
+      // fight it never enters the scoreboard ('legacy' = nothing left to add).
+      if (handle === HORTE_HANDLE) {
+        statements.push(
+          env.DB.prepare(
+            `INSERT INTO horte_days (game_id, play_date, opened_at, result, turns, rivals_down, alive_count, settled_token)
+             VALUES (?1, ?2, ?3, 'won', ?4, ?5, ?6, 'legacy')
+             ON CONFLICT (game_id, play_date) DO UPDATE SET result = 'won', turns = excluded.turns,
+               rivals_down = excluded.rivals_down, alive_count = excluded.alive_count
+             WHERE horte_days.result IS NULL`,
+          ).bind(gameId, playDate, Date.parse(wonAt), turns, rivalsDown, aliveCount),
+        );
+      }
+      if (statements.length > 1) await env.DB.batch(statements);
+      else await insertWin.run();
+    }
+    // Tell the owner. Never blocks or fails the win; only reached on a brand-new win,
+    // so retries (the `already` branches above) cannot notify twice.
+    if (eventCleared) notifyOwner(env, ctx, { instagram: handle, gameId, playDate, wonAt });
     // Only brand-new wins report the day's team, so retries cannot inflate `reports`.
     if (team) await reportDayTeam(env.DB, { gameId, playDate, team });
 
     const entries = await listEntries(env.DB, gameId, playDate);
-    const rank = entries.findIndex((e) => e.instagram === instagram) + 1;
+    const rank = entries.findIndex((e) => e.instagram === handle) + 1;
+    const day = handle === HORTE_HANDLE
+      ? { day: null }
+      : fight && { day: await dayStats(env.DB, gameId, playDate, 'daily', cutStreak) };
     return json(
       {
         ok: true,
@@ -637,6 +673,7 @@ async function handleWin(request, env, ctx) {
         entries,
         count: entries.length,
         event_cleared: eventCleared,
+        ...day,
       },
       201,
       { 'cache-control': 'no-store' },
@@ -696,10 +733,12 @@ async function handleRankingAll(request, env) {
   }
 
   try {
+    const hidden = await hiddenHorteDays(env.DB);
+    const skip = notHidden(hidden);
     // First winner ever of one ROM (only with ?game=; across ROMs it would mean little).
     const firstEver = gameId
       ? await env.DB.prepare(
-        `SELECT instagram, play_date, won_at FROM daily_wins WHERE game_id = ?1
+        `SELECT instagram, play_date, won_at FROM daily_wins WHERE game_id = ?1${skip}
          ORDER BY won_at ASC LIMIT 1`,
       )
         .bind(gameId)
@@ -709,7 +748,7 @@ async function handleRankingAll(request, env) {
 
     // M1: with a ROM the filter is a plain `game_id = ?1`, so SQLite searches the 0009 indexes;
     // `(?1 IS NULL OR game_id = ?1)` made it read every win of every ROM.
-    const inGame = gameId ? 'game_id = ?1' : '?1 IS NULL';
+    const inGame = `${gameId ? 'game_id = ?1' : '?1 IS NULL'}${skip}`;
 
     if (sort === 'turns') {
       // Best mark per @: fewest turns in a single win (wins without data don't count).
@@ -727,7 +766,7 @@ async function handleRankingAll(request, env) {
         .bind(gameId, MAX_ENTRIES)
         .all();
       const rows = results || [];
-      const badges = await badgesFor(env.DB, rows.map((r) => r.instagram));
+      const badges = await badgesFor(env.DB, rows.map((r) => r.instagram), hidden);
       const entries = rows.map((row, index) => ({
         rank: index + 1,
         instagram: row.instagram,
@@ -759,7 +798,7 @@ async function handleRankingAll(request, env) {
       byPlayer.get(w.instagram).push(w);
     }
     const today = utcToday();
-    const badges = await badgesFor(env.DB, (ranked || []).map((r) => r.instagram));
+    const badges = await badgesFor(env.DB, (ranked || []).map((r) => r.instagram), hidden);
     const entries = (ranked || []).map((row, index) => ({
       rank: index + 1,
       instagram: row.instagram,
@@ -791,9 +830,11 @@ async function handlePlayer(request, env, rawHandle) {
   }
 
   try {
+    const hidden = await hiddenHorteDays(env.DB);
+    const skip = notHidden(hidden);
     const { results } = await env.DB.prepare(
       `SELECT game_id, play_date, won_at FROM daily_wins
-       WHERE instagram = ?1 AND (?2 IS NULL OR game_id = ?2)
+       WHERE instagram = ?1 AND (?2 IS NULL OR game_id = ?2)${skip}
        ORDER BY play_date DESC, game_id ASC LIMIT 1000`,
     )
       .bind(handle, gameId)
@@ -819,14 +860,14 @@ async function handlePlayer(request, env, rawHandle) {
 
     const mine = await env.DB.prepare(
       `SELECT COUNT(*) AS wins, MIN(won_at) AS first_win FROM daily_wins
-       WHERE instagram = ?1 AND (?2 IS NULL OR game_id = ?2)`,
+       WHERE instagram = ?1 AND (?2 IS NULL OR game_id = ?2)${skip}`,
     )
       .bind(handle, gameId)
       .first();
     const above = await env.DB.prepare(
       `SELECT COUNT(*) AS n FROM (
          SELECT COUNT(*) AS w, MIN(won_at) AS m FROM daily_wins
-         WHERE ${gameId ? 'game_id = ?1' : '?1 IS NULL'} GROUP BY instagram
+         WHERE ${gameId ? 'game_id = ?1' : '?1 IS NULL'}${skip} GROUP BY instagram
        ) WHERE w > ?2 OR (w = ?2 AND m < ?3)`,
     )
       .bind(gameId, mine.wins, mine.first_win)
@@ -836,7 +877,7 @@ async function handlePlayer(request, env, rawHandle) {
       {
         instagram: handle,
         display: `@${handle}`,
-        badges: (await badgesFor(env.DB, [handle])).get(handle) || [],
+        badges: (await badgesFor(env.DB, [handle], hidden)).get(handle) || [],
         rank: Number(above?.n || 0) + 1,
         wins: mine.wins,
         current_streak: streaks.current,
@@ -1226,6 +1267,7 @@ async function handleTransferClaim(request, env) {
         .bind(codeHash, deviceId, nowIso),
       env.DB.prepare(`UPDATE device_avatars SET device_id = ?2 WHERE device_id = ${source}`)
         .bind(codeHash, deviceId, nowIso),
+      ...transferAttemptsStatements(env.DB, { source, sourceHandle, binds: [codeHash, deviceId, nowIso] }),
     ]);
     if (Number(results?.[0]?.meta?.changes || 0) !== 1) {
       return (await replay(await readTransfer())) || invalidCode();
@@ -1303,6 +1345,10 @@ async function handleStatsPokemon(request, env) {
   const onDay = date ? 'play_date = ?2' : '?2 IS NULL';
 
   try {
+    const hidden = await hiddenHorteDays(env.DB);
+    // A hidden day nobody else won must not show up just because its team was reported.
+    const secret = hidden.filter((d) => d.game_id === gameId).map((d) => `'${d.play_date}'`).join(', ');
+    const skipDays = secret ? ` AND NOT (r.play_date IN (${secret}) AND COALESCE(w.n, 0) = 0)` : '';
     const { results } = await env.DB.prepare(
       `WITH ranked AS (
          SELECT play_date, species,
@@ -1311,11 +1357,11 @@ async function handleStatsPokemon(request, env) {
        ),
        wins AS (
          SELECT play_date, COUNT(*) AS n FROM daily_wins
-         WHERE game_id = ?1 AND ${onDay} GROUP BY play_date
+         WHERE game_id = ?1 AND ${onDay}${notHidden(hidden)} GROUP BY play_date
        )
        SELECT r.play_date AS play_date, r.species AS species, COALESCE(w.n, 0) AS wins
        FROM ranked r LEFT JOIN wins w ON w.play_date = r.play_date
-       WHERE r.rn = 1
+       WHERE r.rn = 1${skipDays}
        ORDER BY r.play_date DESC`,
     )
       .bind(gameId, date)
@@ -1367,13 +1413,14 @@ async function handleStatsToday(request, env) {
     return json({ error: 'invalid_date' }, 400, { 'cache-control': 'no-store' });
   }
   try {
+    const skip = notHidden(await hiddenHorteDays(env.DB));
     const { results } = await env.DB.prepare(
-      `SELECT game_id, COUNT(*) AS n FROM daily_wins WHERE play_date = ?1 GROUP BY game_id`,
+      `SELECT game_id, COUNT(*) AS n FROM daily_wins WHERE play_date = ?1${skip} GROUP BY game_id`,
     )
       .bind(date)
       .all();
     const players = await env.DB.prepare(
-      `SELECT COUNT(DISTINCT instagram) AS n FROM daily_wins WHERE play_date = ?1`,
+      `SELECT COUNT(DISTINCT instagram) AS n FROM daily_wins WHERE play_date = ?1${skip}`,
     )
       .bind(date)
       .first();
@@ -1554,6 +1601,14 @@ export default {
         response = await handleTransferClaim(request, env);
       } else if (request.method === 'POST' && url.pathname === '/win') {
         response = await handleWin(request, env, ctx);
+      } else if (request.method === 'POST' && url.pathname === '/attempt') {
+        response = await handleAttempt(request, env, ctx, { claimIdentity, identityErrorResponse });
+      } else if (request.method === 'POST' && url.pathname === '/attempt/finish') {
+        response = await handleAttemptFinish(request, env);
+      } else if (request.method === 'GET' && url.pathname === '/marcador') {
+        response = await handleMarcador(request, env);
+      } else if (request.method === 'GET' && url.pathname === '/horte') {
+        response = await handleHorte(request, env);
       } else if (request.method === 'GET' && url.pathname === '/stats/pokemon') {
         response = await handleStatsPokemon(request, env);
       } else if (request.method === 'GET' && url.pathname === '/stats/today') {

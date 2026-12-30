@@ -81,9 +81,10 @@ export function seed(h, { now = Date.now(), today = localDate(new Date(now)) } =
       const key = `${game}|${day}|${mode}`;
       const c = counters.get(key) ?? {
         game_id: game, play_date: day, mode, started: 0, wins: 0, losses: 0, lefts: 0,
-        streak: 0, best_streak: 0, best_turns: null, perfect: 0,
+        streak: 0, best_streak: 0, best_turns: null, perfect: 0, newcomers: 0,
       };
       c.started += 1;
+      if (serial % 5 < 2) c.newcomers += 1; // dos personas por cada cinco combates
       if (fight.result === 'won') {
         c.wins += 1;
         c.streak = 0;

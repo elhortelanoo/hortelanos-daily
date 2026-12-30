@@ -34,6 +34,7 @@ Hora de Madrid. OK de Javier a las 12:29. Se apunta cada paso al terminarlo, sin
 - 13:42 · PR #62 (Cintia 0.1.8) fusionada con la CI en verde y comprobada en la web real; Gold también.
 - 13:46 · Steven jugado entero en local (español, inglés, perder y Chill) y publicado `dailysteven-v0.1.15`.
 - 13:55 · PR #63 (Steven 0.1.15) fusionada con la CI en verde. Los cuatro packs en inglés están en `web`.
+- 13:59 · Steven comprobado en la web real; en inglés ya no sale el aviso de «solo en español». hortelanos-rooms #14 vacía las novedades.
 
 ## 4. App de escritorio (cerrar y reabrir)
 - 12:32–12:55 · 10 pasadas con el PC cargado: 9 limpias. En la otra el robot se quedó atascado dentro del combate, antes de
@@ -48,3 +49,7 @@ Hora de Madrid. OK de Javier a las 12:29. Se apunta cada paso al terminarlo, sin
 - 13:57 · Aclarado: no era la app. La ventana acaba siempre en la dirección correcta; era la herramienta de pruebas, que se
   enganchaba mientras la ventana cambiaba de página. Repitiendo ese paso: 8 fallos de 10 antes de corregir la prueba y 0 de 10
   después, con la misma app. (Aquí se apuntó antes, por error, que era un fallo de la app.) Cuarta tanda completa en marcha.
+
+## 5. Lanzador 3.4.0
+- 13:59 · PR #64 (versión y notas) abierta contra `web`; pruebas web en verde. No se etiqueta hasta tener 10 de 10 en el punto 4.
+- Ensayo de la actualización de la portable con la 3.3.0 oficial y datos aparte (hacia la 3.3.1): bien, con historial y estadísticas idénticos.

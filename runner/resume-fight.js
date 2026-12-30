@@ -336,6 +336,11 @@ export function createResumeFight({
     /** Modo con un combate que seguir, para dejarlo elegido al abrir. */
     get offered() { return MODES.find((mode) => offers.has(mode) || unknown.has(mode)) ?? null; },
     get replaying() { return replaying; },
+    /** ¿La partida en marcha se puede seguir desde lo guardado? */
+    async stored() {
+      const found = current && enabled ? await saved.load(current) : null;
+      return Boolean(found?.record && found.journal);
+    },
     /** Para medir y probar. */
     get saver() { return saver; },
 

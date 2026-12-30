@@ -1028,7 +1028,9 @@ window.addEventListener('pageshow', (event) => {
   if (!event.persisted) return;
   const fighting = app.dataset.state === 'playing' && !practiceSeed && !simulating;
   const offering = app.dataset.state === 'title' && (resume.pending || !ui.play.hidden);
-  if (fighting || offering || fightGivenUp()) location.reload();
+  if (offering || fightGivenUp()) location.reload();
+  // Un combate en marcha solo se recarga si está guardado: sin nada que seguir, recargar sería perderlo.
+  else if (fighting) void resume.stored().then((yes) => { if (yes) location.reload(); });
 });
 
 // Intentos y ranking: nada en prácticas (tampoco de equipos pasados) ni simulaciones.
@@ -1393,13 +1395,12 @@ async function showArchivePreview() {
   setPreviewBusy(true);
   try {
     const seed = archiveSeed;
-    if (!(await practiceGuard.allows(seed))) {
-      if (requestId === archiveRequest) ui.archiveStatus.textContent = t('runner.pickDate');
+    const party = await playGate.during(async () => (await practiceGuard.allows(seed) ? loadArchiveParty(seed) : null));
+    if (requestId !== archiveRequest) return;
+    if (!party) {
+      ui.archiveStatus.textContent = t('runner.pickDate');
       return;
     }
-    if (requestId !== archiveRequest) return;
-    const party = await playGate.during(() => loadArchiveParty(archiveSeed));
-    if (requestId !== archiveRequest) return;
     renderArchiveTeam(party);
     setFightReady(true);
     ui.archiveStatus.textContent = statusText;

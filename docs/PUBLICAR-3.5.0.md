@@ -40,8 +40,8 @@ npm run admin:equipos -- --banco $banco --remote --confirm equipos     # 1.460 f
 npm run admin:equipos -- --comprobar --remote --confirm equipos        # compara con los equipos de los días ya jugados
 ```
 
-**Si `--comprobar` dice que algún día no coincide, parar:** el banco no sería el de las ROM publicadas. No publiques ese listado:
-lleva equipos que aún no han salido. Contra los datos reales no se ha probado nunca.
+**Si no cuadran casi todos los días, parar:** el banco no sería el de las ROM publicadas. Un día suelto que no cuadre puede ser un equipo
+falso enviado por un cliente. Contra los datos reales no se ha probado nunca. `--comprobar` solo mira días pasados.
 
 El banco llega hasta el **31/10/2027**. Antes de esa fecha hay que ampliarlo y repetir este paso; si no, los días nuevos cuentan
 en el total del daily pero no en cada Pokémon.

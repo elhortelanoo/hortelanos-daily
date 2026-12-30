@@ -1,6 +1,6 @@
 {
   "name": "hortelanos-daily",
-  "version": "3.4.0",
+  "version": "3.5.0",
   "private": true,
   "description": "Hortelano's Daily — launcher de play-daily (Gold, Red, …)",
   "type": "module",

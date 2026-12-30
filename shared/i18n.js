@@ -16,6 +16,7 @@ import esLogros from './i18n/es/logros.js';
 import esTarjeta from './i18n/es/tarjeta.js';
 import esRival from './i18n/es/rival.js';
 import esEstadisticas from './i18n/es/estadisticas.js';
+import esMarcador from './i18n/es/marcador.js';
 import enComun from './i18n/en/comun.js';
 import enShell from './i18n/en/shell.js';
 import enRunner from './i18n/en/runner.js';
@@ -24,6 +25,7 @@ import enLogros from './i18n/en/logros.js';
 import enTarjeta from './i18n/en/tarjeta.js';
 import enRival from './i18n/en/rival.js';
 import enEstadisticas from './i18n/en/estadisticas.js';
+import enMarcador from './i18n/en/marcador.js';
 
 export const LANG_KEY = 'hortelano:lang';
 export const LANGS = ['es', 'en'];
@@ -31,11 +33,11 @@ export const LANGS = ['es', 'en'];
 export const DICTS = {
   es: {
     comun: esComun, shell: esShell, runner: esRunner, ranking: esRanking,
-    logros: esLogros, tarjeta: esTarjeta, rival: esRival, estadisticas: esEstadisticas,
+    logros: esLogros, tarjeta: esTarjeta, rival: esRival, estadisticas: esEstadisticas, marcador: esMarcador,
   },
   en: {
     comun: enComun, shell: enShell, runner: enRunner, ranking: enRanking,
-    logros: enLogros, tarjeta: enTarjeta, rival: enRival, estadisticas: enEstadisticas,
+    logros: enLogros, tarjeta: enTarjeta, rival: enRival, estadisticas: enEstadisticas, marcador: enMarcador,
   },
 };
 

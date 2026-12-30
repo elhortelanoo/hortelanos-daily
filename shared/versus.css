@@ -1,0 +1,34 @@
+/* Caja «Tú contra Horte» (shared/versus.js), en el menú y en la pantalla de juego. */
+.versus {
+  box-sizing: border-box;
+  padding: 10px 12px;
+  text-align: center;
+  color: #e8fff0;
+  background: #10291d;
+  border: 2px solid var(--amber, #ffd45c);
+  border-radius: 8px;
+}
+
+.versus > * { margin: 0; }
+.versus > * + * { margin-top: 8px; }
+.versus-title { font-size: 14px; letter-spacing: 0.06em; color: var(--amber, #ffd45c); }
+.versus-note,
+.versus-better { font-size: 13px; line-height: 1.4; }
+.versus-verdict { font-size: 18px; font-weight: 700; color: #fff8e7; }
+.versus-verdict[data-winner="me"] { color: var(--green, #5cff8a); }
+
+.versus-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.versus-table th,
+.versus-table td { padding: 4px 2px; font-weight: 400; }
+.versus-table thead th { font-weight: 700; color: var(--muted, #9bbda8); }
+.versus-table thead td { width: 46%; }
+.versus-table tbody th { text-align: left; color: #c9f5da; }
+.versus-table tbody tr { border-top: 1px solid rgba(200, 255, 224, 0.16); }
+.versus-table tbody td { font-family: var(--font-num, inherit); font-size: 15px; }

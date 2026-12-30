@@ -25,6 +25,11 @@ Diseño y contrato: `docs/MARCADOR.md`. Nada de esto está desplegado; producci�
 - El menú enseña siempre «Unirme al ranking» a quien no tiene @, porque ya no salta la ventana al lanzar un daily.
 - En móvil horizontal no hay tira: ahí la frase del menú ya estaba oculta y no hay hueco.
 
+- Quien ya dijo que no al ranking en el menú no ve la pregunta del @ al pulsar «Jugar» (y ya no hay ventana tras ganar): no se le insiste.
+- Red y Gold: la condición `sameDayOnly` de publicar desaparece. Su única parte viva (no preguntar a quien dijo que no) la cumple la pregunta nueva; la de «solo si es de hoy» perdía una victoria acabada pasada la medianoche, que el servidor acepta.
+- El resultado se guarda en cuanto se ve (`attempts.mark`) y se completa después; si la página se cierra, al volver sale (desde el menú, sin turnos ni equipo).
+- En móvil horizontal, las notas del ranking no salen sobre el juego: aparecen al volver a la portada.
+
 ## Filas de D1 por combate (medidas en local, leídas / escritas)
 - Sin @, perdido: 14 / 8. Con @, perdido: 14 / 9 (13 / 13 la primera vez del @). Con @, ganado: 33 / 25 (un launcher antiguo ya gastaba 23 / 16).
 - Borrado posterior: 4 / 1 por intento. `/marcador` con 300 abiertos: 629 / 0, y 0 / 0 desde la caché.

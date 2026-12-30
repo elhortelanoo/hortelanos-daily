@@ -2,7 +2,7 @@
 // Para probar el marcador en el PC sin tocar nada de verdad:  npm run probar:marcador
 //
 // Un solo proceso sirve la web y, en /api, el Worker de verdad (services/ranking-api/src) sobre SQLite
-// en memoria con datos inventados. No hace falta instalar nada (node:sqlite viene con Node).
+// en memoria con datos inventados (ranking, marcador, Horte y Pokédex de todos). No hace falta instalar nada (node:sqlite viene con Node).
 // El ranking real queda fuera de alcance por dos lados: la web recibe un ranking-config.json que apunta
 // aquí (el del repo no se toca) y una CSP que solo le deja conectar con este mismo servidor.
 // Solo escucha en 127.0.0.1. Todo se borra al cerrar (Ctrl+C).
@@ -15,6 +15,7 @@ import { extname, join, normalize, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import worker from '../services/ranking-api/src/index.js';
 import { clearMarcadorCache } from '../services/ranking-api/src/marcador.js';
+import { clearPokedexCache, handlePokedex } from '../services/ranking-api/src/pokedex.js';
 import { madridDate } from '../services/ranking-api/src/http.js';
 import { ALLOWED_GAMES, expectedSeed } from '../services/ranking-api/src/seed.js';
 import { createHarness } from '../services/ranking-api/test/harness.js';
@@ -57,6 +58,26 @@ const daysBefore = (date, n) => {
   d.setUTCDate(d.getUTCDate() - n);
   return d.toISOString().slice(0, 10);
 };
+
+/**
+ * La Pokédex de verdad cuenta desde el 30/12/2026; aquí, desde los días inventados. Solo lo puede
+ * hacer este probador, que llama él mismo a `handlePokedex`: el Worker no admite otro inicio.
+ */
+export const probeSince = (today) => daysBefore(today, 12);
+
+const block = (from) => [from, from + 1, from + 2, from + 3, from + 4];
+/**
+ * Equipos INVENTADOS (números seguidos de la Pokédex), no los del banco. `null` = día sin equipo
+ * cargado. Hoy y mañana llevan 1001-1006: nunca deben salir. Cintia no tiene ninguno (Pokédex vacía).
+ */
+function fakeTeam(game, back) {
+  if (back <= 0) return [1001, 1002, 1003, 1004, 1005, 1006];
+  const k = back % 4;
+  if (game === 'dailygold') return back === 3 ? null : [25, ...block(1 + 5 * k)];
+  if (game === 'dailyred') return back === 2 ? [129, 130, 131, 132, 134, 135] : [133, ...block(152 + 5 * k)];
+  if (game === 'dailysteven') return [6, ...block(252 + 5 * k)];
+  return null;
+}
 
 const NAMES = ['ana', 'bruno', 'carla', 'dario', 'elena', 'fabio', 'gala', 'hugo', 'iris', 'jon', 'kira', 'leo'];
 const PLACES = ['de.mentira', 'inventado', 'de.prueba', 'falso'];
@@ -108,11 +129,14 @@ export function seed(h, { now = Date.now(), today = localDate(new Date(now)) } =
     for (let back = 12; back >= 0; back -= 1) {
       const date = daysBefore(today, back);
       for (const mode of ['daily', 'lloron']) {
-        const total = mode === 'daily' ? (back ? 20 + rand(fights) : fights) : (back ? rand(chill) : chill);
+        let total = mode === 'daily' ? (back ? 20 + rand(fights) : fights) : (back ? rand(chill) : chill);
+        // Para la Pokédex: un día de Red con muy pocos combates y Steven sin victorias hasta ayer.
+        if (game === 'dailyred' && back === 2 && mode === 'daily') total = 7;
+        const chance = game === 'dailysteven' && back ? 0 : odds;
         let winners = 0;
         for (let i = 0; i < total; i += 1) {
           serial += 1;
-          const result = rand(100) < (mode === 'daily' ? odds : odds * 4) ? 'won' : rand(10) < 8 ? 'lost' : 'left';
+          const result = rand(100) < (mode === 'daily' ? chance : odds * 4) ? 'won' : rand(10) < 8 ? 'lost' : 'left';
           const fight = {
             result,
             turns: result === 'won' ? 14 + rand(40) : 5 + rand(30),
@@ -149,6 +173,26 @@ export function seed(h, { now = Date.now(), today = localDate(new Date(now)) } =
         game_id: game, play_date: today, mode: 'daily', device_id: `mentira-${serial}`, attempt_id: `intento-${serial}`,
         opened_at: now - 1000 * rand(500), counted: 1, open_token: 't',
       });
+    }
+  }
+  const extraWin = (game, date, name, at, turns = null) => insert('daily_wins', {
+    id: `w-${name}-${game}-${date}`, game_id: game, play_date: date, seed: expectedSeed(game, date), instagram: name,
+    device_id: `mentira-${name}`, won_at: new Date(at).toISOString(), alive_count: turns === null ? null : 3, turns, verified: 1,
+  });
+  for (const game of ALLOWED_GAMES) {
+    // El más rápido de hoy llega el último: así no es el primero.
+    serial += 1;
+    add(game, today, 'daily', { result: 'won', turns: 9, alive_count: 3 });
+    extraWin(game, today, 'rayo.inventado', now - 30_000, 9);
+    // Sin turnos guardados (como las victorias antiguas): en «Más rápidos» sale al final, sin cifra.
+    extraWin(game, today, 'sinturnos.de.mentira', now - 60_000);
+    for (const back of [4, 5, 6]) {
+      const date = daysBefore(today, back);
+      extraWin(game, date, 'antigua.de.mentira', Date.parse(`${date}T12:00:00Z`));
+    }
+    for (let back = 12; back >= -1; back -= 1) {
+      const team = fakeTeam(game, back);
+      if (team) insert('official_teams', { game_id: game, play_date: daysBefore(today, back), species: JSON.stringify(team) });
     }
   }
   for (const row of counters.values()) insert('battle_counters', row);
@@ -191,11 +235,29 @@ const page = (title, html) => `<!doctype html><html lang="es"><meta charset="utf
 <body style="font:18px system-ui;margin:40px;background:#111;color:#eee">${html}</body></html>`;
 
 /** Borra lo que este navegador guardó de ESTE puerto y va al menú. No toca la web de verdad. */
-const CLEAN_PAGE = page('Empezando de cero…', `<p>Empezando de cero…</p><script type="module">
+/** Dónde mirar cada cosa nueva. Lo mismo en la consola y en la página. */
+export const GUIDE = [
+  ['Ranking de hoy', 'En el menú, panel del ranking: «Primeros» y «Más rápidos». rayo.inventado es el más rápido, no el primero; sinturnos.de.mentira va al final, sin cifra («Ver más»).'],
+  ['Ranking histórico', 'Pestaña «Histórico» del mismo panel, también con las dos vistas. antigua.de.mentira no tiene turnos. Si ganas con tu @, sales tú.'],
+  ['Pokédex de todos', 'Botón «Pokédex» del menú, pestaña «Todos». Equipos inventados. Gold y Red con datos (Red tiene alguno con pocos combates), Steven sin victorias, Cintia vacía. Lo de hoy no sale.'],
+  ['Marcador', 'La tira de arriba del menú: hoy, por daily, histórico y Chill.'],
+  ['Tú contra Horte', 'Gana o pierde en Gold (Horte ya publicó). En Red aún no: termina tu combate y abre /publicar-horte?juego=dailyred.'],
+  ['Jugar', 'Entra en un daily, «Jugar», @ inventado. En el combate, abajo a la izquierda, atajo para ganar o perder rápido.'],
+  ['Combate a medias', 'Empieza un combate, elige un ataque, cierra la pestaña (no esta ventana) y vuelve a /shell/ al mismo daily: «Seguir el combate» o «Rendirme». No uses el atajo antes de cerrar.'],
+  ['Salir', '«Salir» a mitad de combate cuenta para el rival. Luego no puedes repetir ni cambiar de @.'],
+];
+
+const guideHtml = `<h1 style="font-size:22px">Prueba local: todo es inventado</h1><dl>${GUIDE
+  .map(([where, what]) => `<dt style="color:#fc0;margin-top:14px">${where}</dt><dd style="margin:2px 0 0">${what}</dd>`).join('')}</dl>
+<p style="margin-top:20px"><a style="color:#8cf" href="/shell/">Abrir el menú</a> (se abre en esta pestaña; para volver aquí, /ayuda)</p>`;
+
+/** Borra lo que este navegador guardó de ESTE puerto y enseña la guía. No toca la web de verdad. */
+const CLEAN_PAGE = page('Prueba local', `<div id="guia" hidden>${guideHtml}</div><p id="espera">Empezando de cero…</p><script type="module">
 localStorage.clear(); sessionStorage.clear();
 try { for (const k of await caches.keys()) await caches.delete(k); } catch {}
 try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch {}
-location.replace('/shell/');
+document.getElementById('espera').remove();
+document.getElementById('guia').hidden = false;
 </script>`);
 
 export async function startProbe({ port = DEFAULT_PORT, now = Date.now() } = {}) {
@@ -209,6 +271,8 @@ export async function startProbe({ port = DEFAULT_PORT, now = Date.now() } = {})
   let ips = 0;
   let origin = '';
 
+  const since = () => probeSince(localDate(new Date(now)));
+
   async function api(req, res, url) {
     ips += 1;
     const headers = {
@@ -221,7 +285,10 @@ export async function startProbe({ port = DEFAULT_PORT, now = Date.now() } = {})
       headers,
       body: req.method === 'GET' || req.method === 'HEAD' ? undefined : await body(req),
     });
-    const response = await worker.fetch(request, { DB: h.DB }, { waitUntil: (p) => p.catch(() => {}) });
+    // La Pokédex, con el inicio inventado; todo lo demás, el Worker tal cual.
+    const response = req.method === 'GET' && url.pathname === '/api/pokedex'
+      ? await handlePokedex(request, { DB: h.DB }, { since: since() })
+      : await worker.fetch(request, { DB: h.DB }, { waitUntil: (p) => p.catch(() => {}) });
     const out = Object.fromEntries(response.headers);
     out['cache-control'] = 'no-store';
     res.writeHead(response.status, out);
@@ -249,8 +316,10 @@ export async function startProbe({ port = DEFAULT_PORT, now = Date.now() } = {})
     if (path === '/reiniciar') {
       reset();
       clearMarcadorCache();
+      clearPokedexCache();
       return html(res, CLEAN_PAGE);
     }
+    if (path === '/ayuda') return html(res, page('Prueba local', guideHtml));
     if (path === '/publicar-horte') {
       const game = url.searchParams.get('juego') || 'dailyred';
       if (!ALLOWED_GAMES.includes(game)) return html(res, page('No', '<p>Ese juego no existe.</p>'), 400);
@@ -322,19 +391,12 @@ function openBrowser(url) {
 }
 
 const help = (origin) => `
-  PRUEBA DEL MARCADOR  (todo es inventado y local: no toca el ranking de verdad)
+  PRUEBA LOCAL  (todo es inventado: no toca el ranking de verdad)
 
-  Dirección:  ${origin}/shell/
+  Menú:   ${origin}/shell/
+  Guía:   ${origin}/ayuda
 
-  Qué probar
-   1. En el menú, pulsa la tira del marcador (arriba): totales de hoy, por daily, histórico y Chill.
-   2. Entra en Daily Gold, pulsa «Jugar», pon un @ inventado y pelea. Al llegar al combate tienes abajo
-      a la izquierda un atajo de prueba para ganar o perder rápido (tú sigues atacando).
-   3. Al acabar: la frase de la portada y «Tú contra Horte» (en Gold, Horte ya está publicado).
-   4. Daily Red: Horte ya ha jugado pero no lo ha publicado. Termina tu combate y después abre
-      ${origin}/publicar-horte?juego=dailyred
-   5. Vuelve a entrar en un daily ya jugado, o intenta cambiar de @ después de pelear.
-   6. Sal a mitad de un combate («Salir») y mira que cuenta para el rival.
+${GUIDE.map(([where, what]) => `  ${where}\n    ${what}`).join('\n')}
 
   Empezar de cero:  ${origin}/reiniciar
   Cerrar:           Ctrl+C en esta ventana

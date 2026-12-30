@@ -13,7 +13,7 @@ import { GAME_RE, RATE, addUtcDays, fail, json, madridDate, rateLimit } from './
 /** First day that counts. */
 export const POKEDEX_SINCE = '2026-12-30';
 const CACHE_MS = 10 * 60_000;
-/** Per isolate: game → { at, today, body }. */
+/** Per isolate: game and first day → { at, today, body }. */
 const cache = new Map();
 
 /** Tests use one Worker module with many databases. */
@@ -21,7 +21,7 @@ export function clearPokedexCache() {
   cache.clear();
 }
 
-async function readPokedex(db, gameId, today) {
+async function readPokedex(db, gameId, today, since) {
   await settleHorte(db);
   // play_date 'all' (the all-time row) sorts after every date, so `< today` leaves it out.
   const { results } = await db
@@ -30,7 +30,7 @@ async function readPokedex(db, gameId, today) {
        FROM battle_counters c LEFT JOIN official_teams t ON t.game_id = c.game_id AND t.play_date = c.play_date
        WHERE c.game_id = ?1 AND c.play_date >= ?2 AND c.play_date < ?3 AND c.mode = 'daily'`,
     )
-    .bind(gameId, POKEDEX_SINCE, today)
+    .bind(gameId, since, today)
     .all();
 
   const bySpecies = new Map();
@@ -51,7 +51,7 @@ async function readPokedex(db, gameId, today) {
   const species = [...bySpecies.values()].sort((a, b) => b.fights - a.fights || a.species - b.species);
   return {
     game_id: gameId,
-    since: POKEDEX_SINCE,
+    since,
     until: addUtcDays(today, -1),
     ...total,
     pokemon: species.length,
@@ -59,7 +59,11 @@ async function readPokedex(db, gameId, today) {
   };
 }
 
-export async function handlePokedex(request, env) {
+/**
+ * `since` is only for `npm run probar:marcador`, which calls this itself with made-up days before the
+ * real start. The Worker calls it with two arguments: no request or environment variable changes it.
+ */
+export async function handlePokedex(request, env, { since = POKEDEX_SINCE } = {}) {
   const ip = clientIp(request, env);
   if (!rateLimit(`get:${ip}`, RATE.getPerIp)) return fail('rate_limited', 429);
   const gameId = (new URL(request.url).searchParams.get('game') || '').trim();
@@ -67,10 +71,11 @@ export async function handlePokedex(request, env) {
 
   try {
     const today = madridDate();
-    let entry = cache.get(gameId);
+    const key = `${gameId} ${since}`;
+    let entry = cache.get(key);
     if (!entry || entry.today !== today || Date.now() < entry.at || Date.now() - entry.at >= CACHE_MS) {
-      entry = { at: Date.now(), today, body: await readPokedex(env.DB, gameId, today) };
-      cache.set(gameId, entry);
+      entry = { at: Date.now(), today, body: await readPokedex(env.DB, gameId, today, since) };
+      cache.set(key, entry);
     }
     return json(entry.body, 200, { 'cache-control': 'public, max-age=300' });
   } catch (err) {

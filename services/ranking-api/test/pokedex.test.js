@@ -53,6 +53,21 @@ test('crosses the counters of past days with the loaded team; chill, old days an
     assert.deepEqual(await call('/pokedex?game=dailymax'), [400, { error: 'invalid_game' }]);
   }));
 
+test('the Worker always counts from 2026-12-30, whatever the request or the environment say', async () => {
+  const clock = freezeClock('2027-02-10T12:00:00Z');
+  const { call, exec, close } = createHarness({ POKEDEX_SINCE: '2020-01-01', SINCE: '2020-01-01' });
+  try {
+    exec(counterRow('2026-12-29', 50, 5) + teamRow('2026-12-29', [1, 2, 3, 4, 5, 6]));
+    for (const query of ['', '&since=2020-01-01', '&desde=2020-01-01']) {
+      const [, body] = await call(`/pokedex?game=dailygold${query}`);
+      assert.deepEqual([body.since, body.fights, body.species], ['2026-12-30', 0, []], query);
+    }
+  } finally {
+    clock.restore();
+    close();
+  }
+});
+
 test('a day appears at midnight in Spain, winter and summer, and not a second before', async () => {
   for (const [day, before, after, next] of [
     [DAY, `${DAY}T22:59:59Z`, `${DAY}T23:00:00Z`, NEXT],

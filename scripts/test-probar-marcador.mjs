@@ -2,7 +2,8 @@
 // `npm run probar:marcador`: arranca, responde, no puede salir de localhost y no cambia el repo.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CSP, localDate, startProbe } from './probar-marcador.mjs';
+import { CSP, GUIDE, localDate, probeSince, startProbe } from './probar-marcador.mjs';
+import worker from '../services/ranking-api/src/index.js';
 import { expectedSeed } from '../services/ranking-api/src/seed.js';
 
 let passed = 0;
@@ -68,6 +69,53 @@ await test('Horte: publicado en Gold, oculto en Red y sin jugar en los demás', 
   assert.equal((await horte('dailysteven')).attempted, false);
   await get('/publicar-horte?juego=dailyred');
   assert.equal((await horte('dailyred')).published, true);
+});
+
+await test('ranking: el más rápido no es el primero, sin turnos al final, y en el histórico también', async () => {
+  for (const game of ['dailygold', 'dailyred', 'dailysteven', 'dailycintia']) {
+    const { entries } = await data(`/api/ranking?game=${game}&date=${today}&sort=turns`);
+    assert.equal(entries[0].instagram, 'rayo.inventado', game);
+    assert.equal(entries[0].first_of_day, false, game);
+    assert.deepEqual([entries.at(-1).instagram, entries.at(-1).turns], ['sinturnos.de.mentira', null], game);
+    const best = (await data(`/api/ranking/all?game=${game}&sort=turns`)).entries;
+    assert.ok(best.some((e) => e.instagram === 'antigua.de.mentira' && e.best_turns === null), game);
+    const wins = (await data(`/api/ranking/all?game=${game}`)).entries;
+    assert.ok(wins.some((e) => e.wins > 1), game);
+  }
+});
+
+await test('Pokédex: equipos inventados hasta ayer; lo de hoy está en la base y no sale', async () => {
+  const dex = async (game) => (await get(`/api/pokedex?game=${game}`)).text();
+  assert.ok(probe.db.query(`SELECT species FROM official_teams WHERE play_date = '${today}'`).length);
+  const all = {};
+  for (const game of ['dailygold', 'dailyred', 'dailysteven', 'dailycintia']) {
+    const text = await dex(game);
+    assert.doesNotMatch(text, /\b100[1-6]\b,"fights"|"species":100[1-6]\b/, game);
+    all[game] = JSON.parse(text);
+    assert.equal(all[game].since, probeSince(today), game);
+  }
+  const { dailygold: gold, dailyred: red, dailysteven: steven, dailycintia: cintia } = all;
+  assert.deepEqual([gold.days, gold.days_with_team], [12, 11]);
+  assert.equal(gold.species[0].species, 25);
+  assert.ok(gold.fights > 200 && gold.wins > 0);
+  assert.equal(red.species.find((s) => s.species === 129).fights, 7);
+  assert.ok(steven.fights > 0 && steven.wins === 0 && steven.species.length > 0);
+  assert.ok(cintia.fights > 0 && cintia.days_with_team === 0 && cintia.species.length === 0);
+});
+
+await test('el Worker normal, con la misma base, cuenta siempre desde el 30/12/2026', async () => {
+  const response = await worker.fetch(
+    new Request(`https://ranking.test/pokedex?game=dailygold&since=${probeSince(today)}`, { headers: { 'cf-connecting-ip': '198.51.100.9' } }),
+    { DB: probe.db.DB },
+  );
+  assert.equal((await response.json()).since, '2026-12-30');
+});
+
+await test('la guía está en /ayuda y en la página de empezar de cero', async () => {
+  for (const path of ['/ayuda', '/reiniciar']) {
+    const html = await (await get(path)).text();
+    for (const [where] of GUIDE) assert.ok(html.includes(where), `${path} ${where}`);
+  }
 });
 
 await test('un combate entra por la API y /reiniciar lo borra', async () => {

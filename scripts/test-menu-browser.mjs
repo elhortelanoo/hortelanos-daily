@@ -247,9 +247,11 @@ try {
         }
       }
       const [first] = cards;
+      // A la centésima: Chrome da a veces 96,53531 y a veces 96,53534 para el mismo sitio.
+      const near = (list) => list.map((n) => Math.round(n * 100) / 100);
       for (const c of cards) {
         assert.deepEqual([c.width, c.height, c.today], [first.width, first.height, first.today], `${c.name}: otro tamaño`);
-        assert.deepEqual([c.lefts, c.tops], [first.lefts, first.tops], `${c.name}: textos en otro sitio`);
+        assert.deepEqual([near(c.lefts), near(c.tops)], [near(first.lefts), near(first.tops)], `${c.name}: textos en otro sitio`);
         assert.equal(new Set(c.lefts).size, 1, `${c.name}: textos sin alinear`);
         assert.equal(c.rows, 3, `${c.name}: solo nombre, etiquetas y hoy`);
         assert.deepEqual(c.scale, [2, 2], `${c.name}: escala`);

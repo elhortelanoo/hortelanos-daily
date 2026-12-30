@@ -7,9 +7,9 @@ Parte 1: `ranking-y-comunidad` (y `movil-350` para los fallos de móvil). Parte 
 - [x] Ramas y PR en borrador
 - [x] 1A Ranking: «Primeros» y «Más rápidos», en el menú y en el juego
 - [x] 1B Pokédex: servidor (75 pruebas) y pestañas «Tú» y «Todos»
-- [ ] 1C Fallos de móvil
+- [x] 1C Fallos de móvil (cabeza de Steven, aviso «Sin conexión», turnos con el PC lento)
 - [ ] 2 Combate a medias: diseño hecho ([COMBATE-A-MEDIAS.md](COMBATE-A-MEDIAS.md), en su rama); programándose
-- [ ] `probar:marcador` ampliado
+- [x] `probar:marcador` ampliado
 - [ ] Unión, pruebas en verde, revisión final, capturas y `PUBLICAR-3.5.0.md`
 
 ## Decisiones

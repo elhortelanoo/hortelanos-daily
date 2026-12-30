@@ -30,3 +30,24 @@ minutos ya se preguntaba igual.
 - «Atrás» justo después: Chrome puede enseñar la página anterior tal cual, entera pero de la versión vieja.
 - Abrir justo mientras GitHub reparte la publicación, o con una red de más de 5 segundos por archivo (se usa la
   copia guardada de ese archivo).
+
+## Trabajo 1: «Combate al azar»
+
+Botón en «Equipos pasados» y, con el daily de hoy terminado, bajo el resultado. Usa el camino de la práctica
+(`practiceSeed`), no es un modo y su semilla no se escribe en la dirección.
+
+- **Semillas** (`runner/random-battle.js`): 32 bits, nunca 0, ni de un día sin cerrar, ni reservadas.
+- **Final** (también en «Luchar» y `?seed=`): se cierra al leer el resultado. La ROM empieza a escribir a los
+  170-195 ms, el récord sale hacia los 600 ms y «mañana» desde 1,5 s (x1). Peleando en práctica se mira cada
+  50 ms en vez de 500 (x1) o 250 (x2).
+- **Memoria** jugando a Red, diez combates en la misma pestaña (MB): recargando, 278 286 288 272 291 291 278 294
+  294 289; sin recargar, 307 438 608 775 938 1105 1256 1478 1644 1810 (unos 165 por combate).
+- Al volver, «Jugar» no se ve hasta pulsar «Volver al daily»: quien siga pulsando no empieza el daily sin querer.
+- «Atrás» en móvil: tras recargar no se apila otra entrada por combate (`runner/exit-guard.js`).
+
+**Pruebas:** `npm run test:practice` (100.000 semillas por juego) y `npm run test:random-browser` (los cuatro
+dailies con el daily sin jugar, ganado, perdido y a medias). En esta última el resultado se escribe donde lo
+escribe la ROM; con `-- --real` se juegan combates de verdad, con `-- --memoria` se mide la memoria y con
+`SHOTS=<carpeta>` se hacen las capturas.
+
+Capturas en `docs/combate-al-azar/`: 360, 390 y 1440 px, en español e inglés.

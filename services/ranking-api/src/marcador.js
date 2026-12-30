@@ -8,28 +8,45 @@ import { DATE_RE, RATE, addUtcDays, fail, json, rateLimit, utcToday } from './ht
 
 const CACHE_MS = 60_000;
 const CACHE_DATES = 8;
-/** date → { at, body }. Per isolate. */
-const cache = new Map();
+/**
+ * Per isolate. `shared` holds what does not depend on the asked date: the open fights and the
+ * counters of the all-time row and of the days that can still change, read together.
+ */
+let shared = null;
+/** Older date → { at, rows }. */
+const older = new Map();
 
 /** Tests use one Worker module with many databases. */
 export function clearMarcadorCache() {
-  cache.clear();
+  shared = null;
+  older.clear();
 }
 
 const GAMES_SQL = ALLOWED_GAMES.map((g) => `'${g}'`).join(', ');
 const TOTALS = ['fights', 'rivals', 'players', 'fighting'];
+const fresh = (entry) => Boolean(entry) && Date.now() >= entry.at && Date.now() - entry.at < CACHE_MS;
 
-async function readScoreboard(db, date) {
-  const now = Date.now();
-  const { results: counters } = await db
+async function readCounters(db, days) {
+  const marks = days.map((_, i) => `?${i + 1}`).join(', ');
+  const { results } = await db
     .prepare(
       `SELECT * FROM battle_counters
-       WHERE game_id IN (${GAMES_SQL}) AND play_date IN (?1, 'all') AND mode IN ('daily', 'lloron')`,
+       WHERE game_id IN (${GAMES_SQL}) AND play_date IN (${marks}) AND mode IN ('daily', 'lloron')`,
     )
-    .bind(date)
+    .bind(...days)
     .all();
+  return results || [];
+}
+
+async function sharedSnapshot(db) {
+  if (fresh(shared)) return shared;
+  await settleHorte(db);
+  const now = Date.now();
+  const today = utcToday();
+  const days = [addUtcDays(today, -1), today, addUtcDays(today, 1), 'all'];
+  const rows = await readCounters(db, days);
   // Only the last 2 hours of the open-fights index.
-  const { results: open } = await db
+  const { results } = await db
     .prepare(
       `SELECT play_date, game_id, mode, COUNT(*) AS n, SUM(opened_at >= ?2) AS fresh
        FROM attempts INDEXED BY idx_attempts_open
@@ -38,16 +55,36 @@ async function readScoreboard(db, date) {
     )
     .bind(now - UNFINISHED_AFTER_MS, now - FIGHTING_MS)
     .all();
+  shared = { at: now, days, rows, open: results || [] };
+  return shared;
+}
+
+async function olderCounters(db, date) {
+  const hit = older.get(date);
+  if (fresh(hit)) return hit.rows;
+  const rows = await readCounters(db, [date]);
+  older.delete(date);
+  older.set(date, { at: Date.now(), rows });
+  if (older.size > CACHE_DATES) older.delete(older.keys().next().value);
+  return rows;
+}
+
+async function readScoreboard(db, date) {
+  const snapshot = await sharedSnapshot(db);
+  const counters = snapshot.days.includes(date)
+    ? snapshot.rows
+    : [...snapshot.rows, ...(await olderCounters(db, date))];
+  const { open } = snapshot;
 
   /** `day` = a date, or 'all' (open fights of any date). */
   const block = (day, mode) => {
     const games = {};
     const total = Object.fromEntries(TOTALS.map((k) => [k, 0]));
     for (const game of ALLOWED_GAMES) {
-      const c = (counters || []).find((r) => r.game_id === game && r.play_date === day && r.mode === mode);
+      const c = counters.find((r) => r.game_id === game && r.play_date === day && r.mode === mode);
       let unfinished = 0;
       let fighting = 0;
-      for (const o of open || []) {
+      for (const o of open) {
         if (o.game_id !== game || o.mode !== mode || (day !== 'all' && o.play_date !== day)) continue;
         unfinished += o.n;
         fighting += o.fresh;
@@ -85,18 +122,9 @@ export async function handleMarcador(request, env) {
   const date = (new URL(request.url).searchParams.get('date') || '').trim();
   if (!DATE_RE.test(date) || date > addUtcDays(utcToday(), 1)) return fail('invalid_date');
 
-  const headers = { 'cache-control': 'public, max-age=60' };
-  const hit = cache.get(date);
-  const age = hit ? Date.now() - hit.at : -1;
-  if (age >= 0 && age < CACHE_MS) return json(hit.body, 200, headers);
-
   try {
-    await settleHorte(env.DB);
     const body = await readScoreboard(env.DB, date);
-    cache.delete(date);
-    cache.set(date, { at: Date.now(), body });
-    if (cache.size > CACHE_DATES) cache.delete(cache.keys().next().value);
-    return json(body, 200, headers);
+    return json(body, 200, { 'cache-control': 'public, max-age=60' });
   } catch (err) {
     console.error('marcador_failed', err);
     return fail('db_unavailable', 503);

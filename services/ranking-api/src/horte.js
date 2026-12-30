@@ -142,13 +142,17 @@ export async function handleHorte(request, env) {
   try {
     await settleHorte(env.DB);
     const row = await env.DB.prepare(
-      `SELECT game_id, play_date, opened_at, result, turns, rivals_down, alive_count, published_at, better, better_at
+      `SELECT game_id, play_date, opened_at, result, turns, rivals_down, alive_count, published_at, settled_token,
+         better, better_at
        FROM horte_days WHERE game_id = ?1 AND play_date = ?2`,
     )
       .bind(gameId, playDate)
       .first();
     const published = Boolean(row) && (row.published_at !== null || row.play_date < madridDate());
-    const attempted = Boolean(row) && (row.result !== null || Date.now() - row.opened_at > UNFINISHED_AFTER_MS);
+    // A row made by an older launcher's win has no fight behind it: saying "he played" would say
+    // he won, so it stays silent until it is visible.
+    const attempted = Boolean(row) && (published || row.settled_token !== 'legacy')
+      && (row.result !== null || Date.now() - row.opened_at > UNFINISHED_AFTER_MS);
     const body = { game_id: gameId, play_date: playDate, attempted, published };
     if (published) {
       Object.assign(body, {

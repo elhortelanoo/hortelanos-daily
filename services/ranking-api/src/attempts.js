@@ -44,6 +44,17 @@ export async function readAttempt(db, gameId, playDate, mode, deviceId) {
     .first();
 }
 
+/** The daily fight of that @ with exactly that attempt_id, whatever PC holds it now. */
+export async function readMovedAttempt(db, gameId, playDate, instagram, attemptId) {
+  return db
+    .prepare(
+      `SELECT attempt_id, instagram, opened_at, result, counted, device_id FROM attempts
+       WHERE game_id = ?1 AND play_date = ?2 AND mode = 'daily' AND instagram = ?3 AND attempt_id = ?4`,
+    )
+    .bind(gameId, playDate, instagram, attemptId)
+    .first();
+}
+
 /** `{ streak, best_streak, wins, fights, cut_streak }` of one daily, day and mode. */
 export async function dayStats(db, gameId, playDate, mode, cutStreak = 0) {
   const row = await db
@@ -237,8 +248,11 @@ async function hasHandleAttempt(db, { gameId, playDate, mode }, instagram) {
     .first();
 }
 
-const alreadyOpen = (row) => json(
-  { ok: true, already: true, ranked: row.instagram !== null, closed: row.result !== null },
+/** A request that sent an @ is told the one in use, so the client can correct its own. */
+const handleInUse = (asked, instagram) => (asked && instagram ? { instagram } : {});
+
+const alreadyOpen = (row, asked) => json(
+  { ok: true, already: true, ranked: row.instagram !== null, closed: row.result !== null, ...handleInUse(asked, row.instagram) },
   200,
   NO_STORE,
 );
@@ -248,24 +262,33 @@ export async function handleAttempt(request, env, ctx, identity) {
   const { response, body, fight } = await readFightRequest(request, env);
   if (response) return response;
   const { gameId, playDate, mode, deviceId, attemptId } = fight;
-  const instagram = normalizeInstagram(body.instagram);
+  let instagram = normalizeInstagram(body.instagram);
   if (body.instagram && !instagram) return fail('invalid_instagram');
+  const asked = instagram !== null;
   const check = body.check === true;
   const db = env.DB;
 
   try {
+    // A registered device always fights as its own @ (a rename whose answer got lost leaves the
+    // client with the old one): what is sent here never renames.
+    const own = asked
+      ? await db.prepare(`SELECT instagram FROM device_identities WHERE device_id = ?1`).bind(deviceId).first()
+      : null;
+    if (own) instagram = own.instagram;
+    const checked = () => json({ ok: true, check: true, ...handleInUse(asked, instagram) }, 200, NO_STORE);
     const mine = await readAttempt(db, gameId, playDate, mode, deviceId);
     if (mine) {
       if (mine.attempt_id !== attemptId) return fail('already_played', 409);
-      return check ? json({ ok: true, check: true }, 200, NO_STORE) : alreadyOpen(mine);
+      return check ? checked() : alreadyOpen(mine, asked);
     }
-    if (mode === 'daily' && (await hasWin(db, fight, check ? instagram : null))) return fail('already_played', 409);
+    // A check only looks at the @ this device owns: anyone else's would tell that it has played.
+    if (mode === 'daily' && (await hasWin(db, fight, check ? own?.instagram ?? null : null))) return fail('already_played', 409);
     if (check) {
-      if (await hasHandleAttempt(db, fight, instagram)) return fail('already_played', 409);
-      return json({ ok: true, check: true }, 200, NO_STORE);
+      if (await hasHandleAttempt(db, fight, own?.instagram)) return fail('already_played', 409);
+      return checked();
     }
 
-    if (instagram) {
+    if (instagram && !own) {
       const claim = () => identity.claimIdentity(db, { deviceId, instagram, day: utcToday() });
       // The same request sent twice can collide on the first @: the second try finds it set.
       const claimed = await claim().catch((err) => {
@@ -324,7 +347,7 @@ export async function handleAttempt(request, env, ctx, identity) {
     if (Number(results[0]?.meta?.changes || 0) !== 1) {
       // Lost a race, played already, or (anonymous only) the day is full.
       const stored = await readAttempt(db, gameId, playDate, mode, deviceId);
-      if (stored) return stored.attempt_id === attemptId ? alreadyOpen(stored) : fail('already_played', 409);
+      if (stored) return stored.attempt_id === attemptId ? alreadyOpen(stored, asked) : fail('already_played', 409);
       if (instagram
         || (mode === 'daily' && (await hasWin(db, fight, null)))) return fail('already_played', 409);
       return json({ ok: true, ranked: false, counted: false }, 200, NO_STORE);
@@ -336,7 +359,11 @@ export async function handleAttempt(request, env, ctx, identity) {
       if (ctx?.waitUntil) ctx.waitUntil(task);
       else await task;
     }
-    return json({ ok: true, already: false, ranked: instagram !== null, counted: counted === 1 }, 201, NO_STORE);
+    return json(
+      { ok: true, already: false, ranked: instagram !== null, counted: counted === 1, ...handleInUse(asked, instagram) },
+      201,
+      NO_STORE,
+    );
   } catch (err) {
     // Two devices racing for the same new @.
     if (/UNIQUE|constraint/i.test(String(err?.message || err))) return fail('instagram_taken', 409);

@@ -44,7 +44,7 @@ async function scene(run, start = NOON) {
 
 test('hidden: no public answer shows him, and nobody else moves down', () => scene(async ({ call, query, at }) => {
   const team = [1, 2, 3, 4, 5, 6];
-  assert.deepEqual(await call('/attempt', fight('h', { instagram: HORTE })), [201, { ok: true, already: false, ranked: true, counted: false }]);
+  assert.deepEqual(await call('/attempt', fight('h', { instagram: HORTE })), [201, { ok: true, already: false, ranked: true, counted: false, instagram: HORTE }]);
   assert.equal(counters(query), null);
   assert.deepEqual(query('SELECT COUNT(*) AS n FROM attempt_quota'), [{ n: 0 }]);
   assert.deepEqual(await call(`/horte?game=dailygold&date=${DAY}`), [200, { game_id: 'dailygold', play_date: DAY, attempted: false, published: false }]);
@@ -68,7 +68,7 @@ test('hidden: no public answer shows him, and nobody else moves down', () => sce
   // Ana wins after him and is still first, with and without a fight.
   await call('/attempt', fight('a', { instagram: 'ana' }));
   at('12:10:00');
-  const [, ana] = await call('/win', win('a', 'ana', { turns: 50 }));
+  const [, ana] = await call('/win', win('a', 'ana', { turns: 50, team }));
   assert.equal(ana.rank, 1);
   assert.equal(ana.entries[0].first_of_day, true);
   assert.deepEqual(ana.entries.map((e) => e.instagram), ['ana']);
@@ -101,6 +101,7 @@ test('hidden: no public answer shows him, and nobody else moves down', () => sce
   assert.deepEqual(board.entries.map((e) => e.instagram), [HORTE, 'ana']);
   assert.equal((await call(`/player/${HORTE}`))[0], 200);
   assert.equal((await call('/stats/pokemon?game=dailygold'))[1].total_wins, 2);
+  assert.deepEqual(query('SELECT reports FROM day_teams'), [{ reports: 1 }], 'his team was never reported');
   for (let i = 0; i < 3; i += 1) {
     at(`23:${10 + i * 2}:00`);
     const [, marcador] = await call(`/marcador?date=${DAY}`);
@@ -109,6 +110,45 @@ test('hidden: no public answer shows him, and nobody else moves down', () => sce
   assert.equal(counters(query).started, 2);
   assert.equal(counters(query, 'dailygold', 'all').started, 2);
 }));
+
+/** Ana wins; then `horte` does his thing. Returns every public answer, checks from another PC included. */
+async function publicView(horte) {
+  let view;
+  await scene(async ({ call, at }) => {
+    await call('/attempt', fight('a', { instagram: 'ana' }));
+    await call('/attempt', fight('o', { game_id: 'dailyred' }));
+    at('12:01:00');
+    // No team of hers: a team reported by him alone would be the difference.
+    await call('/win', win('a', 'ana', { turns: 50 }));
+    await horte({ call, at });
+    at('13:00:00');
+    view = await everything(call);
+    for (const game of GAMES) {
+      for (const extra of [{ instagram: HORTE }, { instagram: 'ana' }, {}]) {
+        const body = fight('z', { game_id: game, check: true, ...extra });
+        view.push([`check ${game} ${extra.instagram}`, await call('/attempt', body)]);
+      }
+    }
+  });
+  return view;
+}
+
+test('with or without his hidden win, every public answer is the same', async () => {
+  const team = [1, 2, 3, 4, 5, 6];
+  const nothing = await publicView(async () => {});
+  const legacy = await publicView(async ({ call }) => {
+    assert.equal((await call('/win', win('h', HORTE, { attempt_id: undefined, turns: 3, alive_count: 6, team })))[0], 201);
+  });
+  assert.deepEqual(legacy, nothing);
+  // With a fight he is known to have played (/horte), but not how it went.
+  const fought = (result) => publicView(async ({ call, at }) => {
+    await call('/attempt', fight('h', { instagram: HORTE }));
+    at('12:05:00');
+    if (result === 'won') assert.equal((await call('/win', win('h', HORTE, { turns: 3, alive_count: 6, team })))[0], 201);
+    else await call('/attempt/finish', finish('h', 'lost', { rivals_down: 1 }));
+  });
+  assert.deepEqual(await fought('won'), await fought('lost'));
+});
 
 test('hidden day only: older wins and their badge stay, and the visible ones keep their streak', () => scene(async ({ call, exec }) => {
   const seed = (date) => expectedSeed('dailygold', date);
@@ -121,6 +161,8 @@ test('hidden day only: older wins and their badge stay, and the visible ones kee
   assert.equal(status, 201);
   assert.equal(body.rank, null);
   assert.equal(body.day, null);
+  const silent = { game_id: 'dailycintia', play_date: DAY, attempted: false, published: false };
+  assert.deepEqual(await call(`/horte?game=dailycintia&date=${DAY}`), [200, silent]);
   exec(`INSERT OR IGNORE INTO event_clears (device_id, game_id, play_date, cleared_at) VALUES ('${pc('h')}', 'dailycintia', '${DAY}', 'x')`);
 
   const [, player] = await call(`/player/${HORTE}`);
@@ -135,6 +177,9 @@ test('hidden day only: older wins and their badge stay, and the visible ones kee
   // It never enters the scoreboard (no fight), not even once visible.
   const [, marcador] = await call(`/marcador?date=${DAY}`);
   assert.equal(marcador.all_time.fights, 0);
+  exec('UPDATE horte_days SET published_at = \'x\'');
+  const [, visible] = await call(`/horte?game=dailycintia&date=${DAY}`);
+  assert.deepEqual([visible.attempted, visible.published, visible.result], [true, true, 'won']);
 }));
 
 test('publishing by hand: visible at once and counted once; better is stored and then frozen', () => scene(async ({ call, exec, query, at }) => {

@@ -24,6 +24,7 @@ test('fights, scoreboard, Horte, rename, transfer and cleanup never read a whole
     await call('/identity', { device_id: pc('r'), instagram: 'renamed' });
     const [, code] = await call('/identity/transfer/start', { device_id: pc('r') });
     assert.equal((await call('/identity/transfer/claim', { device_id: pc('new'), code: code.code }))[0], 200);
+    await call('/win', win('gone', 'ana', { attempt_id: 'try-gone-0000' }));
     await call(`/marcador?date=${DAY}`);
     clock.set(`${DAY}T23:30:00Z`);
     assert.equal((await call(`/horte?game=dailygold&date=${DAY}`))[1].published, true);
@@ -32,7 +33,7 @@ test('fights, scoreboard, Horte, rename, transfer and cleanup never read a whole
     const checked = [...new Set(sqlLog)].filter((sql) => fresh.test(sql));
     for (const wanted of [/DELETE FROM attempts WHERE \(game_id/, /UPDATE OR IGNORE attempts INDEXED BY uq_attempts_instagram SET instagram/,
       /UPDATE OR IGNORE attempts SET device_id/, /FROM attempts INDEXED BY uq_attempts_instagram/,
-      /INSERT INTO battle_counters/, /SELECT COUNT\(\*\) AS n FROM attempts/, /UPDATE horte_days SET settled_token/]) {
+      /INSERT INTO battle_counters/, /SELECT COUNT\(\*\) AS n FROM attempts/, /UPDATE horte_days SET settled_token/, /AND instagram = \?3 AND attempt_id = \?4/]) {
       assert.ok(checked.some((sql) => wanted.test(sql)), `captured: ${wanted}`);
     }
     for (const sql of checked) {

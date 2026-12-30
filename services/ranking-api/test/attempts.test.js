@@ -56,24 +56,27 @@ test('/attempt: shared secret and its own rate limit of 30 a minute', () => scen
 
 test('/attempt: check writes nothing and claims no @', () => scene(async ({ call, query }) => {
   const before = snapshot(query);
-  assert.deepEqual(await call('/attempt', fight('a', { check: true, instagram: 'ana' })), [200, { ok: true, check: true }]);
+  assert.deepEqual(await call('/attempt', fight('a', { check: true, instagram: 'ana' })), [200, { ok: true, check: true, instagram: 'ana' }]);
   assert.deepEqual(snapshot(query), before);
 
   await call('/attempt', fight('a', { instagram: 'ana' }));
   assert.deepEqual(await call('/attempt', fight('a', { check: true })), [200, { ok: true, check: true }], 'its own fight');
-  for (const body of [fight('a', { check: true, attempt_id: tryId('other') }), fight('b', { check: true, instagram: 'ana' })]) {
-    assert.deepEqual(await call('/attempt', body), [409, { error: 'already_played' }]);
-  }
+  assert.deepEqual(await call('/attempt', fight('a', { check: true, attempt_id: tryId('other') })), [409, { error: 'already_played' }]);
+  // Someone else's @ tells nothing: only the device is looked at.
+  assert.deepEqual(await call('/attempt', fight('b', { check: true, instagram: 'ana' })), [200, { ok: true, check: true, instagram: 'ana' }]);
   await call('/win', win('c', 'carla', { game_id: 'dailyred', attempt_id: undefined }));
-  for (const body of [fight('c', { check: true, game_id: 'dailyred' }), fight('d', { check: true, game_id: 'dailyred', instagram: 'carla' })]) {
-    assert.deepEqual(await call('/attempt', body), [409, { error: 'already_played' }]);
-  }
+  assert.deepEqual(await call('/attempt', fight('c', { check: true, game_id: 'dailyred' })), [409, { error: 'already_played' }]);
+  assert.equal((await call('/attempt', fight('d', { check: true, game_id: 'dailyred', instagram: 'carla' })))[0], 200);
+  // Its own @ does count, whatever is sent: carla's device is the only one that hears it.
+  await call('/identity', { device_id: pc('e'), instagram: 'eva' });
+  await call('/attempt', fight('e', { instagram: 'eva' }));
+  assert.deepEqual(await call('/attempt', fight('e', { check: true, attempt_id: tryId('x'), instagram: 'otra' })), [409, { error: 'already_played' }]);
 }));
 
 test('/attempt: one fight per device and per @, repeats count once', () => scene(async ({ call, query }) => {
-  assert.deepEqual(await call('/attempt', fight('a', { instagram: '@Ana' })), [201, { ok: true, already: false, ranked: true, counted: true }]);
+  assert.deepEqual(await call('/attempt', fight('a', { instagram: '@Ana' })), [201, { ok: true, already: false, ranked: true, counted: true, instagram: 'ana' }]);
   assert.deepEqual(await call('/attempt', fight('anon')), [201, { ok: true, already: false, ranked: false, counted: true }]);
-  assert.deepEqual(await call('/attempt', fight('a', { instagram: 'ana' })), [200, { ok: true, already: true, ranked: true, closed: false }]);
+  assert.deepEqual(await call('/attempt', fight('a', { instagram: 'ana' })), [200, { ok: true, already: true, ranked: true, closed: false, instagram: 'ana' }]);
   // Repeating an anonymous fight with an @ neither ranks it nor claims the @.
   assert.deepEqual(await call('/attempt', fight('anon', { instagram: 'nuevo' })), [200, { ok: true, already: true, ranked: false, closed: false }]);
   assert.equal(query(`SELECT COUNT(*) AS n FROM device_identities`)[0].n, 1);
@@ -190,6 +193,78 @@ test('day.fights counts finished fights only; /marcador also counts the ones lef
   assert.equal(marcador.games.dailygold.fights, 2);
 }));
 
+test('/attempt with a stale @ keeps the registered one and renames nothing', () => scene(async ({ call, query }) => {
+  // The rename went through but its answer was lost: the client still sends the old @.
+  await call('/identity', { device_id: pc('a'), instagram: 'ana' });
+  await call('/identity', { device_id: pc('a'), instagram: 'ana.dos' });
+  const [status, body] = await call('/attempt', fight('a', { instagram: 'ana' }));
+  assert.deepEqual([status, body.instagram, body.ranked], [201, 'ana.dos', true]);
+  assert.deepEqual(query('SELECT instagram FROM attempts'), [{ instagram: 'ana.dos' }]);
+  assert.deepEqual(query('SELECT instagram, renames_today FROM device_identities'), [{ instagram: 'ana.dos', renames_today: 1 }]);
+}));
+
+test('the @ moves to another PC mid-fight: the old one can still send its win, to the new owner', () => scene(async ({ call, query, at }) => {
+  await call('/attempt', fight('old', { instagram: 'ana' }));
+  const [, code] = await call('/identity/transfer/start', { device_id: pc('old') });
+  await call('/identity/transfer/claim', { device_id: pc('new'), code: code.code });
+  at('12:00:10');
+  const before = snapshot(query);
+  for (const extra of [{ attempt_id: tryId('wrong') }, { game_id: 'dailyred' }]) {
+    assert.deepEqual(await call('/win', win('old', 'ana', extra)), [409, { error: 'attempt_missing' }]);
+  }
+  assert.deepEqual(await call('/win', win('old', 'otra')), [409, { error: 'attempt_missing' }]);
+  assert.deepEqual(await call('/win', win('old', 'ana')), [409, { error: 'too_soon', retry_in: 20 }]);
+  assert.deepEqual(snapshot(query), before);
+
+  at('12:01:00');
+  const identity = query('SELECT * FROM device_identities');
+  const [status, body] = await call('/win', win('old', 'ana', { turns: 25 }));
+  assert.equal(status, 201, JSON.stringify(body));
+  assert.equal(body.rank, 1);
+  assert.deepEqual(query('SELECT instagram, device_id, verified FROM daily_wins'), [{ instagram: 'ana', device_id: pc('new'), verified: 1 }]);
+  assert.deepEqual(query('SELECT * FROM device_identities'), identity);
+  assert.ok(!JSON.stringify(body).includes('pc-new'));
+  const [again, retry] = await call('/win', win('old', 'ana'));
+  assert.deepEqual([again, retry.already, retry.day.wins], [200, true, 1]);
+  assert.equal(counters(query).wins, 1);
+}));
+
+test('a /win that looked for the win before it was saved is answered already, not closed', () => scene(async ({ call, at, DB }) => {
+  await call('/attempt', fight('a', { instagram: 'ana' }));
+  at('12:01:00');
+  assert.equal((await call('/win', win('a', 'ana')))[0], 201);
+  // The parallel request: its first look at daily_wins happened before that batch.
+  const prepare = DB.prepare;
+  let missed = false;
+  DB.prepare = (sql) => {
+    if (missed || !/SELECT id, instagram FROM daily_wins/.test(sql)) return prepare(sql);
+    missed = true;
+    return { bind: () => ({ first: () => null }) };
+  };
+  const [status, body] = await call('/win', win('a', 'ana'));
+  DB.prepare = prepare;
+  assert.ok(missed);
+  assert.deepEqual([status, body.already, body.rank], [200, true, 1], JSON.stringify(body));
+}));
+
+test('/marcador reads the open fights once a minute, whatever dates are asked', () => scene(async ({ call, sqlLog, at }) => {
+  await call('/attempt', fight('a'));
+  sqlLog.length = 0;
+  for (let d = 1; d <= 20; d += 1) {
+    const [status, body] = await call(`/marcador?date=2027-02-${String(d > 11 ? d - 11 : d).padStart(2, '0')}`);
+    assert.equal(status, 200);
+    assert.equal(body.all_time.fighting, 1);
+  }
+  for (let d = 1; d <= 20; d += 1) await call(`/marcador?date=2026-12-${String(d).padStart(2, '0')}`);
+  const reads = () => sqlLog.filter((sql) => /idx_attempts_open/.test(sql)).length;
+  assert.equal(reads(), 1);
+  assert.equal(sqlLog.filter((sql) => /FROM battle_counters/.test(sql) && /\?4/.test(sql)).length, 1, 'all-time once');
+  assert.equal((await call(`/marcador?date=${DAY}`))[1].games.dailygold.fighting, 1);
+  at('12:01:01');
+  await call(`/marcador?date=${DAY}`);
+  assert.equal(reads(), 2);
+}));
+
 test('/win: anonymous and closed fights are not ranked', () => scene(async ({ call, query, at }) => {
   await call('/attempt', fight('a'));
   const [status, body] = await call('/win', win('a', 'ana', { turns: 20 }));
@@ -277,9 +352,9 @@ test('an @ that fought today cannot be changed; setting the first one later can'
     error: 'handle_locked_today', renames_today: 0, renames_left: 2, instagram: 'ana',
   }]);
   assert.equal((await call('/identity', { device_id: pc('a'), instagram: 'ana' }))[0], 200, 'the same @ again');
-  // Also through /attempt and /win.
-  assert.equal((await call('/attempt', fight('a', { instagram: 'ana.dos', game_id: 'dailyred' })))[1].error, 'handle_locked_today');
-  assert.equal((await call('/win', win('a', 'ana.dos', { game_id: 'dailyred', attempt_id: undefined })))[1].error, 'handle_locked_today');
+  // Also through /win; /attempt never renames, it answers with the @ in use.
+  assert.equal((await call('/attempt', fight('a', { instagram: 'ana.dos', game_id: 'dailyred' })))[1].instagram, 'ana');
+  assert.equal((await call('/win', win('a', 'ana.dos', { game_id: 'dailysteven', attempt_id: undefined })))[1].error, 'handle_locked_today');
 
   // Fought without @ first: the first @ is free.
   await call('/attempt', fight('b'));
@@ -292,7 +367,7 @@ test('an @ that fought today cannot be changed; setting the first one later can'
   // 23:30 UTC is tomorrow in Spain: free again.
   at('23:30:00');
   assert.equal((await call('/identity', { device_id: pc('a'), instagram: 'ana.dos' }))[0], 200);
-  assert.equal(query(`SELECT COUNT(*) AS n FROM attempts WHERE instagram = 'ana.dos'`)[0].n, 1);
+  assert.equal(query(`SELECT COUNT(*) AS n FROM attempts WHERE instagram = 'ana.dos'`)[0].n, 2);
 }));
 
 test('a rename moves the recent fights, and the pending win follows the new @', () => scene(async ({ call, query, at }) => {
@@ -350,7 +425,7 @@ test('cap: with the day full only anonymous fights are left out', () => scene(as
   assert.deepEqual(await call('/attempt', fight('b')), [200, { ok: true, ranked: false, counted: false }]);
   assert.deepEqual(snapshot(query), before);
   assert.deepEqual(await call('/attempt', fight('a')), [200, { ok: true, already: true, ranked: false, closed: false }]);
-  assert.deepEqual(await call('/attempt', fight('c', { instagram: 'carla' })), [201, { ok: true, already: false, ranked: true, counted: true }]);
+  assert.deepEqual(await call('/attempt', fight('c', { instagram: 'carla' })), [201, { ok: true, already: false, ranked: true, counted: true, instagram: 'carla' }]);
   assert.equal((await call('/win', win('d', 'dani', { attempt_id: undefined })))[0], 201);
   at('12:01:00');
   assert.equal((await call('/win', win('c', 'carla')))[0], 201);

@@ -29,8 +29,11 @@ de los contadores leen de la fila *con ese token*. Si la petición se repite, no
 Mismas validaciones que `/win` (secreto, juego, fecha, semilla, dispositivo), más `invalid_mode` e
 `invalid_attempt` (`attempt_id`: `[A-Za-z0-9-]{8,64}`). Límite propio por IP: 30 por minuto.
 
-- `check: true`: no escribe nada ni reclama el @. 200 `{ ok, check: true }` o 409 `already_played`.
-- Con @: `claimIdentity` antes de guardar; sus errores salen como en `/win`.
+- `check: true`: no escribe nada ni reclama el @. 200 `{ ok, check: true }` o 409 `already_played`. Solo mira el @
+  si es el de la identidad de ese `device_id`; con cualquier otro, solo el dispositivo (no dice quién ha jugado).
+- Con @: si el dispositivo ya tiene identidad, **se usa la suya, no la enviada** (aquí nunca se renombra); si no,
+  `claimIdentity` antes de guardar, y sus errores salen como en `/win`. Las respuestas 200/201 a una petición con @
+  llevan `instagram` (el que vale) para que el cliente corrija el suyo.
 - Nuevo: 201 `{ ok, already: false, ranked: <hay @>, counted }`.
 - Mismo `attempt_id` del mismo dispositivo: 200 `{ ok, already: true, ranked, closed }`. Un intento anónimo no
   pasa a tener @ al repetirlo.
@@ -58,11 +61,13 @@ Admite además `rivals_down` y `attempt_id`. Orden:
 2. Intento diario del dispositivo:
    - no hay y no viene `attempt_id`: launcher antiguo, **se acepta como antes** (salvo `REQUIRE_ATTEMPT_FROM`,
      variable apagada: con fecha `AAAA-MM-DD`, desde ese `play_date` responde 409 `attempt_required`);
-   - no hay y viene `attempt_id`: 409 `attempt_missing`;
+   - no hay y viene `attempt_id`: si el intento de ese daily y día con el @ enviado tiene **ese mismo** `attempt_id`
+     (traspaso del @ a mitad de pelea), se usa: la victoria queda en el dispositivo que lo tiene ahora, sin reclamar
+     nada para el viejo. Si no, 409 `attempt_missing`;
    - viene un `attempt_id` distinto: 409 `already_played`;
    - hay intento y no viene `attempt_id` (el cliente lo perdió): se trata con ese intento, igual que si viniera;
    - anónimo: se cierra como ganado (cuenta en el marcador) y 409 `attempt_anonymous`, con `day`;
-   - ya cerrado: 409 `attempt_closed`;
+   - ya cerrado: 409 `attempt_closed` (si está en `won` con @ y la victoria ya está guardada, `already: true`);
    - abierto hace menos de 30 s: 409 `too_soon` con `retry_in` (segundos). **No cierra nada**: el cliente reintenta;
    - abierto: victoria con `verified = 1`, cierre y contadores en el mismo batch. El @ es el de la identidad de ese
      dispositivo (sigue a un cambio de nombre).
@@ -89,18 +94,19 @@ Las victorias sin intento no entran en el marcador.
 - `players` = victorias. `rivals` = derrotas + abandonos + sin resultado pasadas 2 h =
   `started − wins − (abiertos hace menos de 2 h)`. `fights = rivals + players`.
 - `fighting` = abiertos hace menos de 20 min. Se lee solo el tramo de 2 h del índice de abiertos.
-- Caché de 60 s (cabecera y memoria del Worker). Mientras el resultado de Horte está oculto, su combate no se suma.
+- Caché de 60 s (cabecera y memoria del Worker; abiertos e histórico se leen una vez para todas las fechas). Mientras el resultado de Horte está oculto, su combate no se suma.
 
 ## Horte (@elhortelanoo)
 
 Oculto mientras haya fila en `horte_days` sin `published_at` y `play_date >= hoy en Europe/Madrid`. Las victorias de
 antes de la 3.4.0 no tienen fila: nunca se ocultan. Oculto = fuera de `/ranking`, `/ranking/all` (victorias, racha,
 mejor marca, `first_ever`), `/player`, `/stats/*`, insignias, puestos de los demás, `/win` (también el suyo: `rank: null`)
-y `/marcador`. Al hacerse visible, su combate se suma una vez a los contadores.
+y `/marcador`. Su equipo del día no se apunta nunca en `day_teams`. Al hacerse visible, su combate se suma una vez a
+los contadores.
 
 `GET /horte?game=&date=` → `{ game_id, play_date, attempted, published }` y, solo publicado,
 `result, rivals_down, turns, alive_count, better`. `attempted` solo es cierto con el combate terminado (o abierto hace
-más de 2 h). `npm run admin:publicar-horte -- <juego> [--local|--remote] [--confirm <juego>]`: local por defecto.
+más de 2 h); una victoria de launcher antiguo (sin intento) no lo pone cierto hasta que es visible. `npm run admin:publicar-horte -- <juego> [--local|--remote] [--confirm <juego>]`: local por defecto.
 
 `better`: gana quien venció; entre ganadores, menos turnos; entre perdedores, más rivales tumbados y, si empatan, más turnos.
 

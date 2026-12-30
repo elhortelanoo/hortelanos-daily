@@ -14,7 +14,7 @@ import {
 } from './http.js';
 import {
   ATTEMPT_ID_RE, closeStatements, dayStats, foughtToday, handleAttempt, handleAttemptFinish, readAttempt, readClose,
-  renameAttemptsStatement, transferAttemptsStatements,
+  readMovedAttempt, renameAttemptsStatement, transferAttemptsStatements,
 } from './attempts.js';
 import { handleMarcador } from './marcador.js';
 import { HORTE_HANDLE, handleHorte, hiddenHorteDays, notHidden } from './horte.js';
@@ -508,10 +508,43 @@ async function handleWin(request, env, ctx) {
       );
     }
 
-    const fight = await readAttempt(env.DB, gameId, playDate, 'daily', deviceId);
+    // The device the win is saved under: this one, unless the @ moved to another PC mid-fight.
+    let owner = deviceId;
+    let fight = await readAttempt(env.DB, gameId, playDate, 'daily', deviceId);
+    if (!fight && attemptId) {
+      // The fight went with the @; only its own attempt_id finds it.
+      const moved = await readMovedAttempt(env.DB, gameId, playDate, instagram, attemptId);
+      if (moved) {
+        fight = moved;
+        owner = moved.device_id;
+      }
+    }
+    /** `already` answer for the win a parallel or earlier request saved; null if there is none. */
+    const answerSaved = async () => {
+      const saved = await env.DB.prepare(
+        `SELECT instagram FROM daily_wins WHERE game_id = ?1 AND play_date = ?2 AND device_id = ?3`,
+      )
+        .bind(gameId, playDate, owner)
+        .first();
+      if (!saved) return null;
+      const entries = await listEntries(env.DB, gameId, playDate);
+      const rank = entries.findIndex((e) => e.instagram === saved.instagram) + 1;
+      return json(
+        {
+          ok: true,
+          already: true,
+          rank: rank || null,
+          entries,
+          count: entries.length,
+          day: saved.instagram === HORTE_HANDLE ? null : await dayStats(env.DB, gameId, playDate, 'daily'),
+        },
+        200,
+        { 'cache-control': 'no-store' },
+      );
+    };
     // Without `attempt_id` (the client lost it) the win belongs to the device's fight anyway.
     const close = fight && {
-      gameId, playDate, mode: 'daily', deviceId, attemptId: fight.attempt_id, result: 'won', turns, rivalsDown,
+      gameId, playDate, mode: 'daily', deviceId: owner, attemptId: fight.attempt_id, result: 'won', turns, rivalsDown,
       aliveCount, token: newId(),
     };
     if (!fight) {
@@ -533,15 +566,21 @@ async function handleWin(request, env, ctx) {
         if (result !== 'won') return fail('attempt_closed', 409);
         return fail('attempt_anonymous', 409, { day: await dayStats(env.DB, gameId, playDate, 'daily', cutStreak) });
       }
-      if (fight.result !== null) return fail('attempt_closed', 409);
+      // Closed as won: the win may have been saved after the look at daily_wins above.
+      if (fight.result !== null) {
+        return (fight.result === 'won' && (await answerSaved())) || fail('attempt_closed', 409);
+      }
       const wait = fight.opened_at + MIN_FIGHT_MS - Date.now();
       if (wait > 0) return fail('too_soon', 409, { retry_in: Math.ceil(wait / 1000) });
     }
 
     // With a fight, the @ is the device's current one (it follows a rename), whatever was sent.
-    const own = fight
-      ? await env.DB.prepare(`SELECT instagram FROM device_identities WHERE device_id = ?1`).bind(deviceId).first()
-      : null;
+    // A moved fight already carries the @ of its new PC: nothing to claim for this one.
+    let own = null;
+    if (fight && owner !== deviceId) own = fight;
+    else if (fight) {
+      own = await env.DB.prepare(`SELECT instagram FROM device_identities WHERE device_id = ?1`).bind(deviceId).first();
+    }
     const handle = own?.instagram || instagram;
     if (!own) {
       const identity = await claimIdentity(env.DB, {
@@ -570,14 +609,14 @@ async function handleWin(request, env, ctx) {
       .bind(gameId, playDate, handle)
       .first();
 
-    if (existingIg && existingIg.device_id !== deviceId) {
+    if (existingIg && existingIg.device_id !== owner) {
       return json({ error: 'instagram_taken' }, 409, { 'cache-control': 'no-store' });
     }
 
     const wonAt = new Date().toISOString();
     const id = newId();
 
-    const row = [id, gameId, playDate, seed, handle, deviceId, wonAt, aliveCount, turns, rivalVariant];
+    const row = [id, gameId, playDate, seed, handle, owner, wonAt, aliveCount, turns, rivalVariant];
     // With a fight, every statement only acts if THIS request closed it.
     const ifClosed = `EXISTS (SELECT 1 FROM attempts WHERE game_id = ?2 AND play_date = ?3 AND mode = 'daily'
          AND device_id = ?6 AND close_token = ?11)`;
@@ -603,11 +642,11 @@ async function handleWin(request, env, ctx) {
             `INSERT OR IGNORE INTO event_clears (device_id, game_id, play_date, cleared_at)
              SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM attempts WHERE game_id = ?2 AND play_date = ?3
                AND mode = 'daily' AND device_id = ?1 AND close_token = ?5)`,
-          ).bind(deviceId, gameId, playDate, wonAt, close.token)
+          ).bind(owner, gameId, playDate, wonAt, close.token)
           : env.DB.prepare(
             `INSERT OR IGNORE INTO event_clears (device_id, game_id, play_date, cleared_at)
              VALUES (?1, ?2, ?3, ?4)`,
-          ).bind(deviceId, gameId, playDate, wonAt),
+          ).bind(owner, gameId, playDate, wonAt),
       );
     }
 
@@ -616,26 +655,7 @@ async function handleWin(request, env, ctx) {
       const done = readClose(await env.DB.batch(closeStatements(env.DB, close, statements)), statements.length, 'won');
       if (!done.closed) {
         // A parallel request closed it first: answer what it left.
-        const saved = await env.DB.prepare(
-          `SELECT instagram FROM daily_wins WHERE game_id = ?1 AND play_date = ?2 AND device_id = ?3`,
-        )
-          .bind(gameId, playDate, deviceId)
-          .first();
-        if (!saved) return fail('attempt_closed', 409);
-        const entries = await listEntries(env.DB, gameId, playDate);
-        const rank = entries.findIndex((e) => e.instagram === saved.instagram) + 1;
-        return json(
-          {
-            ok: true,
-            already: true,
-            rank: rank || null,
-            entries,
-            count: entries.length,
-            day: saved.instagram === HORTE_HANDLE ? null : await dayStats(env.DB, gameId, playDate, 'daily'),
-          },
-          200,
-          { 'cache-control': 'no-store' },
-        );
+        return (await answerSaved()) || fail('attempt_closed', 409);
       }
       cutStreak = done.cutStreak;
     } else {
@@ -659,7 +679,8 @@ async function handleWin(request, env, ctx) {
     // so retries (the `already` branches above) cannot notify twice.
     if (eventCleared) notifyOwner(env, ctx, { instagram: handle, gameId, playDate, wonAt });
     // Only brand-new wins report the day's team, so retries cannot inflate `reports`.
-    if (team) await reportDayTeam(env.DB, { gameId, playDate, team });
+    // Never Horte's: a day's team showing up (or weighing more) would tell he won it.
+    if (team && handle !== HORTE_HANDLE) await reportDayTeam(env.DB, { gameId, playDate, team });
 
     const entries = await listEntries(env.DB, gameId, playDate);
     const rank = entries.findIndex((e) => e.instagram === handle) + 1;
@@ -1347,9 +1368,6 @@ async function handleStatsPokemon(request, env) {
 
   try {
     const hidden = await hiddenHorteDays(env.DB);
-    // A hidden day nobody else won must not show up just because its team was reported.
-    const secret = hidden.filter((d) => d.game_id === gameId).map((d) => `'${d.play_date}'`).join(', ');
-    const skipDays = secret ? ` AND NOT (r.play_date IN (${secret}) AND COALESCE(w.n, 0) = 0)` : '';
     const { results } = await env.DB.prepare(
       `WITH ranked AS (
          SELECT play_date, species,
@@ -1362,7 +1380,7 @@ async function handleStatsPokemon(request, env) {
        )
        SELECT r.play_date AS play_date, r.species AS species, COALESCE(w.n, 0) AS wins
        FROM ranked r LEFT JOIN wins w ON w.play_date = r.play_date
-       WHERE r.rn = 1${skipDays}
+       WHERE r.rn = 1
        ORDER BY r.play_date DESC`,
     )
       .bind(gameId, date)

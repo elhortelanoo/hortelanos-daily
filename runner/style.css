@@ -1114,7 +1114,7 @@ kbd {
   .app:is([data-state="loading"], [data-state="playing"]) .console {
     position: relative;
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr); /* juego, avisos (si hay) y mando */
     height: 100vh;
     height: 100dvh;
     margin: 0;
@@ -1140,7 +1140,7 @@ kbd {
 
   /* Foto fija del campamento detrás del mando, oscurecida. */
   .app:is([data-state="loading"], [data-state="playing"]) .pad-scene {
-    grid-area: 2 / 1;
+    grid-area: 3 / 1;
     display: block;
     width: 100%;
     height: 100%;
@@ -1154,7 +1154,7 @@ kbd {
   .app[data-state="playing"] .pad {
     --dp: min(204px, 41.5vw);
     --btn: min(92px, 20vw);
-    grid-area: 2 / 1;
+    grid-area: 3 / 1;
     position: relative;
     display: grid;
     align-content: space-evenly;
@@ -1165,6 +1165,26 @@ kbd {
   .face { gap: 12px; }
   .meta { gap: 18px; }
   .pad-pill { min-width: 112px; min-height: 48px; }
+
+  /* Los avisos ocupan su propia fila: no tapan ni el juego ni el mando. */
+  .app .float-notes { position: static; width: auto; transform: none; gap: 6px; }
+  .app:is([data-state="loading"], [data-state="playing"]) .float-notes { grid-area: 2 / 1; }
+  .float-notes:has(> :not([hidden])) { padding: 8px 12px 0; }
+  .float-notes .slow-note { padding: 4px 4px 4px 10px; font-size: 13px; line-height: 1.3; }
+}
+
+/* Móvil vertical muy bajo (con la barra del navegador): mientras hay aviso el mando se compacta, y los
+   dos avisos salen de uno en uno (el de x2 aparece al cerrar el otro). */
+@media (pointer: coarse) and (orientation: portrait) and (max-height: 620px) {
+  .float-notes > #net-note:not([hidden]) ~ #speed-note { display: none !important; }
+  .app[data-state="playing"] .console:has(.float-notes > :not([hidden])) .pad {
+    --dp: min(132px, 36vw);
+    --btn: min(68px, 17vw);
+    gap: 6px 8px;
+    padding-top: 4px;
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+  }
+  .app .console:has(.float-notes > :not([hidden])) .pad-pill { min-height: 40px; }
 }
 
 /* Aviso de lentitud: va sobre la consola, nunca encima del juego. */
@@ -1198,8 +1218,13 @@ kbd {
   .slow-note { margin: 0 0 8px; }
 }
 
-/* El aviso de x2 flota: en pantalla completa solo se ve lo que está dentro de la consola. */
-.speed-note {
+/* Los avisos de la partida (x2 y sin red) flotan apilados: en pantalla completa solo se ve lo que
+   está dentro de la consola. El hueco que no ocupa ninguno deja pasar los toques. */
+.float-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
   position: fixed;
   z-index: 120;
   left: 50%;
@@ -1208,11 +1233,7 @@ kbd {
   margin: 0;
   transform: translateX(-50%);
 }
-
-/* En vertical, en la franja libre entre el juego y el mando. */
-@media (pointer: coarse) and (orientation: portrait) {
-  .speed-note { top: 50%; bottom: auto; margin: 0; transform: translate(-50%, -50%); }
-}
+.float-notes .slow-note { margin: 0; pointer-events: auto; }
 
 /* Pantalla completa simulada (iPhone): la consola ocupa toda la pantalla. */
 html.fs-lock, html.fs-lock body { overflow: hidden; }
@@ -1339,7 +1360,9 @@ html.fs-lock, html.fs-lock body { overflow: hidden; }
   .pad-pill[data-button="start"] { right: max(20px, calc(env(safe-area-inset-right) + 8px)); }
 
   .slow-note { margin: 0; border-radius: 0; }
-  .speed-note { top: max(6px, env(safe-area-inset-top)); bottom: auto; width: min(60vw, 420px); border-radius: 10px; }
+  /* Arriba y entre la flecha de volver y los botones: no pisa ningún control. */
+  .float-notes { top: max(6px, env(safe-area-inset-top)); bottom: auto; width: min(420px, max(220px, calc(100vw - 340px))); gap: 6px; }
+  .float-notes .slow-note { padding: 4px 4px 4px 10px; border-radius: 10px; font-size: 13px; line-height: 1.3; }
   .panels, .footer { margin-left: var(--gutter); margin-right: var(--gutter); }
 
   .console:fullscreen { display: block; padding: 0; }
@@ -1531,6 +1554,12 @@ html.fs-lock, html.fs-lock body { overflow: hidden; }
 .versus-dialog { padding: 12px; }
 .versus-dialog .exit-dialog-actions { margin-top: 10px; }
 
+/* A pantalla completa en el ordenador, los avisos de la partida van arriba: abajo está el texto del combate. */
+@media (pointer: fine) {
+  .console:fullscreen .float-notes { top: 6px; bottom: auto; }
+  .console:fullscreen .float-notes .slow-note { padding: 4px 4px 4px 10px; font-size: 13px; line-height: 1.3; }
+}
+
 /* A pantalla completa en el ordenador, la nota flota abajo. */
 @media (pointer: fine) {
   .console:fullscreen .rank-note {
@@ -1549,7 +1578,7 @@ html.fs-lock, html.fs-lock body { overflow: hidden; }
 @media (pointer: coarse) and (orientation: portrait) {
   .app:is([data-state="loading"], [data-state="playing"]) .rank-note {
     position: relative;
-    grid-area: 2 / 1;
+    grid-area: 3 / 1;
     align-self: start;
     z-index: 5;
     margin: 8px 12px 0;

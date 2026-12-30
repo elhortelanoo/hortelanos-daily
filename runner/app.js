@@ -10,7 +10,7 @@ import { gameFileUrls, loadGameFiles } from './game-files.js';
 import { onFirstFrame } from './first-frame.js';
 import { createOrderTip } from './order-tip.js';
 import { registerServiceWorker } from '../shared/sw-register.js';
-import { OFFLINE_NOTE, showOfflineNote } from './offline-note.js';
+import { OFFLINE_NOTE, netNoteKey, showOfflineNote } from './offline-note.js';
 import { downloadedKey, formatMegabytes, measureDownload, needsDownloadNote } from './download-size.js';
 import { getProtocolAdapter } from './protocols/index.js';
 import { DEFAULT_MODE, MODE_DAILY, MODE_LLORON, modeMatches, resolveModes } from './game-mode.js';
@@ -64,6 +64,7 @@ const ui = {
   sound: $('sound'),
   speed: $('speed'),
   speedNote: $('speed-note'),
+  netNote: $('net-note'),
   soundControl: document.querySelector('.sound-control'),
   volumePanel: $('volume-panel'),
   volume: $('volume'),
@@ -315,6 +316,7 @@ function setState(state) {
   showArchiveLock();
   if (state === 'loading') paintPadScene();
   updateCamp();
+  updateNetNote();
   ui.sound.disabled = !playing;
   if (ui.volume) ui.volume.disabled = !playing;
   ui.fullscreen.disabled = !playing || !canFullscreen();
@@ -591,6 +593,22 @@ async function probeOnline() {
 }
 window.addEventListener('online', updateOfflineNote);
 window.addEventListener('offline', updateOfflineNote);
+
+// Sin red a media partida del daily: aviso propio en la consola (el de la portada no se ve jugando).
+function updateNetNote() {
+  const key = netNoteKey({
+    playing: app.dataset.state === 'playing',
+    online: navigator.onLine,
+    practice: Boolean(practiceSeed) || simulating,
+    daily: runMode === MODE_DAILY,
+    ...(app.dataset.state === 'playing' ? ranking.intent(runDate, runMode) : {}),
+  });
+  ui.netNote.hidden = !key;
+  if (key) $('net-note-text').textContent = t(key);
+}
+window.addEventListener('online', updateNetNote);
+window.addEventListener('offline', updateNetNote);
+onClick($('net-note-close'), () => { ui.netNote.hidden = true; });
 
 // Táctil, primera vez en este dispositivo: el peso de la descarga se dice antes de pulsar «Jugar».
 let downloadNoteToken = 0;

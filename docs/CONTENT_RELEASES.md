@@ -69,7 +69,7 @@ Al ganar, el historial guarda los turnos del combate y los PS de cada Pokémon (
 El historial guarda qué equipo de CINTIA o qué compañero de STEVEN tocó cada día (`rival: { v }`), y la tarjeta y el Hall of Fame lo usarán como sello. Se reconoce por el **equipo entero** del rival leído de la RAM, comparado con una tabla por ROM en `runner/legacy/rival-variants.js` (`RIVAL_VARIANTS_BY_ROM`, clave: SHA-256 de `archive/symbols.json`).
 
 - **Con cada pack nuevo de Cintia o Steven** (cambie o no `dailymax_rivals.party`), hay que añadir su entrada a la tabla con las especies de cada variante, o el pack puede traerlas en su `symbols.json` como `rivalVariants: [{ "id": "dp", "species": [442, …] }]`. Sin entrada, esos días se guardan sin variante (sin sello), y no se puede recuperar después. Para que la variante se **dibuje**, su entrada de `RIVAL_VARIANTS_BY_ROM` lleva además `stamp` (`{ species }` con el sprite frontal, o `{ trainers: [...] }` con imágenes de `runner/sprites/trainers/`); las variantes declaradas solo en `symbols.json` se guardan pero no se dibujan.
-- **Comprobarlo jugando** cada variante (práctica con `?seed=` de una fecha que la elija, con `npm run serve`): el equipo leído debe coincidir con la tabla.
+- **Comprobarlo jugando** cada variante (práctica con `?seed=` de una fecha que la elija): el equipo leído debe coincidir con la tabla.
 - **Un daily nuevo con variantes** declara su tabla igual; uno sin variantes no necesita nada.
 
 ## Comprobar que el launcher conoce la ROM de un pack

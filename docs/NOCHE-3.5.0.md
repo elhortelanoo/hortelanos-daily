@@ -26,7 +26,6 @@ Parte 1: `ranking-y-comunidad` (y `movil-350` para los fallos de móvil). Parte 
 - Combate a medias: el azar de las cuatro ROM avanza en cada fotograma y pulsar A acelera el texto. Guardar solo la partida dejaría repetir la
   suerte; se guardan también las pulsaciones y se reproducen al volver.
 - Equipos pasados: «ayer» es el de España o el del aparato, el que vaya más atrasado. En España no cambia nada.
-- Las prácticas de cualquier día siguen funcionando con `npm run serve`.
 
 ## Sin probar
 - Móviles reales (iPhone, Android), Safari y Firefox, y quedarse sin batería de verdad.

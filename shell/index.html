@@ -27,6 +27,7 @@
   <meta name="color-scheme" content="dark">
   <link rel="icon" href="assets/pokeball.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../shared/lang-switch.css">
+  <link rel="stylesheet" href="../shared/versus.css">
   <link rel="stylesheet" href="style.css">
   <script>
     // If ES modules fail (e.g. portable zip missing shared/), surface it instead of a dead boot hint.
@@ -213,7 +214,7 @@
           <div id="ig-onboard-preview" aria-live="polite"></div>
           <p class="ig-onboard-status" id="ig-onboard-status" role="status"></p>
           <div class="ig-onboard-actions">
-            <button type="button" class="ig-onboard-primary" id="ig-onboard-save" data-i18n="shell.igGuardarJugar">Guardar y jugar</button>
+            <button type="button" class="ig-onboard-primary" id="ig-onboard-save" data-i18n="shell.igGuardar">Guardar</button>
             <button type="button" class="ig-onboard-secondary" id="ig-onboard-back" data-i18n="shell.volver">Volver</button>
           </div>
         </div>
@@ -224,11 +225,11 @@
         </header>
         <div class="help-modal-body">
           <p class="ig-onboard-copy" data-i18n="shell.igSinArroba">
-            Sin @ no saldrás en el ranking del día aunque ganes. Puedes unirte más tarde desde el launcher.
+            Sin @ no saldrás en el ranking del día aunque ganes. Si lo pones después de pelear, la victoria de hoy no cuenta.
           </p>
           <div class="ig-onboard-actions">
             <button type="button" class="ig-onboard-primary" id="ig-onboard-retry" data-i18n="shell.igVale">Vale, pongo mi @</button>
-            <button type="button" class="ig-onboard-secondary" id="ig-onboard-skip" data-i18n="shell.igSinRanking">Jugar sin ranking</button>
+            <button type="button" class="ig-onboard-secondary" id="ig-onboard-skip" data-i18n="shell.igSinRanking">Seguir sin @</button>
           </div>
         </div>
       </div>
@@ -342,6 +343,16 @@
     </div>
   </dialog>
 
+  <dialog class="help-modal ig-onboard-modal marcador-modal" id="marcador-modal" aria-labelledby="marcador-title">
+    <div class="help-modal-card ig-onboard-card marcador-card">
+      <header class="help-modal-head">
+        <h2 id="marcador-title" data-i18n="marcador.titulo">Marcador</h2>
+        <button type="button" class="help-modal-close" id="marcador-close" aria-label="Cerrar" data-i18n-attr="aria-label:shell.cerrar">×</button>
+      </header>
+      <div class="help-modal-body marcador-body" id="marcador-body" role="region" aria-labelledby="marcador-title" tabindex="0"></div>
+    </div>
+  </dialog>
+
   <dialog class="help-modal ig-onboard-modal identity-help-modal" id="identity-help-modal" aria-labelledby="identity-help-title">
     <div class="help-modal-card ig-onboard-card identity-help-card">
       <header class="help-modal-head">
@@ -349,7 +360,13 @@
         <button type="button" class="help-modal-close" id="identity-help-close" aria-label="Cerrar" data-i18n-attr="aria-label:shell.cerrar">×</button>
       </header>
       <div class="help-modal-body identity-help-body" id="identity-help-body" role="region" aria-labelledby="identity-help-title" tabindex="0">
-        <p data-i18n="shell.ayudaIntro">Aquí no hay cuentas ni contraseñas. Todo se guarda en el navegador donde juegas. Si entras desde otro sitio, el juego no sabe que eres tú.</p>
+        <p data-i18n="shell.ayudaIntro">Aquí no hay cuentas ni contraseñas. Tu progreso se guarda en el navegador donde juegas. Si entras desde otro sitio, el juego no sabe que eres tú.</p>
+        <h3 data-i18n="marcador.ayudaPeleaTitulo">El @, antes de pelear</h3>
+        <ul>
+          <li data-i18n="marcador.ayudaPelea1">Pon tu @ antes de pelear. Si lo pones después, la victoria de hoy no cuenta en el ranking.</li>
+          <li data-i18n="marcador.ayudaPelea2">Hay un intento por @, daily y día.</li>
+          <li data-i18n="marcador.ayudaPelea3">Si ya has peleado, no puedes cambiar de @ hasta mañana.</li>
+        </ul>
         <h3 data-i18n="shell.ayudaPideTitulo">Me pide el @ y ya lo puse</h3>
         <p data-i18n="shell.ayudaPide">Estás entrando desde un sitio distinto. Vuelve al de la primera vez y ahí estará. Tus victorias siguen en el ranking. No pongas otro @: pulsa «Ahora no».</p>
         <h3 data-i18n="shell.ayudaSitioTitulo">Qué cuenta como otro sitio</h3>
@@ -370,6 +387,8 @@
         <h3 data-i18n="shell.ayudaLlevarTitulo">Cómo llevarlo a otro sitio</h3>
         <p data-i18n="shell.ayudaLlevar">Pulsa Exportar donde juegas ahora e Importar en el sitio nuevo. Pasa el historial, el Hall of Fame, la Pokédex, los logros y las estadísticas de cada daily. No exportes con un combate a medias: en el sitio nuevo contaría como derrota por abandono. El @ no se pasa con el archivo: va con un código.</p>
         <p data-i18n="shell.ayudaCodigo">Pulsa «Pasar mi @» donde lo tienes y «Tengo un código» en el sitio nuevo, antes de poner ningún @ allí. El código dura 10 minutos y vale una sola vez. Al usarlo, el sitio de antes deja de tener el @.</p>
+        <h3 data-i18n="marcador.ayudaDatosTitulo">Qué se guarda para contar los combates</h3>
+        <p data-i18n="marcador.ayudaDatos">El daily, el día, el modo, el resultado, los turnos, los rivales tumbados y los Pokémon en pie, junto a un código de este navegador y tu @ si lo has puesto. El detalle se borra a los pocos días (cuando pasan de 8) y quedan solo los totales. No se guarda la IP.</p>
         <h3 data-i18n="shell.ayudaPerdidoTitulo">¿Ya no puedes entrar al sitio de antes?</h3>
         <p data-i18n="shell.ayudaPerdido">Escríbeme por Instagram desde esa misma cuenta y te doy un código para recuperar tu @.</p>
         <a class="ig-onboard-primary identity-help-dm" id="identity-help-dm" target="_blank" rel="noopener noreferrer" data-i18n="shell.escribirHortelano">Escribir a Hortelano</a>
@@ -491,7 +510,13 @@
         </header>
 
         <div class="select-stage">
-          <p class="tagline" data-i18n="shell.tagline">Todos los play-daily en un solo sitio.</p>
+          <!-- La tira del marcador ocupa el hueco de la frase sin mover nada (shell/marcador-ui.js). -->
+          <div class="tagline-slot">
+            <p class="tagline" data-i18n="shell.tagline">Todos los play-daily en un solo sitio.</p>
+            <button type="button" class="marcador-strip" id="marcador-strip" hidden aria-haspopup="dialog" aria-controls="marcador-modal">
+              <span id="marcador-strip-text"></span><span class="marcador-strip-more" aria-hidden="true">›</span>
+            </button>
+          </div>
           <article class="select-display" id="select-display" aria-live="polite">
             <div class="display-scene" id="display-scene" aria-hidden="true"></div>
             <div class="display-info">

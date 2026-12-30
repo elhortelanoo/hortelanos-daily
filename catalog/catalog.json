@@ -15,7 +15,7 @@
       "name": "Daily Gold",
       "boss": "GOLD",
       "blurb": "Un combate al d\u00eda contra GOLD.",
-      "contentVersion": "0.2.0",
+      "contentVersion": "0.2.1",
       "protocolId": "dailymax-conf-v1+status-v1",
       "packPath": "games/dailygold",
       "menu": {

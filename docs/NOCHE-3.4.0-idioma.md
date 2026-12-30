@@ -11,7 +11,10 @@ PR del lanzador: #55 (destino `version-3.4.0`). PR de las rooms: hortelanos-room
 - IA de Red (1560 situaciones) y Gold (4392): iguales al original. Cintia: 400 equipos sin problemas y 70 de 70 pruebas de mecánicas.
 - Restos de español: buscadas en cada ROM inglesa todas las cadenas de las tablas del castellano; ninguna aparece.
 - El aviso «In some games, battle text is only in Spanish» sale solo si algún daily no trae ROM inglesa.
+- Menús de antes del combate, menús del combate, ficha y los estados (SLP, PSN, BRN, FRZ, PAR, FNT) vistos en inglés en las cuatro.
+- Packs preparados en local, sin publicar, con la ROM española idéntica a la publicada y `verify-pack` en verde: Red 0.3.1, Gold 0.2.1, Steven 0.1.15 y Cintia 0.1.8.
+- App de escritorio (compilada aparte, con otro identificador): arranca, pide la ROM inglesa y conserva el intento al recargar y al cambiar de idioma.
 
 ## Pendiente
-- Partidas enteras en el navegador (daily y Chill, ganar y perder), sin conexión, móvil simulado y escritorio.
-- Packs de ensayo definitivos y orden de publicación.
+- Acabar la tanda de partidas enteras: Chill, sin conexión en móvil simulado, y días jugados en un idioma vistos en el otro.
+- CI de las rooms.

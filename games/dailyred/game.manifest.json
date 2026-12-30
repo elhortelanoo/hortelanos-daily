@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "dailyred",
   "name": "Daily Red",
-  "contentVersion": "0.3.0",
+  "contentVersion": "0.3.1",
   "modes": [
     "daily",
     "lloron"
@@ -33,7 +33,7 @@
     "family": "hol-expansion",
     "gen": 3,
     "base": "8fb02c6f",
-    "rooms": "6f1444170a68"
+    "rooms": "500ba8e9d287"
   },
   "battle": {
     "turnCountOffset": 21,
@@ -51,6 +51,12 @@
     },
     "gen": 3,
     "legendaryOdds": 8
+  },
+  "locales": {
+    "en": {
+      "rom": "rom/dailymaximo-en.gba.gz",
+      "symbols": "archive/symbols-en.json"
+    }
   },
   "compat": {
     "minLauncherVersion": "3.2.1",

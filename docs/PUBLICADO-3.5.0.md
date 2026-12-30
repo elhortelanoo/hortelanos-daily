@@ -44,3 +44,7 @@ OK de Javier a las 18:41 para el servidor y la web. El launcher no se publica to
 - 19:36 · Primer ensayo de la actualización: no empezó. Era la prueba: la app pregunta a GitHub por la última versión y el borrador no se ve. Con esa respuesta simulada también:
 - 19:39 · Portable 3.4.0 → 3.5.0 con el ZIP del borrador y datos aparte: bien. Historial, estadísticas y @ idénticos.
 - 19:38 · Los cuatro dailies arrancan en español e inglés con el ZIP del borrador, sin red.
+- 19:51 · Combate a medias en la app del borrador, sin red: Red y Steven en español, Gold y Cintia en inglés. Matada 4 veces por combate; al volver, mismo intento y todos los fotogramas comparados idénticos. Los cuatro combates, terminados y bien guardados.
+- 19:51 · Publicada como última versión (release 504337625, una sola). `latest.json` y `portable.json` públicos iguales a los comprobados; las 8 descargas responden.
+- 19:52 · Repetido con el exe 3.4.0 oficial, sin tocar, contra GitHub: se actualiza sola a la 3.5.0, con historial, estadísticas y @ idénticos.
+- Sin probar: Mac, Linux, los instaladores y su actualización, y móviles reales.

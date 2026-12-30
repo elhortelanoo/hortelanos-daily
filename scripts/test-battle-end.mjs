@@ -226,8 +226,9 @@ for (const manifest of manifests) {
 
   await test(`[${game}] resumen: el contador que no cuadra con los PS rivales deja rivals en null`, () => {
     assert.equal(fight(memory({ hps: DEAD, faint: 6, rivals: 4, down: 3 }), false).rivals, null);
-    assert.equal(fight(memory({ hps: DEAD, faint: 6, rivals: 4, parties: rivalRegions(manifest, 4).map(([a]) => [a, new Uint8Array(600)]) }), false).rivals, null, 'equipos rivales borrados');
-    assert.equal(fight(memory({ hps: DEAD, faint: 6, rivals: 4, parties: [] }), false).rivals, null, 'ilegibles');
+    assert.equal(fight(memory({ hps: DEAD, faint: 6, rivals: 4, parties: rivalRegions(manifest, 4).map(([a]) => [a, new Uint8Array(600)]) }), false).rivals, 4, 'equipos rivales ya borrados: vale el contador');
+    assert.equal(fight(memory({ hps: DEAD, faint: 6, rivals: 4, parties: [] }), false).rivals, 4, 'ilegibles: vale el contador');
+    assert.equal(fight(memory({ hps: DEAD, faint: 6, rivals: 7, parties: [] }), false).rivals, null, 'más de los que lleva');
     assert.equal(fight(memory({ rivals: 5 }), true).rivals, null, 'ganar sin tumbarlos a todos no puede ser');
   });
 

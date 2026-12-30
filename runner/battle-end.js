@@ -2,8 +2,8 @@
 // - Victorias: turnos y PS de cada Pokémon (history.js, campo `final`), que salen en la tarjeta
 //   (share-card.js). Ver docs/PLAN-HISTORIAL.md, sección 12.
 // - Victorias y derrotas en combate: turnos, vivos propios y rivales tumbados (campo `fight`).
-//   Los tumbados son gBattleResults.opponentFaintCounter (byte 1), contrastado con los PS de los
-//   equipos rivales en gParties. Solo en los juegos de RIVALS_BY_GAME, comprobados con combates
+//   Los tumbados son gBattleResults.opponentFaintCounter (byte 1); si los equipos rivales siguen en
+//   gParties, se contrasta con sus PS. Solo en los juegos de RIVALS_BY_GAME, comprobados con combates
 //   reales (scripts/verify-battle-end.mjs); en los demás quedan en null.
 //
 // - PS: gPlayerParty (símbolo de todos los packs). En el struct Pokemon de 100 bytes, sin cifrar:
@@ -149,16 +149,16 @@ function readRivalParties(mem, parties) {
   return { size: mons.size, fainted: [...mons.values()].filter((m) => m.hp === 0).length };
 }
 
-// Contador de tumbados, solo si los equipos rivales dicen lo mismo.
+// Contador de tumbados. Al acabar, el juego borra los equipos rivales (visto en combates reales), así
+// que casi siempre queda solo el contador, que durante el combate coincide con los rivales a 0 PS.
+// Si aún están enteros, tienen que decir lo mismo.
 function rivalsDown(mem, rivals, counter) {
-  if (!rivals) return null;
+  if (!rivals || rivals.total === null || counter > rivals.total) return null;
   try {
     const { size, fainted } = readRivalParties(mem, rivals.parties);
-    if (rivals.total !== null && size !== rivals.total) return null;
-    return size > 0 && fainted === counter ? counter : null;
-  } catch {
-    return null;
-  }
+    if (size === rivals.total ? fainted !== counter : fainted > counter) return null;
+  } catch { /* sin equipos rivales que mirar: queda el contador */ }
+  return counter;
 }
 
 /**

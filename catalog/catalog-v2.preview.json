@@ -57,7 +57,7 @@
       "name": "Daily Steven",
       "boss": "STEVEN",
       "blurb": "Un combate doble al d\u00eda contra STEVEN y su compa\u00f1ero.",
-      "contentVersion": "0.1.14",
+      "contentVersion": "0.1.15",
       "protocolId": "dailymax-conf-v1+status-v1",
       "packPath": "games/dailysteven",
       "menu": {

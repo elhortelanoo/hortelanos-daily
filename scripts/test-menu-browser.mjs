@@ -227,7 +227,7 @@ try {
             tagsRight: card.right - document.querySelector('#display-tags').lastElementChild.getBoundingClientRect().right,
             today: today.height, lefts: ['#display-name', '#display-tags', '.display-today'].map((q) => document.querySelector(q).getBoundingClientRect().left - card.left),
             tags: [...document.querySelectorAll('#display-tags li')].map((e) => e.textContent), rows: [...document.querySelector('.display-info').children].filter((e) => !e.hidden).length,
-            focus: scene.style.backgroundPositionX, tops: ['#display-name', '#display-tags', '.display-today'].map((q) => document.querySelector(q).getBoundingClientRect().top - card.top), room: scene.style.backgroundImage, fits,
+            focus: scene.clientWidth / 2 - parseFloat(scene.style.backgroundPositionX), sceneWidth: scene.clientWidth, tops: ['#display-name', '#display-tags', '.display-today'].map((q) => document.querySelector(q).getBoundingClientRect().top - card.top), room: scene.style.backgroundImage, fits,
             attempt: document.querySelector('#display-attempt').textContent, streak: document.querySelector('#display-streak').textContent,
             foot: [document.querySelector('.site-foot #display-meta').textContent, document.querySelector('.site-foot #display-repo').textContent],
             text: document.querySelector('#select-display').innerText,
@@ -258,6 +258,12 @@ try {
       assert.deepEqual(cards.map((c) => [c.attempt, c.streak]), lang === 'es'
         ? [['sin jugar', '🔥 365 días'], ['ya jugado', '🔥 1 día'], ['sin jugar', ''], ['ganado ✓', '🔥 8 días']]
         : [['not played', '🔥 365 days'], ['played', '🔥 1 day'], ['not played', ''], ['won ✓', '🔥 8 days']]);
+      // Cada una con su sala; la de Cintia, sin personajes, con la máquina (x = 127) en el centro y sin huecos.
+      assert.deepEqual(cards.map((c) => c.room.match(/([^/]+)\.png/)[1]), ['pokegold-5141f8d', 'pokefirered-037335f', 'pokeemerald-6794a61', 'platino-tarjeta']);
+      const [gold, red, steven, cintia] = cards;
+      assert.deepEqual([gold, red, steven].map((c) => c.focus), [null, null, null], 'las otras tres, centradas por CSS');
+      assert.ok(Math.abs(cintia.focus - 127 * 2) <= 0.5, `Cintia: foco en ${cintia.focus / 2}`);
+      assert.ok(cintia.sceneWidth / 2 <= 127 * 2, 'la sala de Cintia cubre la escena');
       const [one, two, third, fourth, cry] = lang === 'es' ? ['Individual', 'Doble', '3.ª gen', '4.ª gen', 'Chill'] : ['Single', 'Double', 'Gen 3', 'Gen 4', 'Chill'];
       assert.deepEqual(cards.map((c) => c.tags), [[one, third, cry], [one, third, cry], [two, third, cry], [one, fourth, cry]]);
       const same = await page.evaluate((p) => Object.entries(p).every(([id, s]) => localStorage.getItem(`hortelano:${id}:stats`) === JSON.stringify(s) && !localStorage.getItem(`hortelano:${id}:history`)), PROGRESS);

@@ -16,6 +16,7 @@ import {
 import { failureNotice, installEach } from './pack-install.js';
 import {
   formatInstagram,
+  createSortSwitch,
   loadAllTimeRankingInto,
   loadInstagram,
   loadRankingInto,
@@ -735,6 +736,9 @@ function initPlayerIg() {
 let rankingRequest = 0;
 /** 'today' = who won today in the selected ROM; 'all' = most wins ever (all ROMs). */
 let rankingTab = 'today';
+/** «Primeros» (la que sale siempre al abrir) o «Más rápidos». */
+const rankingSort = createSortSwitch({ controls: 'ranking-board', onChange: () => void refreshShellRanking() });
+rankingBoard?.before(rankingSort.element);
 
 function syncRankingTabs() {
   rankingTabs.forEach((tab) => {
@@ -742,7 +746,11 @@ function syncRankingTabs() {
     tab.setAttribute('aria-selected', String(active));
     tab.tabIndex = active ? 0 : -1;
   });
-  if (rankingTitle) rankingTitle.textContent = rankingTab === 'all' ? t('shell.masVictorias') : t('shell.hanGanado');
+  rankingSort.set(rankingSort.value, rankingTab);
+  if (rankingTitle) {
+    rankingTitle.textContent = rankingTab !== 'all' ? t('shell.hanGanado')
+      : t(rankingSort.value === 'turns' ? 'ranking.bestMarks' : 'shell.masVictorias');
+  }
 }
 
 async function renderShellRanking(requestId) {
@@ -758,11 +766,13 @@ async function renderShellRanking(requestId) {
   if (rankingTab === 'all') {
     await loadAllTimeRankingInto(rankingBoard, rankingStatus, game.id, {
       modalTitle: t('shell.tituloHistorico', { name: game.name }),
+      sort: rankingSort.value,
       isCurrent,
     });
   } else {
     await loadRankingInto(rankingBoard, rankingStatus, game.id, localToday(), {
       modalTitle: t('shell.tituloHoy', { name: game.name }),
+      sort: rankingSort.value,
       isCurrent,
     });
   }
@@ -798,6 +808,13 @@ rankingTabs.forEach((tab) => {
     other.focus();
     other.click();
   });
+});
+
+// «Primeros» es la que sale siempre al abrir, también si el navegador recupera la página con «atrás».
+window.addEventListener('pageshow', (event) => {
+  if (!event.persisted || rankingSort.value === 'time') return;
+  rankingSort.set('time');
+  void refreshShellRanking();
 });
 
 // Al volver al menú puede haber otro intento gastado, o ser ya otro día.

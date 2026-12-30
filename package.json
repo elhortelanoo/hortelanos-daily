@@ -48,6 +48,7 @@
     "test:dex-todos": "node scripts/test-dex-todos.mjs",
     "test:dex-todos-browser": "node scripts/test-dex-todos-browser.mjs",
     "test:menu-browser": "node scripts/test-menu-browser.mjs",
+    "test:day-ranking-browser": "node scripts/test-day-ranking-browser.mjs",
     "test:archive-browser": "node scripts/test-archive-browser.mjs",
     "test:identity-browser": "node scripts/test-identity-browser.mjs",
     "test:transfer-browser": "node scripts/test-transfer-browser.mjs",

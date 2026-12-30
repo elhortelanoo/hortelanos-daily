@@ -26,6 +26,13 @@
       "people": "Salen el protagonista, CINTIA y el Profesor Serbal de pie en el centro (escena del Salón de la Fama). Decisión de Javier: se usa tal cual; si estorban, la recapturará sin personajes.",
       "palette": "colores de 5 bits; 170 colores reducidos a 16 sin tramado",
       "script": "python -I scripts/render-hof-room.py capture <sala-platino.png> runner/backgrounds/hall-of-fame/platino-captura.png"
+    },
+    "platino-tarjeta.png": {
+      "room": "Platino: la misma sala que platino-captura.png, sin los tres personajes (256×192 px a 1×)",
+      "use": "Solo la tarjeta del menú (shell/daily-card.js). El Hall of Fame sigue con platino-captura.png.",
+      "source": "platino-captura.png retocada; imagen aportada por Javier. Solo cambian 1287 píxeles, en x 102–152, y 58–117.",
+      "palette": "16 colores",
+      "sha256": "5d0c5277fb257113d9024f8864d00cdecb358541b895feb492cb0532eb1a0024"
     }
   },
   "scale": "Todas las salas se dibujan con el mismo factor entero, sea GBC, GBA o DS: ×2 en la tarjeta de 270×480 (cada píxel del juego = 2 píxeles de la tarjeta = 8 px en el PNG de 1080×1920) y ×4 en la pantalla del Hall of Fame. Así el píxel de todos los fondos mide lo mismo.",

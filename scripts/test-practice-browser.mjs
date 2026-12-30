@@ -93,16 +93,16 @@ try {
   for (const id of ['dailygold', 'dailyred', 'dailysteven', 'dailycintia']) {
     const seed = (days) => seedOf(id, addDays(TODAY, days));
     for (const [where, base] of [['web', WEB], ['escritorio', APP]]) {
-      await test(`${id}, ${where}: hoy, mañana y dentro de 400 días abren la portada normal; ayer, la práctica`, async (go) => {
+      await test(`${id}, ${where}: al abrir`, async (go) => {
         for (const n of [0, 1, 400]) assert.deepEqual(await look(await go(base, id, seed(n))), NORMAL, `+${n}`);
         const past = await look(await go(base, id, seed(-1)));
         assert.deepEqual([past.practice, past.seed, past.play], [true, String(seed(-1)), true]);
       });
     }
-    await test(`${id}: en desarrollo se puede practicar cualquier día`, async (go) => {
+    await test(`${id}: desarrollo`, async (go) => {
       assert.equal((await look(await go(DEV, id, seed(0)))).practice, true);
     });
-    await test(`${id}: con la hora del aparato adelantada, hoy sigue sin poder practicarse`, async (go) => {
+    await test(`${id}: las dos horas`, async (go) => {
       const wrong = { device: noon(addDays(TODAY, 7)), real: noon(TODAY) };
       assert.deepEqual(await look(await go(WEB, id, seed(0), wrong)), NORMAL);
       const page = await go(WEB, id, null, wrong); // ni «Ver equipo» en Equipos pasados
@@ -111,7 +111,7 @@ try {
       await page.waitForFunction(() => /Elige una fecha/.test(document.getElementById('archive-status').textContent), { timeout: 10000 });
       assert.deepEqual(await page.evaluate(() => [document.getElementById('archive-team').hidden, document.getElementById('archive-fight').disabled]), [true, true]);
     });
-    await test(`${id}: con la página abierta se vuelve a mirar al pulsar «Jugar»`, async (go) => {
+    await test(`${id}: al pulsar «Jugar»`, async (go) => {
       const page = await go(APP, id, seed(-1), { real: null });
       assert.equal((await look(page)).practice, true);
       await setDevice(page, addDays(TODAY, -1)); // el día de esa semilla vuelve a ser hoy
@@ -120,7 +120,7 @@ try {
       await settled(page);
       assert.deepEqual(await look(page), NORMAL);
     });
-    await test(`${id}: medianoche, un segundo antes y uno después`, async (go) => {
+    await test(`${id}: medianoche`, async (go) => {
       const midnight = new Date(`${addDays(TODAY, 1)}T00:00:00`).getTime();
       for (const device of [midnight - 1000, midnight + 1000]) {
         assert.deepEqual(await look(await go(WEB, id, seed(1), { device })), NORMAL);

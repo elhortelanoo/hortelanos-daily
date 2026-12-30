@@ -620,6 +620,25 @@ async function practice(game) {
 }
 
 const CASES = {
+  /** El almacén del navegador no contesta: el día se juega igual, sin errores y sin esperar medio minuto. */
+  async colgada() {
+    const game = RED();
+    const page = await newPage(game);
+    await page.evaluateOnNewDocument(() => { IDBFactory.prototype.open = () => ({}); });
+    const started = Date.now();
+    await page.goto(`${BASE}/runner/?game=${game.id}`, { waitUntil: 'load' });
+    let errors = 0;
+    while (!(await visible(page, '#play') && await page.evaluate(() => Boolean(window.hortelano)))) {
+      if (await page.evaluate(() => document.querySelector('.app').dataset.state === 'error')) errors += 1;
+      assert.ok(Date.now() - started < 9000, 'tarda demasiado');
+      await wait(100);
+    }
+    assert.equal(errors, 0);
+    const ms = Date.now() - started;
+    await play(page);
+    await page.ctx.close();
+    return { ms };
+  },
   async practica() {
     for (const id of ['dailyred', 'dailygold', 'dailysteven', 'dailycintia']) await practice(gameOf(id, 'es'));
     return { practica: 'ok' };

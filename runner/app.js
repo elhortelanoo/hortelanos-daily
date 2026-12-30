@@ -797,7 +797,8 @@ function giveUp(date, mode, end) {
 async function startRun() {
   if (starting || playGate.closed) return;
   // «Reintentar» sigue la misma partida. Una práctica nunca la hereda.
-  const found = practiceSeed ? null : toResume ?? retryFound;
+  const again = retryFound?.record.mode === selectedMode && retryFound.record.date === today() ? retryFound : null;
+  const found = practiceSeed ? null : toResume ?? again;
   toResume = null;
   if (!practiceSeed) retryFound = found;
   if (touchQuery.matches) exitGuard.arm({ force: true }); // gesto del usuario: la entrada de historial no se salta
@@ -977,7 +978,7 @@ async function startRun() {
 // Salir con el combate en marcha (solo táctil): diálogo propio en vez de perder el intento sin querer.
 const exitGuard = createExitGuard({
   history,
-  url: location.href,
+  url: () => location.href,
   isInProgress: () => battleInProgress({
     touch: touchQuery.matches,
     state: app.dataset.state,
@@ -1027,7 +1028,9 @@ window.addEventListener('pageshow', (event) => {
   if (!event.persisted) return;
   const fighting = app.dataset.state === 'playing' && !practiceSeed && !simulating;
   const offering = app.dataset.state === 'title' && (resume.pending || !ui.play.hidden);
-  if (fighting || offering || fightGivenUp()) location.reload();
+  if (offering || fightGivenUp()) location.reload();
+  // Un combate en marcha solo se recarga si está guardado: sin nada que seguir, recargar sería perderlo.
+  else if (fighting) void resume.stored().then((yes) => { if (yes) location.reload(); });
 });
 
 // Intentos y ranking: nada en prácticas (tampoco de equipos pasados) ni simulaciones.
@@ -1150,7 +1153,8 @@ onClick(ui.play, () => {
   if (starting || playGate.closed) return undefined;
   return ranking.press({ date: today(), mode: practiceSeed ? MODE_DAILY : selectedMode, practice: Boolean(practiceSeed) }, playFromTap);
 });
-onClick(ui.retry, startRun);
+// Sin acabar de arrancar no hay nada que reintentar: se vuelve a abrir la página.
+onClick(ui.retry, () => (booted ? startRun() : location.reload()));
 
 function archiveEnabled() {
   return Boolean(ui.archive && !ui.archive.hidden);
@@ -1391,13 +1395,12 @@ async function showArchivePreview() {
   setPreviewBusy(true);
   try {
     const seed = archiveSeed;
-    if (!(await practiceGuard.allows(seed))) {
-      if (requestId === archiveRequest) ui.archiveStatus.textContent = t('runner.pickDate');
+    const party = await playGate.during(async () => (await practiceGuard.allows(seed) ? loadArchiveParty(seed) : null));
+    if (requestId !== archiveRequest) return;
+    if (!party) {
+      ui.archiveStatus.textContent = t('runner.pickDate');
       return;
     }
-    if (requestId !== archiveRequest) return;
-    const party = await playGate.during(() => loadArchiveParty(archiveSeed));
-    if (requestId !== archiveRequest) return;
     renderArchiveTeam(party);
     setFightReady(true);
     ui.archiveStatus.textContent = statusText;
@@ -1855,8 +1858,17 @@ async function boot() {
   }
 }
 
+// Este módulo ya ha cargado: el aviso de index.html (4 s) no hace falta, pero un arranque atascado sí se dice.
+let booted = false;
+clearTimeout(window.__hortelanoBootTimer);
+window.__hortelanoBootTimer = setTimeout(() => {
+  if (app.dataset.state !== 'title') return;
+  ui.errorText.textContent = t('runner.bootSlow');
+  setState('error');
+}, 20_000);
 boot()
   .then(() => {
+    booted = true;
     clearTimeout(window.__hortelanoBootTimer);
   })
   .catch((err) => {

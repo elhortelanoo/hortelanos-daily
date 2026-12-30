@@ -55,7 +55,7 @@ const setup = () => {
 { // la app lo usa en las dos entradas a una partida y en la única que genera equipos
   const app = readFileSync(new URL('../runner/app.js', import.meta.url), 'utf8');
   assert.match(app, /async function startRun\(\) \{\s*if \(starting \|\| playGate\.closed\) return;/);
-  assert.match(app, /playGate\.during\(\(\) => loadArchiveParty\(/);
+  assert.match(app, /playGate\.during\(async \(\) => .*loadArchiveParty\(/);
   assert.equal(app.match(/loadArchiveParty\(/g).length, 1);
 }
 { // ese emulador solo lo arranca «Ver equipo»: ni al entrar, ni al cambiar de modo, de día o de fecha

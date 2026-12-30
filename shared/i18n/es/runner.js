@@ -8,6 +8,7 @@ export default {
   resumeSure: 'Si te rindes, cuenta como derrota.',
   resumeSureYes: 'Sí, rendirme',
   resumeBack: 'Volver',
+  bootSlow: 'Está tardando demasiado en abrirse. Pulsa «Reintentar».',
   resumeUnknown: 'No se ha podido comprobar tu combate',
   resumeUnknownText: 'Sigue como estaba, no se ha perdido nada. Prueba otra vez.',
   resumeRetry: 'Reintentar',

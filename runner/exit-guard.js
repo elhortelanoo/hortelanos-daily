@@ -20,7 +20,7 @@ export function createExitGuard({ history, isInProgress, openDialog, url = '' })
      */
     arm({ force = false } = {}) {
       if (armed || (!force && !isInProgress())) return false;
-      history.pushState({ hortelanoExitGuard: true }, '', url);
+      history.pushState({ hortelanoExitGuard: true }, '', typeof url === 'function' ? url() : url);
       armed = true;
       return true;
     },
@@ -29,7 +29,7 @@ export function createExitGuard({ history, isInProgress, openDialog, url = '' })
       if (!armed) return 'ignore';
       armed = false;
       if (isInProgress()) {
-        history.pushState({ hortelanoExitGuard: true }, '', url);
+        history.pushState({ hortelanoExitGuard: true }, '', typeof url === 'function' ? url() : url);
         armed = true;
         openDialog();
         return 'stay';

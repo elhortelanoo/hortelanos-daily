@@ -7,7 +7,7 @@ PR del lanzador: #55 (destino `version-3.4.0`). PR de las rooms: hortelanos-room
 ## Hecho y probado
 - Las cuatro rooms compilan en inglés. Textos propios en `rooms/<id>/locale/en/`; lo demás es el inglés oficial del motor.
 - **ROM españolas idénticas byte a byte a las publicadas**, con el compilador de la CI: Red 0.3.0, Gold 0.2.0, Steven 0.1.14 y Cintia 0.1.7.
-- Mismos equipos: banco dorado por muestra (20 fechas por modo, daily y Chill) con las cuatro ROM inglesas. El banco no se ha regenerado.
+- Mismos equipos: banco dorado completo (365 fechas por modo, daily y Chill) con las cuatro ROM inglesas, 365 de 365 idénticas. El banco no se ha regenerado.
 - IA de Red (1560 situaciones) y Gold (4392) igual a la original. Cintia: 400 equipos sin problemas y 70 de 70 pruebas de mecánicas.
 - Combates enteros en el navegador, en inglés, ganando y perdiendo, en daily y en Chill, en las cuatro. Steven, con sus dos compañeros. Turnos, tarjeta, historial, sprites y sello del rival.
 - Un día jugado en un idioma se ve bien en el otro, en los dos sentidos. Al cambiar de idioma o recargar, el intento sigue gastado; durante el combate, el selector está cerrado.
@@ -41,6 +41,3 @@ Entre los pasos 1 y 5 no se rompe nada: los dailies sin ROM inglesa se siguen ju
 ## Sin cambiar, ya estaba así
 - Sin conexión, la tarjeta sale sin sprites y el menú enseña «Failed to fetch». Pasa igual en la 3.3.0 en español.
 - El menú OPTION sale en inglés también en las ROM españolas.
-
-## Pendiente
-- Extra, no hace falta para juntar: banco dorado completo (365 fechas por modo) con las ROM inglesas, en marcha.

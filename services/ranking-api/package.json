@@ -18,6 +18,7 @@
     "admin:poll-close": "node scripts/admin-polls.mjs close",
     "admin:transfer-code": "node scripts/admin-transfer.mjs",
     "admin:publicar-horte": "node scripts/admin-publicar-horte.mjs",
+    "admin:equipos": "node scripts/admin-equipos.mjs",
     "smoke:local": "node scripts/smoke-local.mjs",
     "traspaso:export": "node scripts/traspaso.mjs export",
     "traspaso:import": "node scripts/traspaso.mjs import",

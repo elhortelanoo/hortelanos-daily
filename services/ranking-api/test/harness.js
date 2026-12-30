@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import currentWorker from '../src/index.js';
 import { clearMarcadorCache } from '../src/marcador.js';
+import { clearPokedexCache } from '../src/pokedex.js';
 
 // Shared by every harness of a test file: the rate limiter lives in the Worker module.
 let ips = 0;
@@ -18,6 +19,7 @@ const nextIp = () => {
 export function createHarness(extraEnv = {}, { upTo = Infinity, worker = currentWorker } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   clearMarcadorCache();
+  clearPokedexCache();
   // Every migration, in order (new ones are picked up without editing this list).
   const migrations = new URL('../migrations/', import.meta.url);
   const pending = readdirSync(migrations).filter((f) => f.endsWith('.sql')).sort();

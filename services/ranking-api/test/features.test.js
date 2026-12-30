@@ -51,7 +51,7 @@ test('4.1/4.2: speed metrics are optional, validated, never overwritten, and sor
     assert.deepEqual(await call('/ranking/all?sort=fast'), [400, { error: 'invalid_sort' }]);
 
     const [, best] = await call('/ranking/all?game=dailygold&sort=turns');
-    assert.deepEqual(best.entries.map((e) => [e.instagram, e.best_turns, e.best_play_date]), [['carla', 10, date], ['ana', 42, date]]);
+    assert.deepEqual(best.entries.map((e) => [e.instagram, e.best_turns, e.best_play_date]), [['carla', 10, date], ['ana', 42, date], ['beto', null, null]], 'no turns: last, with no figure');
     assert.deepEqual(best.first_ever, { instagram: 'ana', play_date: date, won_at: '2027-02-10T10:00:00.000Z' });
     const [, allGames] = await call('/ranking/all');
     assert.equal(allGames.first_ever, undefined, 'first_ever only for one ROM');
@@ -160,9 +160,9 @@ test('4.4: the day team is stored once per day; stats use the majority team weig
     assert.equal((await call('/win', goldWin(date, 'device-t-00001', 't.one', { team })))[0], 201);
     assert.equal((await call('/win', goldWin(date, 'device-t-00002', 't.two', { team: [...team].reverse() })))[0], 201);
     assert.equal((await call('/win', goldWin(date, 'device-t-00003', 't.three', { team: forged })))[0], 201);
-    // Invalid teams are ignored, not rejected: wrong size, out of Gold's range, not numbers.
+    // Invalid teams are ignored, not rejected: wrong size, out of range, not numbers.
     assert.equal((await call('/win', goldWin(date, 'device-t-00004', 't.four', { team: [...team, 7] })))[0], 201);
-    assert.equal((await call('/win', goldWin(date, 'device-t-00005', 't.five', { team: [500, 1, 2, 3, 4, 5] })))[0], 201);
+    assert.equal((await call('/win', goldWin(date, 'device-t-00005', 't.five', { team: [1573, 1, 2, 3, 4, 5] })))[0], 201);
     assert.equal((await call('/win', goldWin(date, 'device-t-00006', 't.six', { team: ['6', 3, 9, 150, 25, 1] })))[0], 201);
     // A retry does not report again.
     assert.equal((await call('/win', goldWin(date, 'device-t-00001', 't.one', { team })))[0], 200);
@@ -178,6 +178,14 @@ test('4.4: the day team is stored once per day; stats use the majority team weig
       ('p1','dailygold','2027-02-09','x','old.a','device-old-0001','2027-02-09T10:00:00Z'),
       ('p2','dailygold','2027-02-09','x','old.b','device-old-0002','2027-02-09T11:00:00Z')`);
 
+    // While the day is not over in Spain its team is not given away.
+    for (const hidden of [date, '2027-02-11']) {
+      const [, now] = await call(`/stats/pokemon?game=dailygold&date=${hidden}`);
+      assert.deepEqual([now.days_with_team, now.total_wins, now.species, now.days], [0, 0, [], []], hidden);
+    }
+    assert.equal((await call('/stats/pokemon?game=dailygold'))[1].days_with_team, 1);
+    clock.set('2027-02-11T10:00:00Z');
+
     const [, day] = await call(`/stats/pokemon?game=dailygold&date=${date}`);
     assert.deepEqual(day.days, [{ play_date: date, team: [1, 3, 6, 9, 25, 150], wins: 6 }], 'every win of the day counts, majority team');
     const [, allTime] = await call('/stats/pokemon?game=dailygold');
@@ -189,6 +197,7 @@ test('4.4: the day team is stored once per day; stats use the majority team weig
     assert.equal(allTime.species.some((s) => s.species === 2), false, 'the forged minority team is not counted');
 
     assert.deepEqual(await call('/stats/pokemon'), [400, { error: 'invalid_game' }]);
+    clock.set('2027-02-10T10:00:00Z');
     const [, today] = await call('/stats/today');
     assert.deepEqual(today, {
       play_date: date,

@@ -55,18 +55,16 @@ export function isSpecialDay(gameId, playDate) {
 }
 
 /**
- * Highest valid species id per game, for the optional `team` sent with a win (POST /win).
- * Ids are the ROM's internal 16-bit species numbers, not names.
- * - dailygold, dailyred: 411. Both are FireRed builds; the launcher reads their teams with
- *   runner/team-preview-data.js, NUM_SPECIES = 412 (ids 1..411; 412 is the egg).
- * - dailysteven, dailycintia: 1572. Both are pokeemerald-expansion pinned at 8fb02c6f2b81 (see
- *   runner/steven-archive-sprites.js); its include/constants/species.h ends with
- *   SPECIES_GLIMMORA_MEGA = 1572 and NUM_SPECIES = SPECIES_EGG = 1573.
+ * Highest valid species id per game, for the optional `team` sent with a win (POST /win) and the
+ * teams loaded by scripts/admin-equipos.mjs. Ids are the ROM's internal 16-bit species numbers.
+ * The current packs of the four dailies are pokeemerald-expansion (pinned at 8fb02c6f2b81, see
+ * runner/steven-archive-sprites.js): its include/constants/species.h ends with
+ * SPECIES_GLIMMORA_MEGA = 1572 and NUM_SPECIES = SPECIES_EGG = 1573.
  * If a pack moves to another expansion commit, check that file again.
  */
 export const SPECIES_MAX = {
-  dailygold: 411,
+  dailygold: 1572,
   dailysteven: 1572,
-  dailyred: 411,
+  dailyred: 1572,
   dailycintia: 1572,
 };

@@ -140,7 +140,7 @@ export async function foughtToday(db, { deviceId, instagram }) {
 export function renameAttemptsStatement(db, from, to) {
   return db
     .prepare(
-      `UPDATE OR IGNORE attempts SET instagram = ?1
+      `UPDATE OR IGNORE attempts INDEXED BY uq_attempts_instagram SET instagram = ?1
        WHERE game_id IN (${GAMES_SQL}) AND play_date IN (${liveDates()}) AND mode IN (${MODES_SQL})
          AND instagram = ?2`,
     )

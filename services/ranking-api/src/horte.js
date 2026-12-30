@@ -50,16 +50,14 @@ export function notHidden(hidden, table = '', handleColumn = `${table}instagram`
 export async function settleHorte(db) {
   const today = madridDate();
   const deadline = addUtcDays(utcToday(), -2);
-  const ready = `settled_token IS NULL AND (published_at IS NOT NULL OR play_date < ?3)
-    AND (result IS NOT NULL OR play_date < ?4)`;
   const { results } = await db
     .prepare(
-      `SELECT game_id, play_date FROM horte_days
-       WHERE game_id IN (${GAMES_SQL}) AND settled_token IS NULL
+      `SELECT game_id, play_date FROM horte_days INDEXED BY idx_horte_unsettled
+       WHERE settled_token IS NULL AND play_date <= ?3
          AND (published_at IS NOT NULL OR play_date < ?1) AND (result IS NOT NULL OR play_date < ?2)
        ORDER BY play_date ASC LIMIT 20`,
     )
-    .bind(today, deadline)
+    .bind(today, deadline, addUtcDays(utcToday(), 1))
     .all();
   for (const day of results || []) {
     const token = crypto.randomUUID();
@@ -74,8 +72,9 @@ export async function settleHorte(db) {
       .bind(day.game_id, day.play_date, token, key);
     await db.batch([
       db
-        .prepare(`UPDATE horte_days SET settled_token = ?5 WHERE game_id = ?1 AND play_date = ?2 AND ${ready}`)
-        .bind(day.game_id, day.play_date, today, deadline, token),
+        // Only the request that gets to write the token adds the fight.
+        .prepare(`UPDATE horte_days SET settled_token = ?3 WHERE game_id = ?1 AND play_date = ?2 AND settled_token IS NULL`)
+        .bind(day.game_id, day.play_date, token),
       add(day.play_date),
       add('all'),
     ]);

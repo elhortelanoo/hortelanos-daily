@@ -100,6 +100,47 @@ Las victorias sin intento no entran en el marcador.
   instancia del Worker y va **sin fecha**, para no señalar ningún día.
 - Caché de 60 s (cabecera y memoria del Worker; abiertos e histórico se leen una vez para todas las fechas). Mientras el resultado de Horte está oculto, su combate no se suma.
 
+## Pokédex de todos (3.5.0)
+
+Todos llevan el mismo equipo cada día, así que no se guarda nada por jugador ni por combate: se cruzan los contadores
+del día (`battle_counters`, solo modo daily) con el equipo cargado (`official_teams`).
+
+**Tabla** (migración 0012, solo añade): `official_teams` (WITHOUT ROWID, clave `game_id, play_date`, `species` = JSON de
+6 ids ordenados). Privada: ningún endpoint la devuelve por día y ninguna petición escribe en ella. Lo que envían los
+clientes (`day_teams`) no se usa aquí, así que un cliente falso no puede colar un equipo.
+
+`GET /pokedex?game=<id>`:
+```
+{ game_id, since: '2026-12-30', until: <ayer en Europe/Madrid>,
+  days, days_with_team, fights, wins, pokemon,
+  species: [{ species, fights, wins }] }        // por fights desc, luego species
+```
+- Cuentan los días de `since` a `until`. El de hoy (en España) entra a las 00:00 en hora de España.
+- `fights` = combates empezados y `wins` = victorias de los contadores. Las victorias de antes de la 3.4.0 no están.
+  El «1 de cada N que gana» es `fights / wins`; el cliente enseña porcentajes solo con 20 combates o más.
+- `fights`, `wins` y `days` incluyen los días sin equipo cargado; `species` y `pokemon`, solo `days_with_team`.
+  Un Pokémon repetido en un equipo cuenta una vez ese día.
+- Sin días todavía: `species: []` y `until` puede ser anterior a `since`. Cuántas veces le ha salido a cada uno lo
+  calcula el cliente: no se pide al servidor.
+- 400 `invalid_game`, 429 `rate_limited`, 503 `db_unavailable` (también si falta la migración; el resto sigue igual).
+- Caché de 10 min por juego en el Worker (se renueva al cambiar el día en España) y `max-age=300`.
+- Filas leídas con 365 días de los cuatro dailies (`scripts/medir-filas.mjs`): 1.097 sin caché, 0 en caché.
+
+**Carga de equipos** (una vez, y de nuevo antes de que se acabe el banco):
+`npm run admin:equipos -- --banco <clon de hortelanos-rooms> [--ref origin/main]`, local por defecto; producción con
+`--remote` (pide escribir `equipos` o `--confirm equipos`). Solo lee fecha y especie, solo escribe las filas que faltan
+o cambian y no deja los equipos en el repo. `--comprobar` compara, en los días ya pasados, lo cargado con el equipo más
+enviado por los ganadores.
+
+Orden al publicar: migración 0012, carga de equipos y después el Worker.
+
+## Otros cambios de la 3.5.0
+
+- `/stats/pokemon` solo cuenta días anteriores a hoy en Europe/Madrid; con `?date=` de hoy o futuro, listas vacías.
+- `/ranking`: `first_of_day` es siempre la victoria visible más temprana del día, también con `sort=turns` y el tablero lleno.
+- `/ranking/all?sort=turns`: quien nunca envió turnos va al final, con `best_turns` y `best_play_date` a null, por
+  orden de primera victoria.
+
 ## Horte (@elhortelanoo)
 
 Oculto mientras haya fila en `horte_days` sin `published_at` y `play_date >= hoy en Europe/Madrid`. Las victorias de

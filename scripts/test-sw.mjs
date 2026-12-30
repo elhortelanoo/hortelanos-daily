@@ -24,7 +24,7 @@ class FakeCache {
   }
   async match(req, opts) {
     const k = this.#key(req, opts);
-    for (const [key, res] of this.map) if ((opts?.ignoreSearch ? key.split('?')[0] : key) === k) return res.clone();
+    for (const [key, res] of this.map) if ((opts?.ignoreSearch ? key.split('?')[0] : key) === k) return basic(res.clone()); // el navegador conserva el tipo
     return undefined;
   }
   async put(req, res) { this.map.set(typeof req === 'string' ? req : req.url, res.clone()); }
@@ -132,6 +132,36 @@ await test('iconos de la pantalla de inicio: con red siempre el nuevo, y sustitu
     assert.equal(await (await w.run(u(rel))).res.text(), 'nuevo');
     w.net.online = false;
     assert.equal(await (await w.run(u(rel))).res.text(), 'nuevo', 'la copia guardada también es la nueva');
+  }
+});
+
+await test('páginas, JS, CSS y JSON se comprueban con el servidor; lo demás se pide como siempre', async () => {
+  const w = makeWorker();
+  const asked = async (rel, extra = {}) => {
+    w.setFile(rel, 'x');
+    await w.run({ url: u(rel), method: 'GET', headers: new Headers(), mode: 'cors', cache: 'default', ...extra });
+    return w.calls(rel).at(-1).cache;
+  };
+  for (const rel of ['shell/app.js', 'shell/style.css', 'catalog/catalog.json', 'manifest.webmanifest', 'shell/index.html', 'shell/']) {
+    assert.equal(await asked(rel), 'no-cache', rel);
+    assert.equal(await asked(rel, { cache: 'force-cache' }), 'no-cache', `${rel}, con «atrás»`);
+  }
+  assert.equal(await asked('shell', { mode: 'navigate' }), 'no-cache', 'una navegación, aunque redirija');
+  for (const rel of ['icons/icon-192.png', 'runner/vendor/jersey10-numeros.woff2']) assert.equal(await asked(rel), 'default', rel);
+  for (const cache of ['no-store', 'reload', 'no-cache']) assert.equal(await asked('shell/app.js', { cache }), cache);
+});
+
+await test('JS y páginas llegan marcados para comprobarse siempre, con red o desde la copia; las imágenes no', async () => {
+  const w = makeWorker();
+  const headers = { 'cache-control': 'max-age=600', 'content-type': 'text/javascript' };
+  w.setFile('shell/app.js', 'v1', headers);
+  w.setFile('icons/icon-192.png', 'img', headers);
+  const control = async (rel) => (await w.run(u(rel))).res.headers.get('cache-control');
+  assert.equal(await control('icons/icon-192.png'), 'max-age=600');
+  for (const online of [true, false]) {
+    w.net.online = online;
+    const { res } = await w.run(u('shell/app.js'));
+    assert.deepEqual([res.headers.get('cache-control'), res.headers.get('content-type'), await res.text()], ['no-cache', 'text/javascript', 'v1']);
   }
 });
 

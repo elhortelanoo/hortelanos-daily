@@ -7,6 +7,7 @@ on:
     paths:
       - sw.js
       - scripts/test-sw-browser.mjs
+      - scripts/test-sw-publish-browser.mjs
       - scripts/sw-test-server.mjs
       - scripts/test-hof-loading-browser.mjs
       - scripts/test-menu-browser.mjs
@@ -33,6 +34,8 @@ jobs:
           node-version: 22
       - run: npm i --no-save puppeteer-core --no-audit --no-fund
       - run: CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)" npm run test:sw-browser
+      - name: Volver a abrir el menú después de publicar
+        run: CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)" npm run test:sw-publish-browser
       - name: Hall of Fame con carga lenta
         run: CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)" npm run test:hof-browser
       - name: Menú, fondo y «Tu progreso»

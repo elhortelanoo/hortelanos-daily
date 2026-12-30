@@ -44,6 +44,7 @@
     "test:history-legacy": "node scripts/test-history-legacy.mjs",
     "test:mixed-history": "node scripts/test-mixed-history.mjs",
     "test:sw-browser": "node scripts/test-sw-browser.mjs",
+    "test:sw-publish-browser": "node scripts/test-sw-publish-browser.mjs",
     "test:hof-browser": "node scripts/test-hof-loading-browser.mjs",
     "test:dex-todos": "node scripts/test-dex-todos.mjs",
     "test:dex-todos-browser": "node scripts/test-dex-todos-browser.mjs",

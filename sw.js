@@ -3,7 +3,9 @@
  * Objetivo: poder jugar sin conexión un daily ya descargado, sin quedarse nunca con una versión vieja.
  *
  *  · Páginas, JS, CSS, imágenes…  → «red primero»: con conexión siempre se baja lo último y la copia solo
- *    sirve cuando no hay red (o la red tarda más de NETWORK_TIMEOUT_MS).
+ *    sirve cuando no hay red (o la red tarda más de NETWORK_TIMEOUT_MS). Páginas, JS, CSS y JSON se
+ *    comprueban siempre con el servidor (304 si no han cambiado): GitHub Pages deja guardarlos 10 minutos
+ *    y, al publicar, se mezclaban archivos nuevos y viejos y el menú no arrancaba.
  *  · ROM de cada daily            → «copia primero», en una caché propia por daily. Se compara la
  *    contentVersion de game.manifest.json (siempre por la red, sin caché HTTP) con la guardada: solo si
  *    cambia se sustituye ESA ROM. Un despliegue normal no toca las ROM.
@@ -99,24 +101,51 @@ async function fetchManifestVersion(gameId) {
   }
 }
 
+/** ¿Es código o datos de la web, que tienen que ser todos de la misma publicación? */
+function mustRevalidate(request, rel) {
+  // Quien ya pide sin copia (no-store, reload, no-cache) se queda como está. «Atrás» llega como force-cache.
+  if (!['default', 'force-cache'].includes(request.cache ?? 'default')) return false;
+  return request.mode === 'navigate' || rel === '' || rel.endsWith('/') || /\.(html|m?js|css|json|webmanifest)$/i.test(rel);
+}
+
+function fetchShell(request, rel) {
+  if (!mustRevalidate(request, rel)) return fetch(request);
+  // Con una navegación, el navegador hace una petición same-origin y mantiene sus redirecciones (manual).
+  try { return fetch(request, { cache: 'no-cache' }); } catch { return fetch(request); }
+}
+
+/**
+ * La respuesta, marcada para que la página la compruebe siempre. Sin esto, al recargar o reabrir en la misma
+ * pestaña, Chrome reutiliza 10 minutos lo que tiene en memoria sin preguntar ni a este archivo.
+ */
+function alwaysChecked(res) {
+  if (!cacheable(res) || res.redirected) return res;
+  const headers = new Headers(res.headers);
+  headers.set('Cache-Control', 'no-cache');
+  headers.delete('Content-Encoding'); // el cuerpo ya está descomprimido
+  headers.delete('Content-Length');
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
 // --- Páginas y recursos del sitio: red primero ---
-async function shellHandler(event) {
+async function shellHandler(event, rel) {
   const request = event.request;
   const cache = await caches.open(SHELL_CACHE);
   const store = async (res) => { if (cacheable(res)) await cache.put(request, res.clone()); };
-  const network = fetch(request);
+  const network = fetchShell(request, rel);
+  const give = (res) => (mustRevalidate(request, rel) ? alwaysChecked(res) : res);
   try {
     const res = await withTimeout(network, NETWORK_TIMEOUT_MS);
-    event.waitUntil(store(res).catch(() => {}));
-    return res;
+    event.waitUntil(store(res).catch(() => {})); // copia el cuerpo antes de entregarlo
+    return give(res);
   } catch (err) {
     let hit = await cache.match(request);
     if (!hit && request.mode === 'navigate') hit = await cache.match(request, { ignoreSearch: true });
     if (hit) {
       event.waitUntil(network.then(store).catch(() => {})); // si la red acaba contestando, se actualiza la copia
-      return hit;
+      return give(hit);
     }
-    return network; // sin copia: lo que diga la red (o su error)
+    return network.then(give); // sin copia: lo que diga la red (o su error)
   }
 }
 
@@ -193,7 +222,7 @@ self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(SHELL_CACHE).then((cache) => Promise.all(CAMP_FILES.map(async (rel) => {
     try {
       const url = new URL(rel, scopeUrl()).href;
-      const res = await fetch(url);
+      const res = await fetchShell(new Request(url), rel);
       if (cacheable(res)) await cache.put(url, res);
     } catch { /* sin red */ }
   }))));
@@ -221,5 +250,5 @@ self.addEventListener('fetch', (event) => {
   if (!kind) return;
   if (kind.type === 'rom') event.respondWith(romHandler(event, kind.gameId));
   else if (kind.type === 'core') event.respondWith(coreHandler(event));
-  else event.respondWith(shellHandler(event));
+  else event.respondWith(shellHandler(event, kind.rel));
 });

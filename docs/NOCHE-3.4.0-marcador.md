@@ -6,12 +6,29 @@ Diseño y contrato: `docs/MARCADOR.md`. Nada de esto está desplegado; producci�
 ## Hecho
 - [x] Ramas `version-3.4.0` (desde `web`, 360fa74) y `marcador-intentos`; diseño.
 
+- [x] Paso 1: servidor (66 pruebas; `smoke:local` bien)
+- [x] Paso 2: final del combate, comprobado con combates reales en las cuatro ROMs (tabla abajo)
+- [x] Paso 3: web y app
+- [x] Paso 4: punta a punta con el Worker real en local y dos navegadores (20 de 20), `test:web`, Chrome y revisión en Opus
+- [x] Paso 5: unido con `idioma-en` en `version-3.4.0`
+
 ## Siguiente
-- [x] Paso 1: servidor (57 pruebas; `smoke:local` bien)
-- [ ] Paso 2: leer el final del combate (código subido; falta comprobar las cuatro ROMs con combates reales)
-- [ ] Paso 3: web y app (hecho: envío de intentos, menú, panel, versus; en curso: pantalla del daily)
-- [ ] Paso 4: comprobar
-- [ ] Paso 5: juntarlo
+- Javier: probarlo con `npm run probar:marcador` y decidir cuándo publicar ([PUBLICAR-3.4.0.md](PUBLICAR-3.4.0.md)).
+
+## Rivales tumbados: combates reales (`scripts/verify-battle-end.mjs`)
+El robot juega con los PS de un bando a 1; compara el contador con los PS en memoria y con lo guardado en el historial.
+
+| ROM | Rivales | Derrota: guardado = memoria | Victoria |
+|---|---|---|---|
+| Red | 6 | sí (0 y 2 tumbados) | sí, 6 de 6 |
+| Gold | 6 | sí (2) | vista hasta 5; la entera, con la lectura anterior, llegó a 6 en memoria |
+| Steven (doble) | 6 (3 y 3) | sí (1) | vista hasta 5 |
+| Cintia | 6 | sí (3) | vista hasta 5 |
+
+- Al acabar, el juego ya ha borrado los equipos rivales: queda el contador, que es lo que se usa.
+- En Steven la segunda lista de rivales es una copia vieja: cuentan los PS más bajos de cada Pokémon.
+- Sin terminar: una victoria entera con el código final en Gold, Steven y Cintia (el robot se atasca en los menús). Si al ganar no se
+  leyera 6, el dato queda en null y no se enseña.
 
 ## Decisiones
 - `marcador-maqueta.png` no está en Descargas: se sigue el estilo del menú.
@@ -41,6 +58,11 @@ caducidad en hora local, página restaurada tras «Salir» y una prueba debilita
 
 ## Filas de D1 por combate (medidas en local, leídas / escritas)
 - Sin @, perdido: 14 / 8. Con @, perdido: 14 / 9 (13 / 13 la primera vez del @). Con @, ganado: 33 / 25 (un launcher antiguo ya gastaba 23 / 16).
-- Borrado posterior: 4 / 1 por intento. `/marcador` con 300 abiertos: 629 / 0, y 0 / 0 desde la caché.
+- Borrado posterior: 4 / 1 por intento. `/marcador` con 300 abiertos: 641 / 0, y 0 / 0 desde la caché.
 
-## Dudas
+## Dudas y límites que conviene saber
+- Horte tiene que jugar con la 3.4.0: con un launcher antiguo solo llegan victorias y no hay versus hasta medianoche.
+- Con ~4.000 victorias con @ en un día se agota el cupo gratis de D1; el tope de 4.000 intentos solo frena a los anónimos, como se pidió.
+- Mientras queden launchers antiguos, el marcador y el ranking no cuadran: sus victorias no suman en el marcador.
+- La versión de `package.json` sigue en 3.3.1: se sube al preparar la publicación.
+- Sin probar: móviles de verdad, Safari, la app de escritorio y Cloudflare real.

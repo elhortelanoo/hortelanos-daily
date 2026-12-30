@@ -19,3 +19,8 @@ Hora de Madrid. OK de Javier a las 12:29. Se apunta cada paso al terminarlo, sin
 
 ## 2. Web
 - 12:35 · La web publicada hasta ahora funciona con el servidor nuevo: ranking de hoy e histórico, sin errores.
+- 12:35 · PR #59 fusionada en `web` (1dfb047) con la CI en verde. Publicada como `web-v46`.
+- 12:36 · Comprobada la web real en ordenador (es) y móvil simulado (en), cortando cualquier envío: tira y panel del marcador (a
+  cero), selector de idioma e histórico. Los rankings siguen respondiendo idéntico. Sin errores.
+
+## 3. Packs en inglés

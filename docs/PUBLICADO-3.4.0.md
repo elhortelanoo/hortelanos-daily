@@ -55,3 +55,8 @@ Hora de Madrid. OK de Javier a las 12:29. Se apunta cada paso al terminarlo, sin
 - 13:59 · PR #64 (versión y notas) abierta contra `web`; pruebas web en verde. No se etiqueta hasta tener 10 de 10 en el punto 4.
 - Ensayo de la actualización de la portable con la 3.3.0 oficial y datos aparte (hacia la 3.3.1): bien, con historial y estadísticas idénticos.
 - 14:16 · PR #64 fusionada con la CI en verde (8daeaf0); 40 pruebas de Rust en verde. Etiqueta `v3.4.0` en ese commit; compilando el borrador.
+- 14:43 · Borrador completo: 22 archivos, sumas correctas, 8 firmas válidas y enlaces de `latest.json` y `portable.json` correctos.
+- 14:45 · Portable 3.3.0 → 3.4.0 con el ZIP del borrador y datos aparte: bien. Publicada como última versión.
+- 14:47 · Repetido con el exe 3.3.0 oficial, sin tocar, contra GitHub: se actualiza sola, mismos datos, y abre los dailies en los dos idiomas.
+- 14:48 · Comprobación final, solo lectura: 53 victorias, como al empezar; 31 respuestas del ranking idénticas a las de antes.
+- La 3.3.1 ya estaba publicada desde las 11:15, antes de empezar; no se ha tocado y la 3.4.0 la sustituye como última.

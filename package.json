@@ -76,8 +76,9 @@
     "test:order-tip": "node scripts/test-order-tip.mjs",
     "test:campamento": "node scripts/test-campamento.mjs",
     "test:play-gate": "node scripts/test-play-gate.mjs",
-    "test:practice": "node scripts/test-practice-guard.mjs",
+    "test:practice": "node scripts/test-practice-guard.mjs && node scripts/test-random-battle.mjs",
     "test:practice-browser": "node scripts/test-practice-browser.mjs",
+    "test:random-browser": "node scripts/test-random-browser.mjs",
     "test:medias": "node scripts/test-medias.mjs",
     "test:medias-browser": "node scripts/test-medias-browser.mjs"
   },

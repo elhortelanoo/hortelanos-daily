@@ -12,7 +12,8 @@ export function battleInProgress({ touch, state, practice, battleSeen, hasResult
  * `history` solo necesita pushState y back (se inyecta para poder probarlo).
  */
 export function createExitGuard({ history, isInProgress, openDialog, url = '' }) {
-  let armed = false;
+  // Tras recargar (así acaba una práctica) la entrada apilada sigue ahí: no se apila otra.
+  let armed = Boolean(history.state?.hortelanoExitGuard);
   return {
     /**
      * Apila la entrada de historial (idempotente). Con `force` se hace al pulsar «Jugar», que es un

@@ -76,7 +76,7 @@ const setup = () => {
   const source = (name) => app.match(new RegExp(`^function ${name}\\(\\) \\{\\n[\\s\\S]*?^\\}$`, 'm'))[0];
   const run = (state, { closed = false, fightReady = true } = {}) => {
     const calls = [];
-    const ui = { archiveDate: {}, archivePreview: {}, archiveFight: {}, archiveLock: {} };
+    const ui = { archiveDate: {}, archivePreview: {}, archiveFight: {}, archiveLock: {}, randomFight: {}, randomMore: {}, randomAgain: {} };
     const env = {
       app: { dataset: { state } }, ui, playGate: { closed }, fightReady, previewBusy: false,
       archiveSeed: 7, starting: false, selectedMode: 'daily', offersArchive: () => true,
@@ -84,9 +84,10 @@ const setup = () => {
       history: { replaceState: (a, b, url) => calls.push(`url ${url.search}`) },
       renderTitle: () => calls.push('renderTitle'), startRun: () => calls.push('startRun'),
     };
-    const seed = new Function(...Object.keys(env), `let practiceSeed = null;
+    const seed = new Function(...Object.keys(env), `let practiceSeed = null; let practiceRandom = false;
       ${['gameRunning', 'showArchiveLock', 'fightArchiveTeam'].map(source).join('\n')}
       showArchiveLock(); fightArchiveTeam(); return practiceSeed;`)(...Object.values(env));
+    assert.equal(ui.randomFight.disabled, state !== 'title' || closed, '«Combate al azar», igual');
     return { calls, seed, disabled: ui.archiveFight.disabled };
   };
   for (const state of ['loading', 'playing']) {

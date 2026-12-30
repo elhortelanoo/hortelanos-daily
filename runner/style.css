@@ -262,6 +262,10 @@ a:hover { color: var(--gold); }
 .played-result { font: 600 max(17px, 5.6cqh)/1.2 var(--font-pixel); }
 .played-next { font: 600 max(13px, 3.9cqh)/1.2 var(--font-pixel); color: var(--muted); }
 
+/* Fin de una práctica (runner/random-battle.js). */
+.practice-end { display: flex; flex-direction: column; align-items: center; gap: 4.4cqh; }
+.practice-end p { margin: 0; }
+
 /* Combate a medias (runner/resume-fight.js). */
 .resume { display: flex; flex-direction: column; align-items: center; gap: 2cqh; max-width: 100%; }
 .resume[hidden], .resume-banner[hidden] { display: none; }
@@ -635,6 +639,9 @@ kbd {
   .stats dd { font-size: 26px; }
   .stats dt { font-size: 13px; }
 }
+
+.archive-random { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 16px; }
+.archive-random p { margin: 0; font-size: 15px; }
 
 .archive-lead {
   margin: 12px 0 16px;
@@ -1151,6 +1158,7 @@ kbd {
   .played { gap: 8px; padding: 6px 0; }
   .played-result { font-size: 21px; }
   .played-next { font-size: 16px; }
+  .practice-end { gap: 14px; padding: 6px 0; align-items: stretch; }
 
   .stats { gap: 6px; margin-top: 24px; padding: 0; }
   .stats dd { font-size: 26px; }

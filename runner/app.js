@@ -9,7 +9,8 @@ import { POLL_MS, SPEED_CONFIG, createSpeedControl, createSpeedWatchdog, loadSpe
 import { gameFileUrls, loadGameFiles } from './game-files.js';
 import { onFirstFrame } from './first-frame.js';
 import { createOrderTip } from './order-tip.js';
-import { createPracticeGuard, firstClosedDay } from './practice-guard.js';
+import { closedSeeds, createPracticeGuard, firstClosedDay } from './practice-guard.js';
+import { randomSeed, savePracticeEnd, takePracticeEnd } from './random-battle.js';
 import { registerServiceWorker } from '../shared/sw-register.js';
 import { OFFLINE_NOTE, netNoteKey, showOfflineNote } from './offline-note.js';
 import { downloadedKey, formatMegabytes, measureDownload, needsDownloadNote } from './download-size.js';
@@ -81,6 +82,12 @@ const ui = {
   playedResult: $('played-result'),
   playedNext: $('played-next'),
   practiceNote: $('practice-note'),
+  practiceEnd: $('practice-end'),
+  practiceEndText: $('practice-end-text'),
+  practiceBack: $('practice-back'),
+  randomFight: $('random-fight'),
+  randomMore: $('random-more'),
+  randomAgain: $('random-again'),
   loadingText: $('loading-text'),
   loadingDetail: $('loading-detail'),
   meter: $('meter'),
@@ -114,6 +121,7 @@ if (!gameId) location.replace('../shell/?from=game');
 const session = {
   get(key) { try { return sessionStorage.getItem(key); } catch { return null; } },
   set(key, value) { try { sessionStorage.setItem(key, value); } catch { /* */ } },
+  remove(key) { try { sessionStorage.removeItem(key); } catch { /* */ } },
 };
 
 // Pantalla completa: la API real si el navegador la ofrece; si no (iPhone), en táctil se simula
@@ -181,10 +189,16 @@ let packBase = null;
 let packEntry = null;
 let protocol = null;
 let practiceSeed = null;
+let practiceRandom = false; // «Combate al azar»: su semilla no va en la dirección
+// La práctica que acaba de terminar, hasta que se vuelve al daily. «Jugar» se esconde ya: quien siga pulsando
+// después de recargar no puede empezar el daily sin querer.
+let practiceEnd = takePracticeEnd(session, gameId);
+if (practiceEnd) ui.play.hidden = true;
 const practiceGuard = createPracticeGuard({ seedFor: (date) => dailySeed(date) });
 /** Fuera de la práctica: la portada y la dirección vuelven a ser las del día. */
 function leavePractice() {
   practiceSeed = null;
+  practiceRandom = false;
   const url = new URL(location.href);
   url.searchParams.delete('seed');
   window.history.replaceState(window.history.state, '', url);
@@ -259,6 +273,7 @@ function showArchiveLock() {
   ui.archiveDate.disabled = locked;
   ui.archivePreview.disabled = locked || previewBusy;
   ui.archiveFight.disabled = locked || playGate.closed || !fightReady;
+  for (const button of [ui.randomFight, ui.randomMore, ui.randomAgain]) button.disabled = locked || playGate.closed;
   ui.archiveLock.hidden = !locked;
 }
 
@@ -429,9 +444,13 @@ function showSpeed() {
   ui.speed.setAttribute('aria-pressed', String(fast));
 }
 
+// Peleando en práctica se mira más a menudo, para cerrar antes de que la ROM escriba su primer texto.
+const PRACTICE_POLL_MS = 50;
+let practiceFighting = false;
+
 function startPoll() {
   clearInterval(pollTimer);
-  pollTimer = setInterval(watchGame, speedControl.fast ? POLL_MS.x2 : POLL_MS.x1);
+  pollTimer = setInterval(watchGame, practiceFighting ? PRACTICE_POLL_MS : speedControl.fast ? POLL_MS.x2 : POLL_MS.x1);
 }
 
 function applySpeed(fast) {
@@ -512,7 +531,7 @@ function applyArchiveVisibility() {
 
 // Elegir modo: solo si la room tiene más de uno (y no en una práctica). Con uno solo no se pinta nada.
 function renderModePicker() {
-  const view = practiceSeed ? null : modePickerView({
+  const view = practiceSeed || practiceEnd ? null : modePickerView({
     modes,
     selected: selectedMode,
     statuses: Object.fromEntries(modes.map((m) => [m, statusFor(m, titleDate)])),
@@ -573,8 +592,17 @@ function renderTitle() {
   renderModePicker();
   ui.play.hidden = Boolean(result) || !canPlay(mode, status);
   ui.played.hidden = !ui.play.hidden;
+  const practice = Boolean(practiceSeed || practiceEnd);
+  ui.practiceEnd.hidden = Boolean(practiceSeed) || !practiceEnd;
+  if (!ui.practiceEnd.hidden) {
+    ui.play.hidden = true;
+    ui.played.hidden = true;
+    ui.practiceEndText.textContent = t(practiceEnd.won ? 'runner.practiceWon' : 'runner.practiceLost', { boss });
+    ui.randomAgain.hidden = !practiceEnd.random;
+  }
+  ui.randomMore.hidden = mode !== MODE_DAILY || !result;
   // Un combate a medias (o abierto en otra pestaña) ocupa el sitio de «Jugar» y del resultado.
-  if (resume.render({ date: titleDate, mode, boss, practice: Boolean(practiceSeed) })) {
+  if (resume.render({ date: titleDate, mode, boss, practice })) {
     ui.play.hidden = true;
     ui.played.hidden = true;
   }
@@ -593,7 +621,7 @@ function renderTitle() {
   updateCountdown();
   void showDownloadNote();
   updateOfflineNote();
-  ranking.title({ date: titleDate, mode, result, practice: Boolean(practiceSeed), playable: !ui.play.hidden });
+  ranking.title({ date: titleDate, mode, result, practice, playable: !ui.play.hidden });
 }
 
 // Táctil, combate del día, sin conexión: aviso informativo bajo «Jugar» (no bloquea nada ni toca el ranking).
@@ -917,6 +945,7 @@ async function startRun() {
 
     readGame = protocol.createGameLink(emu, seed);
     battleSeen = false;
+    practiceFighting = false;
     modeWarned = false;
     otherModeStarted = false;
     otherModeRecorded = false;
@@ -1048,10 +1077,10 @@ function watchGame() {
   try { status = readGame?.(); } catch { return; }
   if (!status) return;
   if (practiceSeed) {
-    if (isExpansionGame() && status.phase === PHASE.FINISHED) {
-      leavePractice();
-      cardTrigger.practiceEnded();
-      endDailyGame(1000);
+    if (status.result !== RESULT.NONE || status.phase === PHASE.FINISHED) endPractice(status.result);
+    else if (status.phase >= PHASE.BATTLE && !practiceFighting) {
+      practiceFighting = true;
+      startPoll();
     }
     return;
   }
@@ -1111,6 +1140,17 @@ function watchOtherMode(status) {
     fightEnded(won ? 'won' : 'lost', () => historyRecorder?.onRecorded({ date: runDate, mode: runMode, won, end: 'battle' }));
   }
   if (status.phase === PHASE.FINISHED) endDailyGame(1000);
+}
+
+/**
+ * En cuanto hay resultado: lo que la ROM dice después («¡Vuelve mañana!» y un récord) es del daily.
+ * Se recarga porque cada partida en la misma página se queda con más de 100 MB; la portada lo cuenta.
+ */
+function endPractice(result) {
+  if (result !== RESULT.NONE) savePracticeEnd(session, { gameId, random: practiceRandom, won: result === RESULT.WON });
+  leavePractice();
+  stopEmulator();
+  location.reload();
 }
 
 function endDailyGame(delayMs) {
@@ -1436,12 +1476,25 @@ function fightArchiveTeam() {
   if (gameRunning()) return; // abandonaría la partida en marcha
   if (!archiveSeed || starting || playGate.closed || !offersArchive(selectedMode)) return;
   practiceSeed = archiveSeed;
+  practiceRandom = false;
   const url = new URL(location.href);
   url.searchParams.set('seed', String(practiceSeed));
-  history.replaceState(null, '', url);
+  history.replaceState(history.state, '', url);
   renderTitle();
   startRun();
 }
+
+/** Un equipo nuevo cada vez, por el camino de la práctica: no toca intentos, historial ni ranking. */
+function fightRandom() {
+  if (gameRunning() || starting || playGate.closed) return undefined;
+  practiceSeed = randomSeed({ gameId, closed: closedSeeds({ seedFor: dailySeed, clocks: [new Date()] }) });
+  practiceRandom = true;
+  renderTitle();
+  $('console').scrollIntoView({ block: 'nearest' });
+  return playFromTap();
+}
+for (const button of [ui.randomFight, ui.randomMore, ui.randomAgain]) onClick(button, fightRandom);
+onClick(ui.practiceBack, () => { practiceEnd = null; renderTitle(); });
 
 // RAM addresses of the party (gPlayerParty…) depend on the exact ROM build, so
 // they must travel with the ROM: packs declare their own in manifest.archive.symbols.

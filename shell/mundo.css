@@ -36,7 +36,7 @@
 .lang-anchor .mundo-tab { flex: 1 1 0; }
 /* Con ratón suben al margen de arriba: no bajan el menú ni un píxel. */
 @media (pointer: fine) and (min-width: 861px), (pointer: none) and (min-width: 861px) {
-  .lang-anchor .mundo-tabs { top: -18px; }
+  .lang-anchor .mundo-tabs { top: -4px; }
 }
 /* Ventana estrecha de ordenador: debajo del idioma, a lo ancho. */
 @media (pointer: fine) and (max-width: 860px), (pointer: none) and (max-width: 860px) {
@@ -67,7 +67,7 @@
   .menu-layout.is-mundo > .rank-stage { display: flex; visibility: hidden; }
   .menu-layout.is-mundo > .menu-head { grid-area: 1 / 1; }
   /* El margen de abajo, negativo: que el panel no haga más alta la fila y no baje ni suba la marca. */
-  .menu-layout > .mundo-cover { grid-area: 1 / 2; width: 0; min-width: 100%; margin: 16px 0 -120px; }
+  .menu-layout > .mundo-cover { grid-area: 1 / 2; width: 0; min-width: 100%; margin: 30px 0 -134px; }
 }
 /* Con tres columnas, la de la derecha va a la altura de la primera fila; con dos, debajo y ya no hace falta. */
 @media (pointer: fine) and (min-width: 981px), (pointer: none) and (min-width: 981px) {

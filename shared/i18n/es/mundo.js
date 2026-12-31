@@ -39,7 +39,7 @@ export default {
   selloPlata: '{campeon}: sello plateado',
   selloNo: '{campeon}: sin sello',
   pestanas: 'Secciones',
-  pestanaDailies: 'Dailies',
+  pestanaDailies: 'Daily\'s',
   combate: 'Combate',
   combateDesc: 'Tú eliges el rival y el formato.',
   liga: 'Liga',

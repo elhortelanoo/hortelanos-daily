@@ -204,6 +204,7 @@ for (const lang of ['es', 'en']) {
       for (const tab of await page.$$eval('.mundo-tab', (n) => n.map((t) => [t.getBoundingClientRect().height, parseFloat(getComputedStyle(t).fontSize)]))) {
         assert.ok(Math.round(tab[0]) >= 52 && tab[1] >= 16, `pestaña de ${tab}`);
       }
+      assert.equal(await page.$eval('#mundo-tab-0', (n) => n.textContent), lang === 'es' ? 'Daily\'s' : 'Dailies');
       assert.equal(await page.$eval('#mundo-tab-0', (n) => n.getAttribute('aria-selected')), 'true');
       assert.equal(await page.$eval('#mundo-cover', (n) => n.hidden), true);
       assert.equal(await page.evaluate(() => document.querySelector('#shell').scrollWidth > innerWidth), false, 'scroll horizontal');
@@ -255,6 +256,7 @@ for (const lang of ['es', 'en']) {
       for (const [name, value] of [['pestañas', tabs.cx], ['pestañas al cambiar', after.cx], ['panel', panel.cx]]) {
         assert.ok(Math.abs(value - stage.cx) <= 2, `${size}: ${name} en ${value}, daily en ${stage.cx}`);
       }
+      assert.ok(tabs.y >= 18, `${size}: pestañas pegadas arriba (${tabs.y})`);
       assert.ok(panel.y - after.bottom >= 12, `${size}: hueco ${panel.y - after.bottom}`);
       assert.deepEqual(await box(page, '.brand-logo-box'), logo, `${size}: la marca no se mueve`);
       for (const selector of ['.lang-note', '.lang-buttons', '#menu-help', '#help-fab']) {

@@ -30,7 +30,7 @@ Enseña dos direcciones: el menú y la página del juego. `?mundo=1` hace visibl
 
 ## El menú
 
-Dos pestañas, «Dailies» y «Mundo de Campeones», cada una con lo suyo; marca, redes, idioma y aviso de beta salen en
+Dos pestañas, «Daily's» («Dailies» en inglés) y «Mundo de Campeones», cada una con lo suyo; marca, redes, idioma y aviso de beta salen en
 las dos. Siempre se abre en Dailies, salvo al volver con «← Menú» desde la página del juego. En táctil van en su fila,
 bajo el logo, y se quita la frase de encima del daily. Con ratón van arriba, centradas sobre la columna del daily, y
 el panel sale en esa misma columna: al cambiar no se mueve nada más. Con la pestaña de Mundo delante solo valen Intro

@@ -6,8 +6,7 @@
 
 1. Publicar significa **subir la ROM a un repositorio público**, como las de los dailies. Lo que se sube se queda en
    el historial aunque luego se quite.
-2. `licenses.txt` del pack tiene el mapa del menú con **autor pendiente de identificar**. Resuélvelo o decídelo.
-3. Pruébalo en el PC con `npm run probar:mundo` y mira las dos pestañas del menú y la página del juego.
+2. Pruébalo en el PC con `npm run probar:mundo` y mira las dos pestañas del menú y la página del juego.
    Las direcciones que da son de `localhost`, para este PC. En el móvil no sirve: entrando por la IP del PC con `http` el navegador no dejaría
    guardar.
 
@@ -20,8 +19,8 @@ Desde una copia de trabajo de la rama `mundo-de-campeones-web`:
    git fetch origin
    git merge origin/web
    ```
-2. Poner el pack definitivo. Comprueba su SHA-256 contra el de su publicación (el de prueba, **0.1.1**, es
-   `251cf946111ed58afe80056dfac2e46aefd9adc32865764ad5307f7caac30183`). Sale de la rama del juego, en
+2. Poner el pack definitivo. Comprueba su SHA-256 contra el de su publicación (el de prueba, **0.1.2**, es
+   `66c815ec9c715ca08ca4036b3ac9479cba145f73332ff9a17d531685ba43e5c2`). Sale de la rama del juego, en
    `dist\mundodecampeones\mundodecampeones-content.zip`; copia el zip a la carpeta de trabajo y:
    ```
    Get-FileHash mundodecampeones-content.zip -Algorithm SHA256
@@ -50,7 +49,7 @@ sigue en el historial del repositorio.
 
 1. Sustituir `games/mundodecampeones/`.
 2. **Comprobar que `contentVersion` de `game.manifest.json` es distinto del publicado, y si no, subirlo** (por ejemplo
-   de `0.1.1` a `0.1.2`). `sw.js` guarda la ROM en el móvil y solo la vuelve a bajar cuando cambia ese número: con el
+   de `0.1.2` a `0.1.3`). `sw.js` guarda la ROM en el móvil y solo la vuelve a bajar cuando cambia ese número: con el
    mismo número seguiría sirviendo la ROM antigua para siempre.
 3. Fusionar.
 

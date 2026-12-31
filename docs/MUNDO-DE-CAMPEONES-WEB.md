@@ -59,8 +59,6 @@ navegador, se juega sin guardar.
 - El navegador guarda una sola ROM de este juego para jugar sin conexión: al cambiar de idioma hay que volver a
   bajarla (igual que en los dailies).
 - A 360 × 640 se ve entero «Jugar», pero «Tu progreso» queda más abajo que antes y hay que desplazar.
-- El dibujo del mapa que se usa de fondo en el menú sale del juego, y en `licenses.txt` del pack figura con
-  **autor pendiente de identificar**.
 
 ## Decisiones de la noche
 

@@ -1,6 +1,6 @@
 // «Mundo de Campeones» en Chrome real sin pantalla. Necesita puppeteer-core, Chrome y el pack en
 // games/mundodecampeones/ (no está en el repositorio, así que esto no corre en la CI).
-//   npm i --no-save puppeteer-core ; npm run test:mundo-browser [-- menu jugar guardar sellos fallos dailies sinred]
+//   npm i --no-save puppeteer-core ; npm run test:mundo-browser [-- menu jugar guardar idioma sellos fallos dailies sinred]
 // Nada sale de este PC: Chrome no resuelve ningún nombre que no sea localhost.
 // Con MUNDO_SHOTS=<carpeta> guarda capturas.
 import puppeteer from 'puppeteer-core';
@@ -252,7 +252,7 @@ await test('jugar', 'en inglés se carga la ROM inglesa y se juega', async () =>
 });
 
 for (const [mode, label] of [[2, 'Arcade'], [1, 'Liga']]) {
-  await test('guardar', `${label}: guardar, recargar y seguir; dos pestañas; otro idioma; empezar de nuevo`, async () => {
+  await test('guardar', `${label}: guardar, recargar y seguir; dos pestañas; empezar de nuevo`, async () => {
     const { page, ctx } = await open('/mundo/?mundo=1', {});
     await play(page);
     const before = await startRun(page, mode);
@@ -285,17 +285,93 @@ for (const [mode, label] of [[2, 'Arcade'], [1, 'Liga']]) {
     await wait(1500);
     const next = await startRun(page, mode);
     assert.equal(next.saved.wins, 0);
-    // Cambiar de idioma invalida lo guardado.
-    await page.evaluate(() => localStorage.setItem('hortelano:lang', 'en'));
-    await page.reload({ waitUntil: 'load' });
-    await page.waitForSelector('.app[data-state="title"]');
-    await wait(1500);
-    assert.equal(await page.$eval('#resume', (n) => n.hidden), true);
-    assert.match(await page.$eval('#title-note', (n) => n.textContent), /other language/);
     assert.deepEqual(page.errors, []);
     await ctx.close();
   });
 }
+
+await test('idioma', 'cambiar de idioma con una partida guardada pregunta antes de borrarla', async () => {
+  const { page, ctx } = await open('/mundo/?mundo=1', {});
+  const title = async () => { await page.waitForSelector('.app[data-state="title"]'); await wait(1200); };
+  const asks = () => page.$eval('#lang-dialog', (d) => (d.open ? d.innerText.replace(/\s+/g, ' ').trim() : null));
+  const language = () => page.evaluate(() => document.documentElement.lang);
+  // En la portada no hay sesión: se mira en el almacén.
+  const stored = () => page.evaluate(() => new Promise((done, fail) => {
+    const open = indexedDB.open('hortelano-mundo');
+    open.onerror = () => fail(open.error);
+    open.onsuccess = () => {
+      const get = open.result.transaction('partida').objectStore('partida').get('actual');
+      get.onsuccess = () => { open.result.close(); done(get.result ? { ...get.result, state: get.result.state.length } : null); };
+    };
+  }));
+  const other = (code) => page.click(`#lang-switch button[lang="${code}"]`);
+  const reloaded = (action) => Promise.all([page.waitForNavigation({ waitUntil: 'load' }), action()]).then(title);
+
+  // Sin partida no pregunta: cambia y ya.
+  await title();
+  await reloaded(() => other('en'));
+  assert.equal(await language(), 'en');
+  assert.equal(await asks(), null);
+  await reloaded(() => other('es'));
+
+  await play(page);
+  const { saved } = await startRun(page, 2);
+  await page.reload({ waitUntil: 'load' });
+  await title();
+  const kept = async (what) => {
+    assert.deepEqual(await stored(), saved, `${what}: la partida sigue igual`);
+    assert.equal(await language(), 'es', what);
+    assert.equal(await page.$eval('#resume', (n) => n.hidden), false, `${what}: se ofrece «Seguir»`);
+  };
+  // Desde el selector: quedarse, con el botón y con Escape.
+  await other('en'); await wait(400);
+  assert.match(await asks(), /guardada en español \(ARCADE con .+, combate 1 de 8\)\. Si cambias a inglés, se borrará/);
+  await shot(page, 'idioma-pregunta-es');
+  await page.click('#lang-keep'); await wait(400);
+  assert.equal(await asks(), null);
+  await kept('botón');
+  await other('en'); await wait(400);
+  await page.keyboard.press('Escape'); await wait(400);
+  assert.equal(await asks(), null);
+  await kept('Escape');
+  // El idioma se cambió fuera (en el menú): al llegar pregunta, y se puede volver.
+  await page.evaluate(() => localStorage.setItem('hortelano:lang', 'en'));
+  await page.reload({ waitUntil: 'load' }); await title();
+  assert.match(await asks(), /saved run in Spanish \(ARCADE as .+, battle 1 of 8\)\. If you switch to English, it will be deleted/);
+  assert.deepEqual(await stored(), saved);
+  await shot(page, 'idioma-pregunta-en');
+  // Cerrar la página sin contestar tampoco la borra.
+  await page.reload({ waitUntil: 'load' }); await title();
+  assert.deepEqual(await stored(), saved);
+  await reloaded(() => page.click('#lang-keep'));
+  await kept('volver');
+  // La partida recuperada funciona.
+  await page.click('#resume-go');
+  await until(page, (i) => i.block?.saves >= 1, 90000, 'seguir');
+  await page.reload({ waitUntil: 'load' }); await title();
+  // Otra pestaña la está jugando: aquí se cambia sin preguntar y no se borra.
+  await page.click('#resume-go');
+  await until(page, (i) => i.block?.saves >= 1, 90000, 'seguir');
+  const second = await open('/mundo/?mundo=1', { context: ctx });
+  await second.page.waitForSelector('.app[data-state="title"]'); await wait(800);
+  await Promise.all([second.page.waitForNavigation({ waitUntil: 'load' }), second.page.click('#lang-switch button[lang="en"]')]);
+  await wait(1500);
+  assert.equal(await second.page.$eval('#lang-dialog', (d) => d.open), false);
+  assert.ok(await stored());
+  await second.page.close();
+  await page.evaluate(() => localStorage.setItem('hortelano:lang', 'es'));
+  await page.reload({ waitUntil: 'load' }); await title();
+  await kept('otra pestaña');
+  // Aceptar: se borra y cambia.
+  await other('en'); await wait(400);
+  await reloaded(() => page.click('#lang-drop'));
+  assert.equal(await language(), 'en');
+  assert.equal(await stored(), null);
+  assert.equal(await asks(), null);
+  assert.equal(await page.$eval('#play', (n) => n.hidden), false);
+  assert.deepEqual(page.errors, []);
+  await ctx.close();
+});
 
 await test('guardar', 'con el almacenamiento lleno o bloqueado se juega igual, sin guardar', async () => {
   const { page, ctx } = await open('/mundo/?mundo=1', {

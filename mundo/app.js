@@ -19,7 +19,7 @@ import { unwrapSaveState } from '../runner/archive-party.js';
 import { gunzip, gzip } from '../runner/fight-saver.js';
 import { sha256Hex } from '../runner/resume-roms.js';
 import { registerServiceWorker } from '../shared/sw-register.js';
-import { applyI18n, lang, t } from '../shared/i18n.js';
+import { applyI18n, lang, setLang, t } from '../shared/i18n.js';
 import { mountLangSwitch } from '../shared/lang-switch.js';
 import { EXTRA_ID, loadExtra, loadPack, packBase, previewOn } from '../shared/mundo-extra.js';
 import { addStamp, loadStamps, saveStamps } from '../shared/mundo-sellos.js';
@@ -45,7 +45,8 @@ function onClick(button, handler) {
 const app = document.querySelector('.app');
 const screen = $('screen');
 applyI18n();
-const langSwitch = mountLangSwitch($('lang-switch'));
+// Con una partida guardada, cambiar de idioma pregunta antes: la partida solo vale en el suyo.
+const langSwitch = mountLangSwitch($('lang-switch'), { beforeReload: (code) => { void changeLang(code); return false; } });
 const touchQuery = window.matchMedia('(pointer: coarse)');
 registerServiceWorker({ touch: touchQuery.matches });
 
@@ -534,6 +535,11 @@ async function start(resume = null, { again = false } = {}) {
       // La portada puede llevar horas abierta, o la otra pestaña haber guardado: se mira con el candado puesto.
       saved = await store.get();
       const problem = savedProblem(saved, { romSha, lang: lang() });
+      if (problem === 'lang') { // la portada pregunta antes de borrarla
+        lock.release();
+        await showTitle();
+        return;
+      }
       if (resume) {
         record = saved;
         if (problem === 'none') { // no se ha podido leer: no se toca nada
@@ -715,7 +721,7 @@ async function discard(record, romSha, key = null) {
   const problem = savedProblem(record, { romSha, lang: lang() });
   await store.remove();
   stopGame();
-  await showTitle(key ?? (problem === 'lang' ? 'mundo.descartadaIdioma' : problem === 'rom' ? 'mundo.descartadaRom' : 'mundo.descartada'));
+  await showTitle(key ?? (problem === 'rom' ? 'mundo.descartadaRom' : 'mundo.descartada'));
 }
 
 /** Vuelve a la portada. El aviso se queda hasta que se empiece otra cosa. */
@@ -731,11 +737,12 @@ let heldNote = null;
 let lastStart = { resume: null, again: false };
 let seenBusy = false;
 
-function resumeText(record) {
+/** «ARCADE con RED, combate 5 de 8» */
+function runText(record) {
   const kind = t(record.mode === MODE.LEAGUE ? 'mundo.modoLiga' : 'mundo.modoArcade');
   const who = championName(record.champion);
   const next = nextFight(record);
-  return next.final ? t('mundo.seguirFinal', { kind, who }) : t('mundo.seguir', { kind, who, n: next.n, total: next.total });
+  return next.final ? t('mundo.partidaFinal', { kind, who }) : t('mundo.partida', { kind, who, n: next.n, total: next.total });
 }
 
 async function refreshTitle() {
@@ -749,20 +756,62 @@ async function refreshTitle() {
   else if (record) {
     const problem = savedProblem(record, { romSha: record.romSha, lang: lang() });
     // La ROM se comprueba al pulsar «Seguir», salvo que el pack ya diga que es otra versión.
-    if (problem === 'lang' || problem === 'format') {
+    if (problem === 'format') {
       await store.remove();
-      note = t(problem === 'lang' ? 'mundo.descartadaIdioma' : 'mundo.descartada');
+      note = t('mundo.descartada');
     } else if (record.contentVersion && record.contentVersion !== manifest.contentVersion) {
       await store.remove();
       note = t('mundo.descartadaRom');
-    } else offered = record;
+    } else if (problem === 'lang') askLang(record, lang());
+    else offered = record;
   }
   $('resume').hidden = !offered;
   $('play').hidden = Boolean(offered);
-  if (offered) $('resume-text').textContent = resumeText(offered);
+  if (offered) $('resume-text').textContent = t('mundo.seguir', { run: runText(offered) });
   $('title-note').textContent = note || (heldNote ? t(heldNote) : '');
   paintAlbum();
 }
+
+// --- Cambiar de idioma con una partida guardada --------------------------------------------------------------
+const LANG_KEYS = { es: 'mundo.enEspanol', en: 'mundo.enIngles' };
+let langAsk = null; // { from, to }: el idioma de la partida y el que la borraría
+
+/** Pregunta antes de borrarla. Se llega desde el selector o abriendo esta página ya en el otro idioma. */
+function askLang(record, to) {
+  const dialog = $('lang-dialog');
+  if (dialog.open) return;
+  langAsk = { from: record.lang, to };
+  const names = { from: t(LANG_KEYS[record.lang] ?? LANG_KEYS.es), to: t(LANG_KEYS[to]) };
+  $('lang-dialog-text').textContent = t('mundo.idiomaPregunta', { ...names, run: runText(record) });
+  $('lang-keep').textContent = t('mundo.idiomaConservar', names);
+  $('lang-drop').textContent = t('mundo.idiomaBorrar', names);
+  dialog.showModal();
+}
+
+async function changeLang(code) {
+  // Con el candado en otra pestaña la partida es suya: aquí no se borra nada, así que no hay nada que preguntar.
+  const record = canSave() && !(await lock.busy()) ? await store.get() : null;
+  if (record && record.lang === lang()) askLang(record, code);
+  else setLang(code);
+}
+
+// Escape y «conservar» son lo mismo: no se borra, y se queda (o se vuelve) al idioma de la partida.
+$('lang-dialog').addEventListener('cancel', (event) => { event.preventDefault(); keepLang(); });
+function keepLang() {
+  $('lang-dialog').close();
+  if (langAsk.from !== lang()) setLang(langAsk.from);
+}
+$('lang-keep').addEventListener('click', keepLang);
+$('lang-drop').addEventListener('click', async () => {
+  // Otra pestaña puede haberla retomado mientras se preguntaba: entonces no se toca.
+  if (await lock.claim()) {
+    await store.remove();
+    lock.release();
+  }
+  $('lang-dialog').close();
+  if (langAsk.to !== lang()) setLang(langAsk.to);
+  else await refreshTitle();
+});
 
 async function showDownloadNote() {
   let downloaded = false;

@@ -7,7 +7,8 @@ import { LANGS, lang, setLang, t } from './i18n.js';
 const LANG_NAMES = { es: 'Español', en: 'English' }; // i18n-ok: igual en los dos idiomas
 
 /**
- * Pinta el selector en `root` (vacío en el HTML). `beforeReload` se llama justo antes de cambiar.
+ * Pinta el selector en `root` (vacío en el HTML). `beforeReload(idioma)` se llama justo antes de cambiar; si
+ * devuelve false no se cambia: quien lo haya dicho se encarga (p. ej. para preguntar antes).
  * `note` es la clave del aviso que sale en inglés (en español el combate ya va en el idioma de la página).
  * Devuelve { showNote(clave), setDisabled(bool, clave) }: durante una partida o una instalación no se puede cambiar,
  * porque recarga la página; `clave` es el texto que dice por qué.
@@ -32,7 +33,7 @@ export function mountLangSwitch(root, { beforeReload, note } = {}) {
     button.setAttribute('aria-pressed', String(code === lang()));
     button.addEventListener('click', () => {
       if (code === lang()) return;
-      beforeReload?.();
+      if (beforeReload?.(code) === false) return;
       setLang(code);
     });
     return button;

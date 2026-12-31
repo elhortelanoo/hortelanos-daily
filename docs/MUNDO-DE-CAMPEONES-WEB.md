@@ -31,7 +31,9 @@ Enseña tres direcciones: menú A, menú B y la página del juego. `?mundo=1` ha
 
 El juego avisa de cada punto de guardado (Arcade: en el mapa; Liga: en las salas). La web guarda entonces el estado
 del emulador, comprimido. Al volver ofrece «Seguir» o «Empezar de nuevo». Se borra cuando esa partida tiene
-resultado. Si cambian la ROM o el idioma, o lo guardado está estropeado, se descarta y se dice. Un fallo al cargarla
+resultado. Si cambia la ROM o lo guardado está estropeado, se descarta y se dice. La partida solo vale en su idioma:
+antes de borrarla por cambiar de idioma se pregunta, tanto en el selector de esta página como si se llega con el idioma
+cambiado desde el menú. Sin contestar, o con Escape, no se borra. Un fallo al cargarla
 **no** la borra: se avisa en la portada y se puede reintentar. Con la pestaña oculta el juego está parado, así que se
 espera sin contar plazos. Si un guardado falla se reintenta, y si sigue fallando se dice en pantalla. Un combate
 suelto no guarda nada. Con dos pestañas solo guarda la primera. Sin sitio, con el almacén bloqueado o sin candados del
@@ -58,6 +60,7 @@ Tomadas sin preguntar; cuando había dos caminos, el más fácil de deshacer.
   está centrado en vertical y la tarjeta del daily queda unos 100 px más arriba.
 - En B, en el móvil, el logo pequeño se va a la izquierda para dejar sitio a las pestañas.
 - **«Empezar de nuevo» no borra al momento** la partida guardada: se sustituye en el siguiente punto de guardado.
+- Mientras otra pestaña está jugando la partida, cambiar de idioma no pregunta ni la borra: es de la otra pestaña.
 - Un combate suelto no borra un Arcade o una Liga a medias.
 - En B, con la pestaña de Mundo delante, las flechas e Intro no mueven el selector tapado; Esc y U siguen valiendo.
 - Las caras del álbum se sacaron de la propia pantalla de elegir campeón del juego (`mundo/img/caras.png`).
@@ -73,7 +76,7 @@ Tomadas sin preguntar; cuando había dos caminos, el más fácil de deshacer.
 - `npm run test:web`, con `scripts/test-mundo.mjs` dentro.
 - `npm run test:mundo-browser` (Chrome sin ventana, a 360, 390 y 1440, en español e inglés; necesita el pack, así que
   no corre en la CI): menús A y B con teclado; Arcade empezado con teclas y con el mando táctil; guardar, recargar y
-  seguir en Arcade y en Liga; dos pestañas (y el cierre de la primera); cambio de idioma; empezar de nuevo; pestaña oculta
+  seguir en Arcade y en Liga; dos pestañas (y el cierre de la primera); cambio de idioma con partida guardada; empezar de nuevo; pestaña oculta
   de verdad al seguir (230 s) y al empezar; fallo al cargar y al guardar; reinicio con A+B+Start+Select; almacenamiento
   bloqueado o lleno; sellos; sin conexión;
   abrir y empezar los cuatro dailies; progreso idéntico con y sin `extras.json`; ninguna petición al ranking desde

@@ -1,0 +1,114 @@
+/* La entrada de «Mundo de Campeones» en el menú (shell/mundo-entry.js): solo se carga si se enseña. */
+
+/* ——— A: tarjeta bajo el daily ——— */
+.mundo-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px;
+  color: #fff8e7;
+  text-decoration: none;
+  text-shadow: 0 1px 2px #000;
+  background: linear-gradient(rgba(6, 14, 30, 0.72), rgba(6, 14, 30, 0.86)), url("../mundo/img/mapa.png") center / cover;
+  image-rendering: pixelated;
+  border: 2px solid var(--gold);
+  border-radius: 12px;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.4);
+}
+.mundo-card:hover { border-color: var(--amber); }
+.mundo-card:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
+.mundo-card-head,
+.mundo-cover-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.mundo-card-name { font-size: 17px; font-weight: 700; }
+.mundo-card-count { flex: none; font-size: 13px; font-weight: 700; color: var(--amber); }
+.mundo-card-lema { margin: 0; font-size: 12px; }
+.mundo-card .mundo-album { gap: 3px; }
+
+/* ——— B: pestañas ——— */
+.lang-anchor.has-mundo-tabs { position: relative; }
+.mundo-tabs {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex;
+  gap: 4px;
+  width: max-content;
+  max-width: calc(100% - 180px);
+}
+.mundo-tab {
+  min-height: 40px;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #fff8e7;
+  background: var(--panel-solid);
+  border: 2px solid #1a4d32;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.mundo-tab[aria-selected="true"] { color: #06140e; background: var(--green); border-color: var(--green); }
+.mundo-tab:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+
+.menu-layout.is-mundo > .select-stage,
+.menu-layout.is-mundo > .rank-stage { display: none; }
+.mundo-cover[hidden] { display: none; }
+.mundo-cover {
+  grid-column: 2 / -1;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 560px;
+  padding: 14px;
+  color: #fff8e7;
+  background: linear-gradient(rgba(6, 14, 30, 0.82), rgba(6, 14, 30, 0.94)), url("../mundo/img/mapa.png") center top / cover;
+  border: 2px solid var(--gold);
+  border-radius: 12px;
+}
+.mundo-cover-name { margin: 0; font-size: 22px; text-align: center; }
+.mundo-cover .mundo-card-lema { text-align: center; }
+.mundo-cover-head h3 { margin: 0; font-size: 14px; }
+.mundo-modes { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.mundo-mode { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: rgba(0, 0, 0, 0.4); border-radius: 8px; }
+.mundo-mode strong { font-size: 14px; color: var(--amber); }
+.mundo-mode span { font-size: 12px; }
+.mundo-enter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  color: #06140e;
+  background: var(--green);
+  border-radius: 10px;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45);
+}
+.mundo-enter:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+.mundo-cover-note { margin: 0; font-size: 11px; }
+
+@media (max-width: 860px) {
+  .mundo-cover { grid-column: auto; order: 2; justify-self: center; }
+}
+
+/* Móvil: las pestañas van en la franja del logo, que se aparta a la izquierda. El daily y «Jugar» no se mueven. */
+@media (pointer: coarse) and (max-width: 860px), (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  .menu-layout.has-mundo-tabs .brand-logo-box { justify-self: start; }
+}
+/* Táctil ancho (tableta): no hay franja libre; las pestañas tienen su fila. */
+@media (pointer: coarse) and (min-width: 861px) and (min-height: 501px) {
+  .lang-anchor.has-mundo-tabs { height: 44px; }
+}
+/* A 360 las pestañas rozaban el selector de idioma. */
+@media (pointer: coarse) and (max-width: 420px) {
+  .mundo-tabs { left: calc(50% - 6px); }
+}

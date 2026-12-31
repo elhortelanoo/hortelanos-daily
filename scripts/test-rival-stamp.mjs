@@ -77,7 +77,7 @@ function readPng(path) {
 }
 
 const gamesDir = new URL('../games/', import.meta.url);
-const manifests = Object.fromEntries(readdirSync(gamesDir, { withFileTypes: true }).filter((d) => d.isDirectory())
+const manifests = Object.fromEntries(readdirSync(gamesDir, { withFileTypes: true }).filter((d) => d.name !== 'mundodecampeones').filter((d) => d.isDirectory())
   .map((d) => JSON.parse(readFileSync(new URL(`${d.name}/game.manifest.json`, gamesDir), 'utf8'))).map((m) => [m.id, m]));
 // Cintia y Steven traen su lector en el archivo del pack, que no va en el repo.
 const withArchive = (m) => (teamReaderFor(m) ? m : { ...m, archive: { format: 'steven-expansion-v1', symbols: 'archive/symbols.json' } });

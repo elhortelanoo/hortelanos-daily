@@ -1,0 +1,43 @@
+/* El álbum de sellos (shared/mundo-album.js). El sello no va solo en el color: dorado lleva ★ y plateado ☆. */
+.mundo-album {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mundo-cara {
+  position: relative;
+  min-width: 0;
+  padding: 2px;
+  border: 2px solid #2b3670;
+  border-radius: 6px;
+  background: #101534;
+}
+
+.mundo-cara-foto {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  background: url("../mundo/img/caras.png") 0 0 / 1600% 100% no-repeat;
+  image-rendering: pixelated;
+}
+
+.mundo-cara[data-sello="no"] .mundo-cara-foto { filter: grayscale(1) brightness(0.5); }
+.mundo-cara[data-sello="plata"] { border-color: #d5ddf0; background: linear-gradient(180deg, #7d88a8, #3d4664); }
+.mundo-cara[data-sello="oro"] { border-color: #f7c948; background: linear-gradient(180deg, #c9932b, #6b4a0c); }
+
+.mundo-cara[data-sello="oro"]::after,
+.mundo-cara[data-sello="plata"]::after {
+  content: "★";
+  position: absolute;
+  right: -3px;
+  bottom: -5px;
+  font: 14px/1 system-ui, sans-serif;
+  color: #ffe27a;
+  text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 0 #000;
+}
+.mundo-cara[data-sello="plata"]::after { content: "☆"; color: #f2f5ff; }

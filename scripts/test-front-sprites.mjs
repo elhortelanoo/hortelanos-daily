@@ -98,7 +98,7 @@ await test('frontSpriteUrl resuelve contra runner/ y devuelve null si no hay spr
 
 await test('los cuatro dailies tienen juego de sprites para su lector de equipo', () => {
   const gamesDir = new URL('../games/', import.meta.url);
-  const games = readdirSync(gamesDir, { withFileTypes: true }).filter((d) => d.isDirectory());
+  const games = readdirSync(gamesDir, { withFileTypes: true }).filter((d) => d.name !== 'mundodecampeones').filter((d) => d.isDirectory());
   assert.ok(games.length >= 4);
   for (const g of games) {
     const manifest = JSON.parse(readFileSync(new URL(`${g.name}/game.manifest.json`, gamesDir), 'utf8'));

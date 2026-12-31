@@ -4,7 +4,10 @@
 //
 // Archivo:
 //   { format: "hortelanos-daily-progress", v: 1, exportedAt, launcher, instagram,
-//     games: { <id de juego>: { stats, history } } }
+//     games: { <id de juego>: { stats, history } },
+//     mundo?: { v, sellos } }
+// - mundo: los sellos de «Mundo de Campeones» (shared/mundo-sellos.js). Solo va si hay alguno, y un
+//   archivo sin él no borra los que ya haya.
 // - stats: el objeto de runner/daily.js (contadores, último día, pendiente).
 // - history: el historial v2 de runner/history.js.
 // - instagram: el @ guardado en este PC, o null.
@@ -33,6 +36,7 @@ import {
 import { pickRicherStats } from './daily.js';
 import { normalizeInstagram } from '../shared/player-profile.js';
 import { t } from '../shared/i18n.js';
+import { mergeStamps, normalizeStamps, stampCount } from '../shared/mundo-sellos.js';
 
 export const PROGRESS_FORMAT = 'hortelanos-daily-progress';
 export const PROGRESS_VERSION = 1;
@@ -80,7 +84,7 @@ function hasHistory(history) {
  * Archivo de exportación. `games`: [{ id, stats, history }] con lo que hay en este PC
  * (history ya normalizado, o null si no se puede exportar). Los juegos sin nada se omiten.
  */
-export function buildProgressFile({ games, instagram = null, launcher = null, now = new Date() }) {
+export function buildProgressFile({ games, instagram = null, launcher = null, now = new Date(), stamps = null }) {
   const out = {
     format: PROGRESS_FORMAT,
     v: PROGRESS_VERSION,
@@ -94,6 +98,7 @@ export function buildProgressFile({ games, instagram = null, launcher = null, no
     const history = hasHistory(game.history) ? game.history : null;
     if (stats || history) out.games[game.id] = { stats, history };
   }
+  if (stamps && stampCount(stamps)) out.mundo = normalizeStamps(stamps);
   return out;
 }
 
@@ -141,6 +146,7 @@ export function parseProgressFile(input) {
     launcher: typeof raw.launcher === 'string' ? raw.launcher : null,
     instagram: normalizeInstagram(raw.instagram) || null,
     games: raw.games,
+    ...(raw.mundo ? { mundo: raw.mundo } : {}),
   };
 }
 
@@ -371,7 +377,7 @@ export function planGameImport({ gameId, local, incoming, today }) {
  * de este launcher (`catalog`: [{ id, name }]). Los juegos del archivo que este launcher no
  * conoce se avisan y se ignoran.
  */
-export function planImport({ file, local, catalog, today, localInstagram = null }) {
+export function planImport({ file, local, catalog, today, localInstagram = null, localStamps = null }) {
   const known = new Map(catalog.map((g) => [g.id, g]));
   const games = [];
   const warnings = [];
@@ -394,11 +400,20 @@ export function planImport({ file, local, catalog, today, localInstagram = null 
       + t('shell.arrobaPorque')
       + t('shell.arrobaNoPierde', { handle: file.instagram });
   }
+  // Los sellos se suman a los de este PC: un dorado nunca baja.
+  let mundo = null;
+  if (file.mundo) {
+    const before = normalizeStamps(localStamps);
+    const after = mergeStamps(before, file.mundo);
+    const added = Object.keys(after.sellos).filter((n) => after.sellos[n].sello !== before.sellos[n]?.sello).length;
+    mundo = { before, after, added, changed: JSON.stringify(after) !== JSON.stringify(before) };
+  }
   return {
+    ...(mundo ? { mundo } : {}),
     exportedAt: file.exportedAt,
     instagram: { file: file.instagram, local: mine, notice: instagramNotice },
     games,
     warnings,
-    hasChanges: games.some((g) => g.ok && g.changed),
+    hasChanges: games.some((g) => g.ok && g.changed) || Boolean(mundo?.changed),
   };
 }

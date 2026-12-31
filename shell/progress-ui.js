@@ -12,6 +12,8 @@ import {
   planImport,
   progressFileName,
 } from '../runner/progress-transfer.js';
+import { albumCount } from '../shared/mundo-album.js';
+import { loadStamps } from '../shared/mundo-sellos.js';
 import { createProgressStore, gamesFromCatalog } from './progress-store.js';
 import { deviceText } from './device-text.js';
 import { locale, t } from '../shared/i18n.js';
@@ -57,7 +59,11 @@ function currentGames() {
   return gamesFromCatalog(getCatalog());
 }
 
+// Los sellos de «Mundo de Campeones» viajan en el mismo archivo; el menú se entera para repintarlos.
+const stampsChanged = () => window.dispatchEvent(new Event('hortelano:mundo:sellos'));
+
 function gameName(games, id) {
+  if (id === 'mundo') return t('mundo.nombre');
   return games.find((g) => g.id === id)?.name || id;
 }
 
@@ -112,9 +118,10 @@ async function exportProgress() {
       games: games.map((g) => ({ id: g.id, stats: local[g.id].stats, history: local[g.id].history })),
       instagram: loadInstagram(),
       launcher: getLauncherVersion(),
+      stamps: loadStamps(),
     });
     const count = Object.keys(file.games).length;
-    if (!count) {
+    if (!count && !file.mundo) {
       setStatus(t('shell.nadaExportar'), 'warn');
       return;
     }
@@ -129,7 +136,7 @@ async function exportProgress() {
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
     const size = blob.size < 1024 ? `${blob.size} B` : `${Math.ceil(blob.size / 1024)} KB`;
     setStatus(
-      t('shell.exportado', { file: a.download, games: t('shell.juegos', { n: count }), size })
+      t('shell.exportado', { file: a.download, games: count ? t('shell.juegos', { n: count }) : t('mundo.album'), size })
         + (notes.length ? t('shell.ojo', { notes: notes.join('; ') }) : ''),
       notes.length ? 'warn' : 'ok',
     );
@@ -196,10 +203,16 @@ function renderPlan(plan, games) {
     for (const w of g.warnings) ui.warnings.append(el('li', null, `${gameName(games, g.id)}: ${w}`));
     ui.summary.append(card);
   }
+  if (plan.mundo) {
+    const card = el('section', 'progress-game');
+    card.append(el('h3', 'progress-game-name', gameName(games, 'mundo')));
+    card.append(el('p', 'progress-game-line', plan.mundo.changed ? t('mundo.sellosNuevos', { n: plan.mundo.added }) : t('shell.nadaCambia')));
+    ui.summary.append(card);
+  }
   ui.instagram.textContent = dev(plan.instagram.notice || '');
   ui.instagram.hidden = !plan.instagram.notice;
   for (const w of plan.warnings) ui.warnings.append(el('li', null, w));
-  if (plan.hasChanges) {
+  if (plan.games.some((g) => g.ok && g.changed)) {
     ui.warnings.append(el('li', null, t('shell.contadores')));
   }
   ui.warnings.hidden = !ui.warnings.children.length;
@@ -242,7 +255,7 @@ async function prepareImport(file) {
       setStatus(dev(t('shell.discoIlegible', { names: unreadable.join(', ') })), 'error');
       return;
     }
-    const plan = planImport({ file: parsed, local, catalog: games, today: today(), localInstagram: loadInstagram() });
+    const plan = planImport({ file: parsed, local, catalog: games, today: today(), localInstagram: loadInstagram(), localStamps: loadStamps() });
     pending = { plan, games, file: parsed };
     renderPlan(plan, games);
     openModal('import');
@@ -259,7 +272,7 @@ async function prepareImport(file) {
 
 // Lo que se va a escribir: si cambia entre el resumen y la confirmación, se vuelve a enseñar.
 function planKey(plan) {
-  return JSON.stringify(plan.games.map((g) => [g.id, g.ok, g.changed, g.history?.after ?? null, g.stats.after]));
+  return JSON.stringify([plan.games.map((g) => [g.id, g.ok, g.changed, g.history?.after ?? null, g.stats.after]), plan.mundo?.after ?? null]);
 }
 
 async function confirmImport() {
@@ -278,6 +291,7 @@ async function confirmImport() {
       catalog: pending.games,
       today: today(),
       localInstagram: loadInstagram(),
+      localStamps: loadStamps(),
     });
     if (planKey(fresh) !== planKey(pending.plan)) {
       pending = { ...pending, plan: fresh };
@@ -286,6 +300,7 @@ async function confirmImport() {
       return;
     }
     const { applied, diskErrors } = await progress.applyImport(fresh, pending.games);
+    if (fresh.mundo?.changed) { applied.push('mundo'); stampsChanged(); }
     const names = applied.map((id) => gameName(pending.games, id)).join(', ');
     closeModal();
     onChange();
@@ -335,6 +350,12 @@ async function prepareUndo() {
       card.append(el('p', 'progress-game-line', t('shell.vuelveA', { n: Object.keys(before.history?.days ?? {}).length, stats: statsText(before.stats) })));
       ui.summary.append(card);
     }
+    if (check.backup.mundo) {
+      const card = el('section', 'progress-game');
+      card.append(el('h3', 'progress-game-name', gameName(games, 'mundo')));
+      card.append(el('p', 'progress-game-line', `${t('mundo.album')}: ${albumCount(check.backup.mundo.before)}`));
+      ui.summary.append(card);
+    }
     if (!check.ok) {
       const names = check.changed.map((id) => gameName(games, id)).join(', ');
       ui.warnings.append(el('li', null, t('shell.yaNoDeshacerPor', { names })));
@@ -365,6 +386,7 @@ async function confirmUndo() {
       return;
     }
     closeModal();
+    stampsChanged();
     onChange();
     setStatus(t('shell.deshecha'), 'ok');
     await refreshUndo();

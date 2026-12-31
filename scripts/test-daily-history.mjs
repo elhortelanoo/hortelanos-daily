@@ -45,7 +45,7 @@ async function test(name, fn) {
 
 // Los cuatro dailies salen de games/*, así un juego nuevo entra en los tests solo.
 const gamesDir = new URL('../games/', import.meta.url);
-const manifests = readdirSync(gamesDir, { withFileTypes: true })
+const manifests = readdirSync(gamesDir, { withFileTypes: true }).filter((d) => d.name !== 'mundodecampeones')
   .filter((d) => d.isDirectory())
   .map((d) => JSON.parse(readFileSync(new URL(`${d.name}/game.manifest.json`, gamesDir), 'utf8')));
 const EXPECTED_GAMES = ['dailycintia', 'dailygold', 'dailyred', 'dailysteven'];

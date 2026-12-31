@@ -151,9 +151,9 @@ const isCode = (text) => text !== 'es-ES' && !/\s/.test(text.trim()) && !/[A-ZÁ
 
 // --- Archivos --------------------------------------------------------------------------------
 const walk = (dir) => list(dir).flatMap((e) => (e.isDirectory() ? walk(`${dir}${e.name}/`) : [`${dir}${e.name}`]));
-const uiFiles = ['shell/', 'shared/', 'runner/'].flatMap(walk)
+const uiFiles = ['shell/', 'shared/', 'runner/', 'mundo/'].flatMap(walk)
   .filter((p) => p.endsWith('.js') && !DATA_FILES.some((re) => re.test(p)));
-const htmlFiles = ['shell/index.html', 'runner/index.html'];
+const htmlFiles = ['shell/index.html', 'runner/index.html', 'mundo/index.html'];
 
 const PENDING_FILE = 'scripts/i18n-pendientes.txt';
 const pending = new Set(args.includes('--todo') || !existsSync(new URL(PENDING_FILE, ROOT)) ? [] : read(PENDING_FILE)
@@ -265,7 +265,7 @@ for (const space of SPACES) {
   for (const [key, value] of Object.entries(DICTS.en[space])) {
     const samples = typeof value !== 'function' ? [value]
       : [0, 1, 2].map((n) => String(value(new Proxy({}, { get: () => n, has: () => true }))));
-    if (samples.some((s) => looksSpanish(s.replace(/El Hortelano/g, '')))) fail(space, `${space}.${key} (en) parece español`);
+    if (samples.some((s) => looksSpanish(s.replace(/El Hortelano|Mundo de Campeones/g, '')))) fail(space, `${space}.${key} (en) parece español`);
     if (samples.some((s) => !s.trim())) fail(space, `${space}.${key} (en) está vacío`);
   }
 }

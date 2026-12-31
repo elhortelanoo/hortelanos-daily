@@ -31,7 +31,7 @@ async function test(name, fn) {
 }
 
 const gamesDir = new URL('../games/', import.meta.url);
-const repoManifests = Object.fromEntries(readdirSync(gamesDir, { withFileTypes: true })
+const repoManifests = Object.fromEntries(readdirSync(gamesDir, { withFileTypes: true }).filter((d) => d.name !== 'mundodecampeones')
   .filter((d) => d.isDirectory())
   .map((d) => [d.name, JSON.parse(readFileSync(new URL(`${d.name}/game.manifest.json`, gamesDir), 'utf8'))]));
 // Red y Gold, con su pack v1: aquí se prueba la tabla legada de Rojo Fuego (la de los packs v2 se prueba en

@@ -63,6 +63,7 @@
       "../shell": "shell",
       "../runner": "runner",
       "../shared": "shared",
+      "../mundo": "mundo",
       "../catalog": "catalog",
       "../games": "games",
       "../index.html": "index.html",

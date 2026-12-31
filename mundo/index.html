@@ -26,7 +26,7 @@
   <main class="app" data-state="boot">
     <header class="masthead">
       <div id="lang-switch"></div>
-      <p class="back"><a id="back-menu" href="../shell/?from=game" data-i18n="runner.backMenu">← Menú</a></p>
+      <p class="back"><a id="back-menu" href="../shell/?from=game&amp;tab=mundo" data-i18n="runner.backMenu">← Menú</a></p>
       <div class="heading">
         <h1 class="title" data-i18n="mundo.nombre">Mundo de Campeones</h1>
         <p class="today" data-i18n="mundo.lema">16 campeones. Combate, Liga y Arcade.</p>
@@ -53,7 +53,7 @@
       <div class="stage">
         <div class="frame" id="frame">
           <div class="toolbar" role="group" aria-label="Controles de pantalla" data-i18n-attr="aria-label:runner.screenControls">
-            <a class="icon-button game-back" id="back-game" href="../shell/?from=game" aria-label="Volver al menú" data-i18n-attr="aria-label:runner.backToMenu">←</a>
+            <a class="icon-button game-back" id="back-game" href="../shell/?from=game&amp;tab=mundo" aria-label="Volver al menú" data-i18n-attr="aria-label:runner.backToMenu">←</a>
             <div class="sound-control">
               <button class="icon-button" id="sound" type="button" aria-label="Volumen" data-i18n-attr="aria-label:runner.volume" aria-expanded="false" aria-controls="volume-panel" disabled>
                 <svg class="icon icon-sound-on" viewBox="0 0 12 12" aria-hidden="true" shape-rendering="crispEdges">
@@ -176,9 +176,12 @@
       </div>
     </dialog>
 
-    <footer class="footer">
+    <footer class="footer mundo-footer">
       <p data-i18n="runner.footer">Hortelano's Daily agrupa proyectos fan no oficiales. No afiliado a Nintendo, Creatures, GAME FREAK ni The Pokémon Company.</p>
-      <p><a id="licenses" href="../games/mundodecampeones/licenses.txt" data-i18n="runner.licenses">Licencias</a></p>
+      <div class="mundo-footer-credits">
+        <p data-i18n="mundo.basadoEn">Basado en Hall of Legends, de amoi-builds.</p>
+        <p><a id="licenses" href="../games/mundodecampeones/licenses.txt" data-i18n="runner.licenses">Licencias</a></p>
+      </div>
     </footer>
   </main>
 </body>

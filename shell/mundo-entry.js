@@ -1,43 +1,35 @@
-// La entrada de «Mundo de Campeones» en el menú. No es un daily: no entra en el selector ni en nada suyo.
-// Con «enabled: false» (catalog/extras.json) o sin el pack, este módulo no toca el menú.
-// Hay dos diseños para elegir: ?menu=a (una tarjeta bajo el daily) y ?menu=b (dos pestañas arriba).
+// La entrada de «Mundo de Campeones» en el menú: dos pestañas, «Dailies» y la suya. No es un daily: no entra en
+// el selector ni en nada suyo. Con «enabled: false» (catalog/extras.json) o sin el pack, este módulo no toca el
+// menú. Lo que se ve en su pestaña está en mundo-tab.js.
 import { lang, t } from '../shared/i18n.js';
-import { albumCount, albumGrid } from '../shared/mundo-album.js';
 import { loadExtra, loadPack, previewOn } from '../shared/mundo-extra.js';
-import { loadStamps } from '../shared/mundo-sellos.js';
+import { HREF, buildMundoTab } from './mundo-tab.js';
 
-const MENU_KEY = 'hortelano:mundo:menu';
-const HREF = '../mundo/';
+// En táctil las pestañas van en su fila, bajo el logo; con ratón, en la franja de arriba, con el idioma.
+const COMPACT = '(pointer: coarse)';
+
 let tabActive = false;
 
-/** Con la pestaña de Mundo delante, las flechas e Intro no son del selector de dailies. */
+/** Con la pestaña de Mundo delante, las teclas de los dailies no actúan. */
 export const mundoTabActive = () => tabActive;
 
-function design() {
-  const asked = new URLSearchParams(location.search).get('menu');
-  try {
-    if (asked === 'a' || asked === 'b') sessionStorage.setItem(MENU_KEY, asked);
-    return sessionStorage.getItem(MENU_KEY) === 'b' ? 'b' : 'a';
-  } catch {
-    return asked === 'b' ? 'b' : 'a';
-  }
+/** Las que sí valen ahí, aparte de Esc: Intro sin nada enfocado entra al juego. */
+export function mundoKey(event) {
+  if (event.key !== 'Enter' || event.repeat) return;
+  if (document.activeElement?.closest('button, a[href]') || document.querySelector('dialog[open]')) return;
+  event.preventDefault();
+  location.assign(HREF);
 }
 
 export async function initMundoEntry() {
   const preview = previewOn();
+  // «← Menú» desde el juego vuelve a su pestaña. Se quita de la dirección: al recargar, Dailies.
+  const back = new URLSearchParams(location.search).get('tab') === 'mundo';
   const entry = await loadExtra();
   if (!entry || (!entry.enabled && !preview)) return;
   if (!await loadPack(entry, lang())) return;
   await Promise.all(['../shared/mundo-album.css', './mundo.css'].map((path) => addStyle(new URL(path, import.meta.url))));
-  if (design() === 'b') addTabs(entry);
-  else addCard(entry);
-  // Un progreso importado (o deshecho) trae sellos: se repintan.
-  window.addEventListener('hortelano:mundo:sellos', () => {
-    const stamps = loadStamps(localStorage);
-    for (const grid of document.querySelectorAll('.mundo-album')) grid.replaceWith(albumGrid(document, stamps));
-    for (const count of document.querySelectorAll('.mundo-card-count')) count.textContent = albumCount(stamps);
-    document.querySelector('.mundo-card')?.setAttribute('aria-label', `${entry.name}. ${t('mundo.lema')} ${albumCount(stamps)}`);
-  });
+  addTabs(entry, back);
 }
 
 function addStyle(href) {
@@ -51,48 +43,57 @@ function addStyle(href) {
   });
 }
 
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
+/**
+ * En la franja de arriba las pestañas se centran sobre la columna del daily, la misma en la que sale el panel,
+ * y se estrechan (sin mover su eje) si no caben junto al idioma. En las demás disposiciones manda la hoja de estilos.
+ */
+function alignTabs(list, anchor, stage) {
+  list.style.left = '';
+  list.style.width = '';
+  if (list.parentElement !== anchor || getComputedStyle(list).position !== 'absolute') return;
+  const column = stage.getBoundingClientRect();
+  if (!column.width) return;
+  const axis = column.left + column.width / 2;
+  const box = anchor.getBoundingClientRect();
+  let half = 220;
+  for (const node of anchor.querySelectorAll('.lang-note, .lang-buttons')) {
+    const other = node.getBoundingClientRect();
+    if (other.width && other.left > axis) half = Math.min(half, other.left - 10 - axis);
+  }
+  list.style.width = `${Math.round(2 * half)}px`;
+  list.style.left = `${axis - box.left}px`;
 }
 
-/** A: tarjeta ancha con el mapa de fondo y los sellos, debajo de «Jugar»: lo de arriba no se mueve. */
-function addCard(entry) {
-  const stamps = loadStamps(localStorage);
-  const card = el('a', 'mundo-card');
-  card.href = HREF;
-  card.setAttribute('aria-label', `${entry.name}. ${t('mundo.lema')} ${albumCount(stamps)}`);
-  const head = el('span', 'mundo-card-head');
-  head.append(el('span', 'mundo-card-name', entry.name), el('span', 'mundo-card-count', albumCount(stamps)));
-  card.append(head, el('span', 'mundo-card-lema', t('mundo.lema')), albumGrid(document, stamps));
-  const before = document.querySelector('.select-stage .progress-nav');
-  if (before) before.before(card);
-  else document.querySelector('.select-stage')?.append(card);
-}
-
-/** B: pestañas «Dailies» y «Mundo de Campeones»; la segunda enseña su portada en el sitio del menú. */
-function addTabs(entry) {
+function addTabs(entry, back) {
   const anchor = document.querySelector('.lang-anchor');
   const layout = document.querySelector('.menu-layout');
-  if (!anchor || !layout) return;
-  const panel = buildCover(entry);
-  const list = el('div', 'mundo-tabs');
+  const stage = layout?.querySelector('.select-stage');
+  if (!anchor || !stage) return;
+  // La leyenda de teclas: las de elegir daily y la de los packs no valen en la otra pestaña.
+  for (const row of document.querySelectorAll('#menu-help .help-row, #help-modal .help-row')) {
+    if (['←', 'U'].includes(row.querySelector('kbd')?.textContent.trim())) row.classList.add('dailies-only');
+  }
+  const panel = buildMundoTab(entry);
+  const list = document.createElement('div');
+  list.className = 'mundo-tabs';
   list.setAttribute('role', 'tablist');
   list.setAttribute('aria-label', t('mundo.pestanas'));
   const tabs = [t('mundo.pestanaDailies'), entry.name].map((label, index) => {
-    const tab = el('button', 'mundo-tab', label);
+    const tab = document.createElement('button');
     tab.type = 'button';
+    tab.className = 'mundo-tab';
+    tab.textContent = label;
     tab.id = `mundo-tab-${index}`;
     tab.setAttribute('role', 'tab');
     tab.addEventListener('click', () => select(index));
     return tab;
   });
+  tabs[1].setAttribute('aria-controls', panel.id);
   panel.setAttribute('aria-labelledby', tabs[1].id);
   const select = (index) => {
     tabActive = index === 1;
     layout.classList.toggle('is-mundo', tabActive);
+    document.body.classList.toggle('mundo-open', tabActive);
     panel.hidden = !tabActive;
     tabs.forEach((tab, i) => {
       tab.setAttribute('aria-selected', String(i === index));
@@ -109,31 +110,26 @@ function addTabs(entry) {
     tabs[next].focus();
   });
   list.append(...tabs);
+  const compact = window.matchMedia(COMPACT);
+  const align = () => alignTabs(list, anchor, stage);
+  const place = () => {
+    if (compact.matches) stage.before(list);
+    else anchor.append(list);
+    align();
+  };
+  compact.addEventListener('change', place);
+  place();
   anchor.classList.add('has-mundo-tabs');
-  anchor.append(list);
   layout.classList.add('has-mundo-tabs');
   layout.append(panel);
-  select(0);
-}
-
-function buildCover(entry) {
-  const stamps = loadStamps(localStorage);
-  const panel = el('section', 'mundo-cover');
-  panel.id = 'mundo-cover';
-  panel.setAttribute('role', 'tabpanel');
-  const modes = el('ul', 'mundo-modes');
-  for (const [name, desc] of [['mundo.combate', 'mundo.combateDesc'], ['mundo.liga', 'mundo.ligaDesc'], ['mundo.arcade', 'mundo.arcadeDesc']]) {
-    const item = el('li', 'mundo-mode');
-    item.append(el('strong', '', t(name)), el('span', '', t(desc)));
-    modes.append(item);
+  select(back ? 1 : 0);
+  // El eje cambia con el ancho de la ventana y de las columnas (y no existe hasta que se enseña el menú).
+  const observer = new ResizeObserver(align);
+  for (const node of [anchor, layout, stage]) observer.observe(node);
+  window.addEventListener('resize', align);
+  if (back) {
+    const url = new URL(location.href);
+    url.searchParams.delete('tab');
+    history.replaceState(history.state, '', url.pathname + url.search + url.hash);
   }
-  const play = el('a', 'mundo-enter', t('mundo.entrar'));
-  play.href = HREF;
-  const head = el('div', 'mundo-cover-head');
-  head.append(el('h3', '', t('mundo.album')), el('span', 'mundo-card-count', albumCount(stamps)));
-  panel.append(
-    el('h2', 'mundo-cover-name', entry.name), el('p', 'mundo-card-lema', t('mundo.lema')),
-    modes, play, head, albumGrid(document, stamps), el('p', 'mundo-cover-note', t('mundo.albumNota')),
-  );
-  return panel;
 }

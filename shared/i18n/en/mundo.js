@@ -46,4 +46,5 @@ export default {
   arcade: 'Arcade',
   arcadeDesc: 'Eight battles across four regions.',
   entrar: 'Play Mundo de Campeones',
+  basadoEn: 'Based on Hall of Legends, by amoi-builds.',
 };

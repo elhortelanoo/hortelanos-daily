@@ -163,7 +163,7 @@ await test('no entra en el catálogo de dailies ni escribe sus claves', () => {
   const root = new URL('../', import.meta.url);
   const catalog = readFileSync(new URL('catalog/catalog.json', root), 'utf8');
   assert.equal(catalog.includes('mundodecampeones'), false);
-  const own = ['mundo/app.js', 'mundo/save-store.js', 'mundo/live.js', 'mundo/protocol.js', 'shared/mundo-sellos.js', 'shared/mundo-extra.js', 'shared/mundo-album.js', 'shell/mundo-entry.js'];
+  const own = ['mundo/app.js', 'mundo/save-store.js', 'mundo/live.js', 'mundo/protocol.js', 'shared/mundo-sellos.js', 'shared/mundo-extra.js', 'shared/mundo-album.js', 'shell/mundo-entry.js', 'shell/mundo-tab.js'];
   for (const path of own) {
     const text = readFileSync(new URL(path, root), 'utf8');
     assert.doesNotMatch(text, /:stats|:history|hortelano-partida|history-store|ranking-client|attempts\.js|daily\.js|workers\.dev/, path);

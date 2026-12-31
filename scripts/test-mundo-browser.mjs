@@ -30,7 +30,10 @@ const browser = await puppeteer.launch({
   args: ['--no-sandbox', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost', '--autoplay-policy=no-user-gesture-required'],
 });
 
-const SIZES = { 360: [360, 740, true], 390: [390, 844, true], 844: [844, 390, true], 1440: [1440, 900, false] };
+const SIZES = {
+  '360x640': [360, 640, true], 360: [360, 740, true], 390: [390, 844, true], 768: [768, 1024, true], 844: [844, 390, true],
+  1100: [1100, 700, false], 1280: [1280, 720, false], 1366: [1366, 768, false], 1440: [1440, 900, false],
+};
 const outside = [];
 let ok = 0;
 let failed = 0;
@@ -39,7 +42,7 @@ async function test(group, name, fn) {
   try { await fn(); ok += 1; console.log(`  ok  ${name}`); } catch (err) { failed += 1; console.error(`  FAIL ${name}\n`, err.message); }
 }
 
-async function open(path, { size = 1440, lang = 'es', context = null, storage = {}, noExtras = false, off = false, keepSw = false, init = null } = {}) {
+async function open(path, { size = 1440, lang = 'es', context = null, storage = {}, noExtras = false, off = false, on = false, keepSw = false, init = null } = {}) {
   const ctx = context ?? await browser.createBrowserContext();
   const page = await ctx.newPage();
   const [width, height, touch] = SIZES[size];
@@ -55,11 +58,11 @@ async function open(path, { size = 1440, lang = 'es', context = null, storage = 
     await page.setRequestInterception(true);
     page.on('request', (r) => (r.url().endsWith('/catalog/extras.json') ? r.respond({ status: 404, body: '' }) : r.continue()));
   }
-  if (off) {
-    // Como si catalog/extras.json lo tuviera apagado, aunque ya esté publicado.
+  if (off || on) {
+    // Como si catalog/extras.json lo tuviera apagado o encendido, diga lo que diga el archivo.
     await page.setRequestInterception(true);
     page.on('request', (r) => (r.url().endsWith('/catalog/extras.json')
-      ? r.respond({ contentType: 'application/json', body: JSON.stringify({ extras: [{ id: 'mundodecampeones', name: 'Mundo de Campeones', packPath: 'games/mundodecampeones', enabled: false }] }) })
+      ? r.respond({ contentType: 'application/json', body: JSON.stringify({ extras: [{ id: 'mundodecampeones', name: 'Mundo de Campeones', packPath: 'games/mundodecampeones', enabled: on }] }) })
       : r.continue()));
   }
   await page.evaluateOnNewDocument((l, data) => {
@@ -174,62 +177,144 @@ await test('menu', 'apagado y sin ?mundo=1 el menú no tiene nada', async () => 
   await ctx.close();
 });
 
-for (const lang of ['es', 'en']) {
-  for (const size of [360, 390, 1440]) {
-    await test('menu', `diseños A y B a ${size} en ${lang}: el daily y «Jugar» no se mueven en el móvil`, async () => {
-      const plain = await menu('', { size, lang, off: true });
-      const base = await rects(plain.page);
-      await plain.ctx.close();
-      for (const design of ['a', 'b']) {
-        const { page, ctx } = await menu(`?mundo=1&menu=${design}`, { size, lang, storage: withStamps });
-        await page.waitForSelector(design === 'a' ? '.mundo-card' : '.mundo-tabs');
-        await wait(500);
-        if (size !== 1440) assert.deepEqual(await rects(page), base, design);
-        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'scroll horizontal');
-        await shot(page, `menu-${design}-${lang}-${size}`);
-        if (design === 'b') {
-          await page.click('#mundo-tab-1');
-          await wait(500);
-          await shot(page, `portada-menu-b-${lang}-${size}`);
-        }
-        assert.deepEqual(page.errors, []);
-        await ctx.close();
-      }
-      const title = await open('/mundo/?mundo=1', { size, lang, storage: withStamps });
-      await title.page.waitForSelector('.app[data-state="title"]');
-      await wait(1200);
-      assert.equal(await title.page.$$eval('.mundo-cara:not([data-sello="no"])', (n) => n.length), 3);
-      await shot(title.page, `portada-${lang}-${size}`);
-      await title.page.evaluate(() => document.querySelector('#sellos').scrollIntoView({ block: 'end' }));
-      await shot(title.page, `portada-sellos-${lang}-${size}`);
-      await title.ctx.close();
-    });
-  }
+const box = (page, selector) => page.$eval(selector, (n) => {
+  const r = n.getBoundingClientRect();
+  return { x: r.x, y: r.y, w: r.width, h: r.height, cx: r.x + r.width / 2, right: r.right, bottom: r.bottom };
+});
+/** Lo de los dailies que se ve entero sin desplazar. */
+const inView = (page) => page.evaluate(() => [...document.querySelectorAll('.menu-layout *')]
+  .filter((n) => !n.closest('.mundo-tabs, .mundo-cover, .tagline-slot') && n.checkVisibility())
+  .filter((n) => { const r = n.getBoundingClientRect(); return r.width && r.height && r.top >= 0 && r.bottom <= innerHeight; })
+  .map((n) => `${n.tagName} ${n.className} ${n.id}`));
+const hidden = (page, selector) => page.$eval(selector, (n) => !n.checkVisibility({ visibilityProperty: true }));
+async function tabsMenu(options, query = '?mundo=1') {
+  const out = await menu(query, options);
+  await out.page.waitForSelector('.mundo-tabs', { visible: true });
+  await wait(500);
+  return out;
 }
 
-await test('menu', 'con teclado: la tarjeta (A) y las pestañas (B)', async () => {
-  const a = await menu('?mundo=1&menu=a', {});
-  await a.page.waitForSelector('.mundo-card');
-  await a.page.focus('.mundo-card');
-  await Promise.all([a.page.waitForNavigation(), a.page.keyboard.press('Enter')]);
-  assert.match(a.page.url(), /\/mundo\/$/);
-  await a.ctx.close();
-  const b = await menu('?mundo=1&menu=b', {});
-  await b.page.waitForSelector('.mundo-tabs');
-  const name = () => b.page.$eval('#display-name', (n) => n.textContent);
+for (const lang of ['es', 'en']) {
+  for (const size of ['360x640', 360, 390, 768, 1366, 1440]) {
+    await test('menu', `las dos pestañas a ${size} en ${lang}: grandes, abren en Dailies y cada una lo suyo`, async () => {
+      const plain = await menu('', { size, lang, off: true });
+      const before = await inView(plain.page);
+      await plain.ctx.close();
+      const { page, ctx } = await tabsMenu({ size, lang, storage: withStamps });
+      for (const tab of await page.$$eval('.mundo-tab', (n) => n.map((t) => [t.getBoundingClientRect().height, parseFloat(getComputedStyle(t).fontSize)]))) {
+        assert.ok(Math.round(tab[0]) >= 52 && tab[1] >= 16, `pestaña de ${tab}`);
+      }
+      assert.equal(await page.$eval('#mundo-tab-0', (n) => n.getAttribute('aria-selected')), 'true');
+      assert.equal(await page.$eval('#mundo-cover', (n) => n.hidden), true);
+      assert.equal(await page.evaluate(() => document.querySelector('#shell').scrollWidth > innerWidth), false, 'scroll horizontal');
+      if (SIZES[size][2]) {
+        const [left, right] = [await box(page, '#mundo-tab-0'), await box(page, '#mundo-tab-1')];
+        assert.ok(Math.abs(left.w - right.w) <= 1, 'mitad y mitad');
+        assert.ok(left.y >= (await box(page, '.brand-logo-box')).bottom && left.y >= (await box(page, '.lang-buttons')).bottom, 'bajo el logo y el idioma');
+        assert.equal(await hidden(page, '.tagline'), true, 'sin la frase');
+      }
+      if (size === '360x640') assert.ok((await box(page, '#play-btn')).bottom <= 640, '«Jugar» sin desplazar');
+      if (size === 1366) {
+        const now = await inView(page);
+        assert.deepEqual(before.filter((x) => !now.includes(x)), [], 'nada se sale de la pantalla');
+      }
+      await shot(page, `dailies-${lang}-${size}`);
+      await page.click('#mundo-tab-1');
+      await wait(500);
+      for (const selector of ['.select-stage', '.rank-stage', '#game-list', '#ranking-panel', '.progress-nav', '.display-tech']) {
+        assert.equal(await hidden(page, selector), true, selector);
+      }
+      for (const selector of ['.brand-logo-box', '.socials', '.lang-buttons', '.beta-notice', '.mundo-section-modos', '.mundo-enter', '.mundo-section-sellos']) {
+        assert.equal(await hidden(page, selector), false, selector);
+      }
+      assert.equal(await page.$$eval('.mundo-cara:not([data-sello="no"])', (n) => n.length), 3);
+      await shot(page, `mundo-${lang}-${size}`);
+      assert.deepEqual(page.errors, []);
+      await ctx.close();
+      const game = await open('/mundo/?mundo=1', { size, lang });
+      await game.page.waitForSelector('.app[data-state="title"]');
+      await wait(1200);
+      assert.match(await game.page.$eval('.mundo-footer', (n) => n.textContent), /amoi-builds/);
+      assert.match(await game.page.$eval('#licenses', (n) => n.href), /mundodecampeones\/licenses\.txt$/);
+      const [notice, credits] = [await box(game.page, '.mundo-footer > p'), await box(game.page, '.mundo-footer-credits')];
+      if (SIZES[size][0] <= 860) assert.ok(credits.y >= notice.bottom, 'uno debajo del otro');
+      else assert.ok(credits.x >= notice.right, 'a los dos lados');
+      await game.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await shot(game.page, `pie-${lang}-${size}`);
+      await game.ctx.close();
+    });
+  }
+  await test('menu', `en ordenador, pestañas y panel comparten el eje del daily y nada salta, en ${lang}`, async () => {
+    for (const size of [1100, 1280, 1366, 1440]) {
+      const { page, ctx } = await tabsMenu({ size, lang });
+      const stage = await box(page, '.select-stage');
+      const [tabs, logo] = [await box(page, '.mundo-tabs'), await box(page, '.brand-logo-box')];
+      await page.click('#mundo-tab-1');
+      await wait(500);
+      const [after, panel] = [await box(page, '.mundo-tabs'), await box(page, '.mundo-cover')];
+      for (const [name, value] of [['pestañas', tabs.cx], ['pestañas al cambiar', after.cx], ['panel', panel.cx]]) {
+        assert.ok(Math.abs(value - stage.cx) <= 2, `${size}: ${name} en ${value}, daily en ${stage.cx}`);
+      }
+      assert.ok(panel.y - after.bottom >= 12, `${size}: hueco ${panel.y - after.bottom}`);
+      assert.deepEqual(await box(page, '.brand-logo-box'), logo, `${size}: la marca no se mueve`);
+      for (const selector of ['.lang-note', '.lang-buttons', '#menu-help', '#help-fab']) {
+        const other = await page.$eval(selector, (n) => { const r = n.getBoundingClientRect(); return r.width ? { x: r.x, y: r.y, right: r.right, bottom: r.bottom } : null; }).catch(() => null);
+        if (other) for (const mine of [after, panel]) {
+          assert.ok(mine.right <= other.x || other.right <= mine.x || mine.bottom <= other.y || other.bottom <= mine.y, `${size}: pisa ${selector}`);
+        }
+      }
+      if ([1100, 1280].includes(size)) await shot(page, `mundo-${lang}-${size}`);
+      await ctx.close();
+    }
+  });
+}
+
+await test('menu', 'teclado: flechas entre pestañas, las teclas de los dailies no actúan y la ayuda lo dice', async () => {
+  const { page, ctx } = await tabsMenu({});
+  const name = () => page.$eval('#display-name', (n) => n.textContent);
+  const visibleKeys = () => page.$$eval('#menu-help .help-row', (n) => n.filter((r) => r.checkVisibility()).map((r) => r.querySelector('kbd').textContent.trim()));
   const before = await name();
-  await b.page.focus('#mundo-tab-0');
-  await b.page.keyboard.press('ArrowRight');
-  assert.equal(await b.page.$eval('#mundo-cover', (n) => n.hidden), false);
-  await b.page.keyboard.press('ArrowDown');
-  assert.equal(await name(), before, 'las flechas no mueven el daily tapado');
-  await b.page.keyboard.press('ArrowLeft');
-  assert.equal(await b.page.$eval('#mundo-cover', (n) => n.hidden), true);
-  await b.page.keyboard.press('ArrowRight');
-  await b.page.focus('.mundo-enter');
-  await Promise.all([b.page.waitForNavigation(), b.page.keyboard.press('Enter')]);
-  assert.match(b.page.url(), /\/mundo\/$/);
-  await b.ctx.close();
+  assert.deepEqual(await visibleKeys(), ['←', 'Enter', 'Esc', 'U']);
+  await page.focus('#mundo-tab-0');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.$eval('#mundo-cover', (n) => n.hidden), false);
+  assert.deepEqual(await visibleKeys(), ['Enter', 'Esc']);
+  await page.evaluate(() => document.activeElement.blur());
+  for (const k of ['ArrowDown', 'ArrowRight', 'u']) await page.keyboard.press(k);
+  assert.equal(await name(), before, 'el daily tapado no se mueve');
+  await page.focus('#mundo-tab-1');
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await page.$eval('#mundo-cover', (n) => n.hidden), true);
+  await page.keyboard.press('ArrowRight');
+  await page.focus('.mundo-enter');
+  await Promise.all([page.waitForNavigation(), page.keyboard.press('Enter')]);
+  assert.match(page.url(), /\/mundo\/$/);
+  await ctx.close();
+});
+
+await test('menu', 'encendido sin ?mundo=1; «← Menú» vuelve a su pestaña y al recargar sale Dailies', async () => {
+  for (const size of [390, 1440]) {
+    const { page, ctx } = await tabsMenu({ size, on: true }, '');
+    const selected = () => page.$eval('.mundo-tab[aria-selected="true"]', (n) => n.id);
+    assert.equal(await selected(), 'mundo-tab-0');
+    await page.click('#mundo-tab-1');
+    // Intro sin nada enfocado entra; en el móvil no hay teclado y se toca el botón.
+    if (size === 1440) {
+      await page.evaluate(() => document.activeElement.blur());
+      await Promise.all([page.waitForNavigation(), page.keyboard.press('Enter')]);
+    } else await Promise.all([page.waitForNavigation(), page.click('.mundo-enter')]);
+    await page.waitForSelector('.app[data-state="title"]');
+    await Promise.all([page.waitForNavigation(), page.click('#back-menu')]);
+    await page.waitForSelector('.mundo-tabs', { visible: true });
+    assert.equal(await selected(), 'mundo-tab-1');
+    assert.equal(new URL(page.url()).search, '');
+    await page.reload({ waitUntil: 'load' });
+    await page.evaluate(() => sessionStorage.setItem('hortelano:skip-boot', '1'));
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector('.mundo-tabs', { visible: true });
+    assert.equal(await selected(), 'mundo-tab-0');
+    await ctx.close();
+  }
 });
 
 await test('jugar', 'táctil a 390: Arcade entero hasta el mapa con la cruceta y A, y se guarda', async () => {
@@ -393,6 +478,28 @@ await test('guardar', 'con el almacenamiento lleno o bloqueado se juega igual, s
   await ctx.close();
 });
 
+await test('guardar', 'al cambiar la versión del pack, la partida guardada se descarta y se dice, en los dos idiomas', async () => {
+  for (const next of ['es', 'en']) {
+    const { page, ctx } = await open('/mundo/?mundo=1', {});
+    await play(page);
+    await startRun(page, 2);
+    await page.setRequestInterception(true);
+    page.on('request', async (r) => {
+      if (!r.url().endsWith('/games/mundodecampeones/game.manifest.json')) return void r.continue();
+      const manifest = await (await fetch(r.url())).json();
+      void r.respond({ contentType: 'application/json', body: JSON.stringify({ ...manifest, contentVersion: '9.9.9' }) });
+    });
+    await page.evaluate((l) => localStorage.setItem('hortelano:lang', l), next);
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector('.app[data-state="title"]');
+    await wait(1500);
+    assert.equal(await page.$eval('#resume', (n) => n.hidden), true);
+    assert.equal(await page.$eval('#lang-dialog', (n) => n.open), false, 'sin preguntar: ya no vale');
+    assert.match(await page.$eval('#title-note', (n) => n.textContent), next === 'es' ? /actualizado/ : /updated/);
+    await ctx.close();
+  }
+});
+
 await test('sellos', 'plata, oro, y plata después de oro; el guardado se borra al acabar esa partida', async () => {
   const { page, ctx } = await open('/mundo/?mundo=1', {});
   await play(page);
@@ -484,7 +591,7 @@ await test('fallos', 'un fallo al cargar no borra la partida, el aviso se queda 
   assert.ok(text, 'hay aviso');
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await wait(1500);
-  assert.equal(await note(page, '#title-note'), text, 'el foco no se lleva el aviso');
+  assert.equal(await note(page, '#title-note'), text, `el foco no se lleva el aviso (antes «${text}»)`);
   await shot(page, 'no-recuperada');
   await page.click('#resume-go');
   await until(page, (i) => i.state === 'playing' && i.loading === false && i.block, 60000, 'al reintentar');

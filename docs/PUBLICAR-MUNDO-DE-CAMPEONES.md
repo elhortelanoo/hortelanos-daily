@@ -7,8 +7,8 @@
 1. Publicar significa **subir la ROM a un repositorio público**, como las de los dailies. Lo que se sube se queda en
    el historial aunque luego se quite.
 2. `licenses.txt` del pack tiene el mapa del menú con **autor pendiente de identificar**. Resuélvelo o decídelo.
-3. Pruébalo en el PC con `npm run probar:mundo` y elige diseño de menú: A o B. Las direcciones que da son de
-   `localhost`, para este PC. En el móvil no sirve: entrando por la IP del PC con `http` el navegador no dejaría
+3. Pruébalo en el PC con `npm run probar:mundo` y mira las dos pestañas del menú y la página del juego.
+   Las direcciones que da son de `localhost`, para este PC. En el móvil no sirve: entrando por la IP del PC con `http` el navegador no dejaría
    guardar.
 
 ## Pasos
@@ -20,10 +20,9 @@ Desde una copia de trabajo de la rama `mundo-de-campeones-web`:
    git fetch origin
    git merge origin/web
    ```
-2. Poner el pack definitivo. Comprueba su SHA-256 contra el de su publicación (el de prueba, 0.1.0, es
-   `21dc64b74334defd11ed896b3df287266ee3e49e7d583d3e4ca28961e0df94a7`). El de prueba está en
-   `%USERPROFILE%\orca\workspaces\hortelanos-rooms\mundo-de-campeones\dist\mundodecampeones\mundodecampeones-content.zip`;
-   copia el zip a la carpeta de trabajo y:
+2. Poner el pack definitivo. Comprueba su SHA-256 contra el de su publicación (el de prueba, **0.1.1**, es
+   `251cf946111ed58afe80056dfac2e46aefd9adc32865764ad5307f7caac30183`). Sale de la rama del juego, en
+   `dist\mundodecampeones\mundodecampeones-content.zip`; copia el zip a la carpeta de trabajo y:
    ```
    Get-FileHash mundodecampeones-content.zip -Algorithm SHA256
    Expand-Archive mundodecampeones-content.zip games/mundodecampeones -Force
@@ -32,30 +31,11 @@ Desde una copia de trabajo de la rama `mundo-de-campeones-web`:
    El `-f` hace falta porque la carpeta está en `.git/info/exclude`. `git diff --cached --stat` debe enseñar el
    manifiesto, `licenses.txt` y las dos ROM.
 3. En `catalog/extras.json`, `"enabled": true`.
-4. Quitar el diseño que no se elija (ver abajo).
-5. `npm run test:web` en verde. Con el pack puesto, también `npm i --no-save puppeteer-core` y
+4. `npm run test:web` en verde. Con el pack puesto, también `npm i --no-save puppeteer-core` y
    `npm run test:mundo-browser`.
-6. Commit, push, sacar la PR de borrador y esperar la CI.
-7. Fusionar la PR. Con eso queda publicado.
-8. Abrir la web publicada en el móvil, sin `?mundo=1`, y empezar una partida. Abrir también un daily.
-
-## Quitar el diseño que no se elija
-
-Si se elige **A** (fuera las pestañas):
-- `shell/mundo-entry.js`: quitar `addTabs`, `buildCover`, `design`, `MENU_KEY`, `tabActive` y `mundoTabActive`;
-  `initMundoEntry` llama solo a `addCard`.
-- `shell/app.js`: quitar `mundoTabActive` del `import` y la línea
-  `if (mundoTabActive() && …) return;` (con su comentario).
-- `shell/mundo.css`: quitar de «B: pestañas» hasta el final, menos `.mundo-card-*`.
-- `shared/i18n/es/mundo.js` y `en/mundo.js`: quitar `pestanas`, `pestanaDailies`, `combate`, `combateDesc`, `liga`,
-  `ligaDesc`, `arcade`, `arcadeDesc` y `entrar` (`npm run test:i18n` avisa de las que sobren).
-- `scripts/test-mundo-browser.mjs`: quitar `'b'` del bucle de diseños y la parte B de la prueba de teclado.
-
-Si se elige **B** (fuera la tarjeta):
-- `shell/mundo-entry.js`: quitar `addCard`, `design` y `MENU_KEY`; `initMundoEntry` llama solo a `addTabs`.
-- `shell/mundo.css`: quitar las reglas `.mundo-card`, `.mundo-card:*`, `.mundo-card-head`, `.mundo-card-name` y
-  `.mundo-card .mundo-album` (se quedan `.mundo-card-count`, `.mundo-card-lema` y `.mundo-cover-head`).
-- `scripts/test-mundo-browser.mjs`: quitar `'a'` del bucle y la parte A de la prueba de teclado.
+5. Commit, push, sacar la PR de borrador y esperar la CI.
+6. Fusionar la PR. Con eso queda publicado.
+7. Abrir la web publicada en el móvil, sin `?mundo=1`, y empezar una partida. Abrir también un daily.
 
 ## Volver atrás
 
@@ -70,7 +50,7 @@ sigue en el historial del repositorio.
 
 1. Sustituir `games/mundodecampeones/`.
 2. **Comprobar que `contentVersion` de `game.manifest.json` es distinto del publicado, y si no, subirlo** (por ejemplo
-   de `0.1.0` a `0.1.1`). `sw.js` guarda la ROM en el móvil y solo la vuelve a bajar cuando cambia ese número: con el
+   de `0.1.1` a `0.1.2`). `sw.js` guarda la ROM en el móvil y solo la vuelve a bajar cuando cambia ese número: con el
    mismo número seguiría sirviendo la ROM antigua para siempre.
 3. Fusionar.
 

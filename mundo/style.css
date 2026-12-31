@@ -45,3 +45,12 @@
   /* Aquí el nombre va en las líneas que quepan, no una palabra por línea como «Daily …». */
   .title { font-size: 68px; word-spacing: normal; }
 }
+
+/* El pie: el aviso a la izquierda y los créditos a la derecha; en el móvil, uno debajo del otro. */
+.mundo-footer { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px 40px; }
+.mundo-footer > p { margin: 0; max-width: 60ch; }
+.mundo-footer-credits { flex: none; text-align: right; }
+@media (max-width: 860px), (pointer: coarse) and (orientation: portrait) {
+  .mundo-footer { flex-direction: column; }
+  .mundo-footer-credits { flex: initial; text-align: left; }
+}

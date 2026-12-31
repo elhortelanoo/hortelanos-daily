@@ -57,14 +57,17 @@ export function createSaveStore(idb = undefined) {
 /** El candado de la partida. Como en runner/resume-fight.js: sin candados no se guarda. */
 export function createSaveLock(locks = globalThis.navigator?.locks ?? null) {
   let release = null;
+  let asked = null; // la petición en curso: se cumple cuando el navegador ya ha soltado el candado
+  let letting = null; // soltándose: hasta que acabe, el candado aún parece cogido (por esta misma pestaña)
   return {
     get held() { return Boolean(release); },
     async claim() {
       if (release) return true;
       if (!locks) return false;
+      await letting;
       try {
         return await new Promise((resolve) => {
-          locks.request(LOCK_NAME, { ifAvailable: true }, (lock) => {
+          asked = locks.request(LOCK_NAME, { ifAvailable: true }, (lock) => {
             if (!lock) { resolve(false); return undefined; }
             return new Promise((done) => { release = done; resolve(true); });
           }).catch(() => resolve(false));
@@ -74,12 +77,13 @@ export function createSaveLock(locks = globalThis.navigator?.locks ?? null) {
     /** ¿Lo tiene otra pestaña? */
     async busy() {
       if (release || !locks?.query) return false;
+      await letting;
       try {
         return (await locks.query()).held.some((l) => l.name === LOCK_NAME);
       } catch { return false; }
     },
     release() {
-      release?.();
+      if (release) { release(); letting = asked; }
       release = null;
     },
   };

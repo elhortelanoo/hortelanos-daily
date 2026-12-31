@@ -12,7 +12,7 @@ Con el pack descomprimido en `games/mundodecampeones/` (no va al repositorio):
 npm run probar:mundo
 ```
 
-Enseña tres direcciones: menú A, menú B y la página del juego. `?mundo=1` hace visible lo apagado en esa pestaña.
+Enseña dos direcciones: el menú y la página del juego. `?mundo=1` hace visible lo apagado en esa pestaña.
 
 ## Qué hay
 
@@ -24,8 +24,19 @@ Enseña tres direcciones: menú A, menú B y la página del juego. `?mundo=1` ha
 | Partida guardada (una) | `mundo/save-store.js`: IndexedDB `hortelano-mundo` |
 | Sellos | `shared/mundo-sellos.js`: `localStorage` `hortelano:mundo:sellos` |
 | Álbum | `shared/mundo-album.js`, `shared/mundo-album.css` |
-| Menú (diseños A y B) | `shell/mundo-entry.js`, `shell/mundo.css` |
+| Menú: las dos pestañas | `shell/mundo-entry.js`, `shell/mundo.css` |
+| Contenido de la pestaña, por secciones | `shell/mundo-tab.js` (`SECTIONS`) |
 | Copia del progreso | `runner/progress-transfer.js`, `shell/progress-store.js`, `shell/progress-ui.js`: sección opcional `mundo` |
+
+## El menú
+
+Dos pestañas, «Dailies» y «Mundo de Campeones», cada una con lo suyo; marca, redes, idioma y aviso de beta salen en
+las dos. Siempre se abre en Dailies, salvo al volver con «← Menú» desde la página del juego. En táctil van en su fila,
+bajo el logo, y se quita la frase de encima del daily. Con ratón van arriba, centradas sobre la columna del daily, y
+el panel sale en esa misma columna: al cambiar no se mueve nada más. Con la pestaña de Mundo delante solo valen Intro
+(jugar) y Esc; la leyenda enseña esas. Para añadir una sección, una función más en `SECTIONS`.
+
+La página del juego tiene al pie «Basado en Hall of Legends, de amoi-builds.» y el enlace a las licencias del pack.
 
 ## Cómo se guarda
 
@@ -47,7 +58,7 @@ navegador, se juega sin guardar.
   perdido: así todavía se puede sacar el sello dorado.
 - El navegador guarda una sola ROM de este juego para jugar sin conexión: al cambiar de idioma hay que volver a
   bajarla (igual que en los dailies).
-- En una tableta táctil ancha (más de 860 px) las pestañas del diseño B ocupan una fila propia y bajan el menú 44 px.
+- A 360 × 640 se ve entero «Jugar», pero «Tu progreso» queda más abajo que antes y hay que desplazar.
 - El dibujo del mapa que se usa de fondo en el menú sale del juego, y en `licenses.txt` del pack figura con
   **autor pendiente de identificar**.
 
@@ -55,14 +66,12 @@ navegador, se juega sin guardar.
 
 Tomadas sin preguntar; cuando había dos caminos, el más fácil de deshacer.
 
-- **Menú por defecto: A** (tarjeta bajo «Jugar»). B está en `?menu=b`. En el móvil ninguno de los dos mueve un píxel
-  la tarjeta del daily ni «Jugar» (comprobado a 360 y 390, en los dos idiomas). En el ordenador, con A, el menú
-  está centrado en vertical y la tarjeta del daily queda unos 100 px más arriba.
-- En B, en el móvil, el logo pequeño se va a la izquierda para dejar sitio a las pestañas.
+- **Menú: dos pestañas** (elegido por Javier). El otro diseño, la tarjeta bajo el daily, se quitó.
+- Cambiar de idioma recarga el menú, así que se vuelve a abrir en Dailies.
 - **«Empezar de nuevo» no borra al momento** la partida guardada: se sustituye en el siguiente punto de guardado.
 - Mientras otra pestaña está jugando la partida, cambiar de idioma no pregunta ni la borra: es de la otra pestaña.
 - Un combate suelto no borra un Arcade o una Liga a medias.
-- En B, con la pestaña de Mundo delante, las flechas e Intro no mueven el selector tapado; Esc y U siguen valiendo.
+- Con la pestaña de Mundo delante, las teclas de los dailies (flechas y U) no actúan.
 - Las caras del álbum se sacaron de la propia pantalla de elegir campeón del juego (`mundo/img/caras.png`).
 - El álbum de la portada va debajo de la pantalla.
 - Los sellos se guardan solo en `localStorage` (no en el espejo en disco del escritorio).
@@ -74,8 +83,8 @@ Tomadas sin preguntar; cuando había dos caminos, el más fácil de deshacer.
 ## Probado
 
 - `npm run test:web`, con `scripts/test-mundo.mjs` dentro.
-- `npm run test:mundo-browser` (Chrome sin ventana, a 360, 390 y 1440, en español e inglés; necesita el pack, así que
-  no corre en la CI): menús A y B con teclado; Arcade empezado con teclas y con el mando táctil; guardar, recargar y
+- `npm run test:mundo-browser` (Chrome sin ventana, de 360 a 1440, en español e inglés; necesita el pack, así que
+  no corre en la CI): las dos pestañas (tamaño, eje, teclado, vuelta desde el juego) y el pie; cambio de versión del pack; Arcade empezado con teclas y con el mando táctil; guardar, recargar y
   seguir en Arcade y en Liga; dos pestañas (y el cierre de la primera); cambio de idioma con partida guardada; empezar de nuevo; pestaña oculta
   de verdad al seguir (230 s) y al empezar; fallo al cargar y al guardar; reinicio con A+B+Start+Select; almacenamiento
   bloqueado o lleno; sellos; sin conexión;

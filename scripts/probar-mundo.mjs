@@ -12,6 +12,5 @@ if (!existsSync(fileURLToPath(manifest))) {
 process.argv[2] ||= '8787';
 await import('./serve.mjs');
 const base = `http://localhost:${process.argv[2]}`;
-console.log(`Menú con la tarjeta (diseño A):   ${base}/shell/?mundo=1&menu=a`);
-console.log(`Menú con las pestañas (diseño B): ${base}/shell/?mundo=1&menu=b`);
-console.log(`La página del juego:              ${base}/mundo/?mundo=1`);
+console.log(`El menú, con las dos pestañas: ${base}/shell/?mundo=1`);
+console.log(`La página del juego:           ${base}/mundo/?mundo=1`);

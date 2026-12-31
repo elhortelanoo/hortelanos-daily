@@ -19,8 +19,8 @@ Desde una copia de trabajo de la rama `mundo-de-campeones-web`:
    git fetch origin
    git merge origin/web
    ```
-2. Poner el pack definitivo. Comprueba su SHA-256 contra el de su publicación (el de prueba, **0.1.2**, es
-   `66c815ec9c715ca08ca4036b3ac9479cba145f73332ff9a17d531685ba43e5c2`). Sale de la rama del juego, en
+2. Poner el pack definitivo. Comprueba su SHA-256 contra el de su publicación (el de prueba, **0.1.3**, es
+   `935d2314e3955cb8be03053654cf46e8192ad1438cc72a9d9b95289c55041f5e`). Sale de la rama del juego, en
    `dist\mundodecampeones\mundodecampeones-content.zip`; copia el zip a la carpeta de trabajo y:
    ```
    Get-FileHash mundodecampeones-content.zip -Algorithm SHA256
@@ -49,7 +49,7 @@ sigue en el historial del repositorio.
 
 1. Sustituir `games/mundodecampeones/`.
 2. **Comprobar que `contentVersion` de `game.manifest.json` es distinto del publicado, y si no, subirlo** (por ejemplo
-   de `0.1.2` a `0.1.3`). `sw.js` guarda la ROM en el móvil y solo la vuelve a bajar cuando cambia ese número: con el
+   de `0.1.3` a `0.1.4`). `sw.js` guarda la ROM en el móvil y solo la vuelve a bajar cuando cambia ese número: con el
    mismo número seguiría sirviendo la ROM antigua para siempre.
 3. Fusionar.
 

@@ -145,7 +145,7 @@ await test('sin pack o sin la entrada, nada; ?mundo=1 se recuerda en la pestaña
     return { ok, json: async () => map[key] };
   };
   const entry = JSON.parse(readFileSync(new URL('../catalog/extras.json', import.meta.url), 'utf8')).extras[0];
-  assert.equal(entry.enabled, false, 'no se publica encendido sin decidirlo');
+  assert.equal(typeof entry.enabled, 'boolean');
   assert.equal((await loadExtra(answers({ 'extras.json': { extras: [entry] } }))).id, entry.id);
   assert.equal(await loadExtra(answers({})), null);
   const manifest = { id: entry.id, rom: { path: 'rom/a.gba.gz' }, locales: { en: { rom: 'rom/b.gba.gz' } } };

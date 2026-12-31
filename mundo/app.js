@@ -15,7 +15,6 @@ import { gameFileUrls, loadGameFiles } from '../runner/game-files.js';
 import { onFirstFrame } from '../runner/first-frame.js';
 import { downloadedKey, formatMegabytes, measureDownload, needsDownloadNote } from '../runner/download-size.js';
 import { CAMP_LAYERS, crearCampamento } from '../runner/campamento.js';
-import { inTurn } from '../runner/save-state-queue.js';
 import { unwrapSaveState } from '../runner/archive-party.js';
 import { gunzip, gzip } from '../runner/fight-saver.js';
 import { sha256Hex } from '../runner/resume-roms.js';
@@ -25,12 +24,13 @@ import { mountLangSwitch } from '../shared/lang-switch.js';
 import { EXTRA_ID, loadExtra, loadPack, packBase, previewOn } from '../shared/mundo-extra.js';
 import { addStamp, loadStamps, saveStamps } from '../shared/mundo-sellos.js';
 import { albumCount, albumGrid, championName } from '../shared/mundo-album.js';
-import { BLOCK_SIZE, MODE, createTracker, nextFight, parseBlock, stampFor, wouldLose } from './protocol.js';
-import { createBlockReader } from './live.js';
+import { BLOCK_SIZE, MODE, RESULT, WHERE, createTracker, nextFight, parseBlock, stampFor, wouldLose } from './protocol.js';
+import { createBlockReader, createStateTaker } from './live.js';
 import { createSaveLock, createSaveStore, savedProblem } from './save-store.js';
 
 const EWRAM = 0x02000000;
-const SAVE_TIMEOUT_MS = 5000;
+const SAVE_TRIES = 3;
+const LOAD_TRIES = 60; // unos 30 s con el juego corriendo
 const VOLUME_KEY = `hortelano:mundo:volume`;
 
 const $ = (id) => document.getElementById(id);
@@ -270,7 +270,13 @@ let session = null; // la partida en marcha
 let starting = false;
 const store = createSaveStore();
 const lock = createSaveLock();
-const canSave = () => Boolean(globalThis.indexedDB && globalThis.navigator?.locks && typeof CompressionStream === 'function' && globalThis.crypto?.subtle);
+function canSave() {
+  try {
+    return Boolean(globalThis.indexedDB && globalThis.navigator?.locks && typeof CompressionStream === 'function' && globalThis.crypto?.subtle);
+  } catch {
+    return false; // almacenamiento bloqueado
+  }
+}
 
 function setState(state) {
   app.dataset.state = state;
@@ -326,44 +332,79 @@ function showError(heading, text, retry = true) {
   setState('error');
 }
 
+// --- El juego corriendo --------------------------------------------------------------------------------------
+/**
+ * Se cumple cuando el juego está corriendo de verdad: con la pestaña oculta o la pregunta de salir abierta no
+ * pasa nada en él, así que ahí no cuentan los intentos ni los plazos. Falla si esa partida ya se ha cerrado.
+ */
+function whenRunning(current) {
+  return new Promise((resolve, reject) => {
+    let timer = null;
+    const look = () => {
+      const gone = session !== current;
+      if (!gone && (document.hidden || $('exit-dialog').open)) return;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', look);
+      if (gone) reject(new Error('partida cerrada')); // i18n-ok: interno
+      else resolve();
+    };
+    timer = setInterval(look, 250);
+    document.addEventListener('visibilitychange', look);
+    look();
+  });
+}
+
 // --- Guardar -------------------------------------------------------------------------------------------------
-/** Guarda el estado de ahora como la partida. Un guardado a la vez: si llega otro punto, se repite al acabar. */
+/** Guarda el estado de ahora como la partida. Lanza si no se ha podido. */
+async function writeSave(current) {
+  const bytes = await current.takeState();
+  // Los datos salen del propio estado, no de la lectura de antes: es lo que volverá al cargarlo.
+  const block = parseBlock(unwrapSaveState(bytes).read(EWRAM + current.reader.offset, BLOCK_SIZE));
+  if (!block || !block.game || block.result || block.mode === MODE.BATTLE || block.where === WHERE.BATTLE) return;
+  const packed = await gzip(bytes);
+  if (session !== current || current.ended === block.game) return;
+  const record = {
+    v: 1,
+    contentVersion: manifest.contentVersion,
+    romSha: current.romSha,
+    lang: lang(),
+    game: block.game,
+    saves: block.saves,
+    mode: block.mode,
+    format: block.format,
+    champion: block.champion,
+    wins: block.wins,
+    continued: block.continued,
+    savedAt: new Date().toISOString(),
+    state: packed,
+  };
+  if (!(await store.put(record))) throw new Error('almacén'); // i18n-ok: interno
+  current.saved = record;
+  if (current.failed) $('save-note').hidden = true;
+  current.failed = false;
+  toast('mundo.guardada');
+}
+
+/** Un guardado a la vez: si llega otro punto, se repite al acabar. Si falla, reintenta y si no, lo dice. */
 async function saveNow(current) {
   if (!current.canSave || session !== current) return;
   if (current.saving) { current.again = true; return; }
   current.saving = true;
   try {
-    const { state } = await inTurn(current.emu, () => current.emu.saveState(), SAVE_TIMEOUT_MS);
-    const bytes = new Uint8Array(await state.arrayBuffer());
-    // Los datos salen del propio estado, no de la lectura de antes: es lo que volverá al cargarlo.
-    const block = parseBlock(unwrapSaveState(bytes).read(EWRAM + current.reader.offset, BLOCK_SIZE));
-    if (!block || !block.game || block.result || block.mode === MODE.BATTLE) return;
-    const packed = await gzip(bytes);
-    if (session !== current || current.ended === block.game) return;
-    const record = {
-      v: 1,
-      contentVersion: manifest.contentVersion,
-      romSha: current.romSha,
-      lang: lang(),
-      game: block.game,
-      saves: block.saves,
-      mode: block.mode,
-      format: block.format,
-      champion: block.champion,
-      wins: block.wins,
-      continued: block.continued,
-      savedAt: new Date().toISOString(),
-      state: packed,
-    };
-    if (await store.put(record)) {
-      current.saved = record;
-      toast('mundo.guardada');
-    } else if (!current.warned) {
-      current.warned = true;
-      saveNote('mundo.sinGuardado');
+    for (let attempt = 1; session === current; attempt += 1) {
+      try {
+        await writeSave(current);
+        break;
+      } catch (err) {
+        console.warn('partida: no se pudo guardar', err);
+        if (attempt < SAVE_TRIES) { await sleep(1000 * attempt); continue; }
+        if (session === current) {
+          current.failed = true;
+          saveNote('mundo.noGuardada');
+        }
+        break;
+      }
     }
-  } catch (err) {
-    console.warn('partida: no se pudo guardar', err);
   } finally {
     current.saving = false;
     if (current.again) {
@@ -422,15 +463,21 @@ function attach(current) {
 
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
-/** Busca el bloque hasta que aparezca. false si no aparece o se ha cerrado la partida. */
-async function findBlock(current, tries = 60) {
-  for (let i = 0; i < tries && session === current; i += 1) {
+/**
+ * Busca el bloque hasta que aparezca: false si la partida se ha cerrado o se acaban los intentos (solo cuentan
+ * los hechos con el juego corriendo). `onSlow` avisa cuando ya van muchos.
+ */
+async function findBlock(current, { tries = Infinity, onSlow } = {}) {
+  for (let i = 0; i < tries && session === current;) {
     try {
+      await whenRunning(current);
       if (await current.reader.locate()) return true;
     } catch (err) {
       console.warn('partida: aún no se puede leer', err);
     }
-    await sleep(500);
+    if (!document.hidden) i += 1;
+    if (i === LOAD_TRIES) onSlow?.();
+    await sleep(i < LOAD_TRIES ? 500 : 2000);
   }
   return false;
 }
@@ -463,9 +510,11 @@ async function romFiles() {
 }
 
 /** @param {object|null} resume  la partida guardada que se quiere seguir */
-async function start(resume = null) {
+async function start(resume = null, { again = false } = {}) {
   if (starting) return;
   starting = true;
+  lastStart = { resume, again };
+  heldNote = null;
   if (touchQuery.matches) exitGuard.arm({ force: true });
   try {
     if (typeof WebAssembly !== 'object' || typeof DecompressionStream !== 'function') throw new Error(t('runner.badBrowser'));
@@ -482,19 +531,29 @@ async function start(resume = null) {
     let saved = null;
     let record = null;
     if (mine) {
+      // La portada puede llevar horas abierta, o la otra pestaña haber guardado: se mira con el candado puesto.
       saved = await store.get();
+      const problem = savedProblem(saved, { romSha, lang: lang() });
       if (resume) {
         record = saved;
-        // La portada puede llevar horas abierta: se vuelve a mirar con el candado puesto.
-        if (savedProblem(record, { romSha, lang: lang() })) {
+        if (problem === 'none') { // no se ha podido leer: no se toca nada
+          lock.release();
+          await showTitle('mundo.noRecuperada');
+          return;
+        }
+        if (problem) {
           await discard(record, romSha);
           return;
         }
+      } else if (!again && !problem) {
+        // Hay una partida que esta portada no ofrecía: se ofrece antes de pisarla.
+        lock.release();
+        await showTitle();
+        return;
       }
     } else if (resume) {
       lock.release();
-      await refreshTitle();
-      setState('title');
+      await showTitle();
       return;
     }
 
@@ -539,16 +598,17 @@ async function start(resume = null) {
       emu,
       romSha,
       canSave: mine,
-      reader: createBlockReader(emu),
       tracker: createTracker(),
       block: null,
       saved: null,
       ended: null,
       saving: false,
       again: false,
-      warned: false,
+      failed: false,
       loading: true,
     };
+    current.takeState = createStateTaker(emu, () => whenRunning(current));
+    current.reader = createBlockReader(emu, current.takeState);
     session = current;
     if (app.dataset.state !== 'loading') { stopGame(); return; }
     speedControl.attach(emu);
@@ -558,11 +618,14 @@ async function start(resume = null) {
       $('loading-text').textContent = t('mundo.siguiendo');
       setState('playing');
       app.dataset.cover = 'on';
-      if (!(await restore(current, record))) {
-        if (session !== current) return;
+      const outcome = await restore(current, record);
+      if (session !== current) return;
+      if (outcome !== 'ok') {
         stopGame();
         screen.querySelector('canvas')?.remove();
-        await discard(record, romSha, 'mundo.descartada');
+        // Solo se borra lo que está roto de verdad. Un fallo al cargar se dice y se puede reintentar.
+        if (outcome === 'corrupt') await discard(record, romSha, 'mundo.descartada');
+        else await showTitle('mundo.noRecuperada');
         return;
       }
       muted = false;
@@ -573,9 +636,14 @@ async function start(resume = null) {
       current.loading = false;
       setState('playing');
       coverUntilDrawn(canvas);
-      void findBlock(current).then((found) => {
+      // Partida nueva: si el bloque aparece tarde, lo que ya haya pasado también cuenta.
+      current.tracker.sync({ saves: 0, game: 0, result: RESULT.NONE });
+      let slow = false;
+      const onSlow = () => { slow = true; if (current.canSave) saveNote('mundo.noGuardada'); };
+      void findBlock(current, { onSlow }).then((found) => {
         if (!found || session !== current) return;
-        current.tracker.step(current.reader.read());
+        if (slow) $('save-note').hidden = true;
+        frameDone(current);
         attach(current);
       });
     }
@@ -583,6 +651,7 @@ async function start(resume = null) {
     applyVolume();
     showVolume();
     startSlowWatch();
+    seenBusy = !mine && canSave();
     if (!mine) saveNote(canSave() ? 'mundo.otraPestana' : 'mundo.sinGuardado');
   } catch (err) {
     console.error(err);
@@ -593,30 +662,52 @@ async function start(resume = null) {
   }
 }
 
-/** Carga el estado guardado y comprueba que el juego dice lo mismo que se guardó. */
-async function restore(current, record) {
+/** ¿El estado guardado es una partida como la que dice el registro? */
+function holdsRun(state, offset, record) {
   try {
-    const state = await gunzip(record.state);
+    const block = parseBlock(unwrapSaveState(state).read(EWRAM + offset, BLOCK_SIZE));
+    return Boolean(block) && sameRun(block, record);
+  } catch {
+    return false;
+  }
+}
+const sameRun = (block, record) => block.game === record.game && block.wins === record.wins && block.mode === record.mode
+  && block.champion === record.champion;
+
+/**
+ * Carga el estado guardado y comprueba que el juego dice lo mismo que se guardó.
+ * 'ok', 'corrupt' (lo guardado está roto) o 'failed' (no se ha podido ahora: se conserva).
+ */
+async function restore(current, record) {
+  let state;
+  try {
+    state = await gunzip(record.state);
+  } catch (err) {
+    console.warn('partida: lo guardado no se puede abrir', err);
+    return 'corrupt';
+  }
+  try {
     // El bloque no existe hasta que sale el menú: antes no hay dónde comprobar la carga.
-    if (!(await findBlock(current))) return false;
+    if (!(await findBlock(current, { tries: LOAD_TRIES }))) return 'failed';
+    if (!holdsRun(state, current.reader.offset, record)) return 'corrupt';
+    await whenRunning(current);
     await current.emu.loadState(new Blob([state]));
-    for (let i = 0; i < 100 && session === current; i += 1) {
+    for (let i = 0; i < 100; i += 1) {
+      await whenRunning(current);
       const block = current.reader.read();
-      if (block && block.game === record.game && block.wins === record.wins && block.mode === record.mode
-        && block.champion === record.champion) {
+      if (block && sameRun(block, record)) {
         current.tracker.sync(block);
         current.block = block;
         current.saved = record;
         current.loading = false;
-        return true;
+        return 'ok';
       }
-      if (!block) await current.reader.locate();
       await sleep(100);
     }
   } catch (err) {
     console.warn('partida: no se pudo recuperar', err);
   }
-  return false;
+  return 'failed';
 }
 
 /** Lo guardado no vale: se borra y se dice con una frase. */
@@ -624,13 +715,21 @@ async function discard(record, romSha, key = null) {
   const problem = savedProblem(record, { romSha, lang: lang() });
   await store.remove();
   stopGame();
+  await showTitle(key ?? (problem === 'lang' ? 'mundo.descartadaIdioma' : problem === 'rom' ? 'mundo.descartadaRom' : 'mundo.descartada'));
+}
+
+/** Vuelve a la portada. El aviso se queda hasta que se empiece otra cosa. */
+async function showTitle(note = null) {
+  heldNote = note;
   await refreshTitle();
-  $('title-note').textContent = t(key ?? (problem === 'lang' ? 'mundo.descartadaIdioma' : problem === 'rom' ? 'mundo.descartadaRom' : 'mundo.descartada'));
   setState('title');
 }
 
 // --- Portada -------------------------------------------------------------------------------------------------
 let offered = null;
+let heldNote = null;
+let lastStart = { resume: null, again: false };
+let seenBusy = false;
 
 function resumeText(record) {
   const kind = t(record.mode === MODE.LEAGUE ? 'mundo.modoLiga' : 'mundo.modoArcade');
@@ -643,6 +742,7 @@ async function refreshTitle() {
   offered = null;
   let note = '';
   const busy = await lock.busy();
+  seenBusy = busy;
   const record = canSave() ? await store.get() : null;
   if (!canSave()) note = t('mundo.sinGuardado');
   else if (busy) note = t('mundo.otraPestana');
@@ -660,7 +760,7 @@ async function refreshTitle() {
   $('resume').hidden = !offered;
   $('play').hidden = Boolean(offered);
   if (offered) $('resume-text').textContent = resumeText(offered);
-  $('title-note').textContent = note;
+  $('title-note').textContent = note || (heldNote ? t(heldNote) : '');
   paintAlbum();
 }
 
@@ -786,8 +886,8 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) dpad.ad
 onClick($('play'), () => { if (touchQuery.matches) enterFullscreen(); void start(); });
 onClick($('resume-go'), () => { if (touchQuery.matches) enterFullscreen(); void start(offered); });
 // «Empezar de nuevo» no borra nada todavía: lo guardado se sustituye en el primer punto de guardado nuevo.
-onClick($('resume-new'), () => { if (touchQuery.matches) enterFullscreen(); void start(); });
-onClick($('retry'), () => { void start(); });
+onClick($('resume-new'), () => { if (touchQuery.matches) enterFullscreen(); void start(null, { again: true }); });
+onClick($('retry'), () => { void start(lastStart.resume, { again: lastStart.again }); });
 
 async function boot() {
   const preview = previewOn();
@@ -816,6 +916,19 @@ async function boot() {
     get manifest() { return manifest; },
   };
 }
+
+// Enterarse de que la otra pestaña se ha cerrado (no hay ningún aviso del navegador: se pregunta).
+setInterval(async () => {
+  if (document.hidden || !manifest || starting) return;
+  const state = app.dataset.state;
+  const waiting = state === 'playing' && session && !session.canSave && seenBusy;
+  if (state !== 'title' && !waiting) return;
+  const busy = await lock.busy();
+  if (busy === seenBusy) return;
+  if (state === 'title') { await refreshTitle(); return; }
+  seenBusy = busy;
+  if (!busy) saveNote('mundo.otraCerrada');
+}, 2000);
 
 // Otra pestaña puede haber jugado mientras esta portada estaba abierta.
 window.addEventListener('focus', () => { if (app.dataset.state === 'title' && manifest) void refreshTitle(); });

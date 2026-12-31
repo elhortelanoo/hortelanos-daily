@@ -1,6 +1,6 @@
 // «Mundo de Campeones» en Chrome real sin pantalla. Necesita puppeteer-core, Chrome y el pack en
 // games/mundodecampeones/ (no está en el repositorio, así que esto no corre en la CI).
-//   npm i --no-save puppeteer-core ; npm run test:mundo-browser [-- menu jugar guardar sellos dailies sinred]
+//   npm i --no-save puppeteer-core ; npm run test:mundo-browser [-- menu jugar guardar sellos fallos dailies sinred]
 // Nada sale de este PC: Chrome no resuelve ningún nombre que no sea localhost.
 // Con MUNDO_SHOTS=<carpeta> guarda capturas.
 import puppeteer from 'puppeteer-core';
@@ -338,6 +338,178 @@ await test('sellos', 'plata, oro, y plata después de oro; el guardado se borra 
   assert.equal(await page.$eval('#resume', (n) => n.hidden), true, 'acabada la partida, no queda guardada');
   await shot(page, 'sello-ganado');
   await ctx.close();
+});
+
+// --- Fallos que no pueden volver -----------------------------------------------------------------------------
+/** Tapa la pestaña con otra, como al cambiar de app, y devuelve cómo destaparla. */
+async function hide(ctx, page) {
+  const other = await ctx.newPage();
+  await other.goto('about:blank');
+  await other.bringToFront();
+  await page.waitForFunction(() => document.hidden, { polling: 100 });
+  return async () => { await other.close(); await page.bringToFront(); };
+}
+const hasSession = (page) => page.waitForFunction(() => Boolean(window.hortelanoMundo?.session), { timeout: 60000, polling: 5 });
+const stored = (page) => page.evaluate(() => new Promise((resolve) => {
+  const open = indexedDB.open('hortelano-mundo');
+  open.onsuccess = () => {
+    const db = open.result;
+    if (!db.objectStoreNames.length) return resolve(null);
+    const all = db.transaction(db.objectStoreNames[0]).objectStore(db.objectStoreNames[0]).getAll();
+    all.onsuccess = () => { const r = all.result[0]; resolve(r ? { game: r.game, wins: r.wins, saves: r.saves, mode: r.mode } : null); db.close(); };
+  };
+}));
+const note = (page, id) => page.$eval(id, (n) => (n.hidden ? '' : n.textContent));
+/** Escribe en el bloque de la memoria del juego: {desplazamiento: byte}. */
+const poke = (page, fields) => page.evaluate((f) => {
+  const heap = window.hortelanoMundo.emulator.getEmscriptenModule().HEAPU8;
+  const words = new Uint32Array(heap.buffer, 0, heap.length >>> 2);
+  const sig = new Uint32Array(new TextEncoder().encode('MUNDOCAMP-STATE1').buffer);
+  for (let i = words.indexOf(sig[0]); i !== -1; i = words.indexOf(sig[0], i + 1)) {
+    if (words[i + 1] !== sig[1] || words[i + 2] !== sig[2] || words[i + 3] !== sig[3]) continue;
+    for (const [at, value] of Object.entries(f)) heap[i * 4 + Number(at)] = value;
+  }
+}, fields);
+async function savedGame(options = {}) {
+  const out = await open('/mundo/?mundo=1', options);
+  await play(out.page);
+  out.before = await startRun(out.page, 2);
+  out.record = await stored(out.page);
+  return out;
+}
+async function goOn(page) {
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('#resume:not([hidden])', { timeout: 30000 });
+  await page.click('#resume-go');
+}
+
+await test('fallos', 'ocultar la pestaña más de 3 min 30 s mientras se sigue no borra la partida', async () => {
+  const { page, ctx, record } = await savedGame();
+  await goOn(page);
+  await hasSession(page);
+  const show = await hide(ctx, page);
+  await wait(230000);
+  assert.deepEqual(await stored(page), record, 'oculta, lo guardado sigue');
+  await show();
+  await until(page, (i) => i.state === 'playing' && i.loading === false && i.block, 60000, 'la partida recuperada');
+  assert.deepEqual(await stored(page), record);
+  await ctx.close();
+});
+
+await test('fallos', 'un fallo al cargar no borra la partida, el aviso se queda y se puede reintentar', async () => {
+  const { page, ctx, record } = await savedGame();
+  await goOn(page);
+  await hasSession(page);
+  await page.evaluate(() => { window.hortelanoMundo.session.emu.loadState = () => Promise.reject(new Error('a propósito')); });
+  await page.waitForSelector('.app[data-state="title"]', { timeout: 60000 });
+  await wait(1000);
+  assert.deepEqual(await stored(page), record);
+  const text = await note(page, '#title-note');
+  assert.ok(text, 'hay aviso');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await wait(1500);
+  assert.equal(await note(page, '#title-note'), text, 'el foco no se lleva el aviso');
+  await shot(page, 'no-recuperada');
+  await page.click('#resume-go');
+  await until(page, (i) => i.state === 'playing' && i.loading === false && i.block, 60000, 'al reintentar');
+  await ctx.close();
+});
+
+await test('fallos', 'ocultar la pestaña 30 s al empezar una partida nueva: al volver guarda', async () => {
+  const { page, ctx } = await open('/mundo/?mundo=1', {});
+  await page.waitForSelector('.app[data-state="title"]');
+  await page.click('#play');
+  await hasSession(page);
+  const show = await hide(ctx, page);
+  await wait(30000);
+  await show();
+  await until(page, (i) => i.block, 60000, 'el menú');
+  await wait(1500);
+  await startRun(page, 2);
+  assert.equal((await stored(page)).wins, 0);
+  await ctx.close();
+});
+
+await test('fallos', 'si guardar falla se reintenta y se avisa; cuando vuelve a ir, guarda', async () => {
+  const { page, ctx, record } = await savedGame();
+  await page.evaluate(() => {
+    const { emu } = window.hortelanoMundo.session;
+    window.real = emu.saveState.bind(emu);
+    window.tries = 0;
+    emu.saveState = () => { window.tries += 1; return Promise.reject(new Error('a propósito')); };
+  });
+  await poke(page, { 32: record.saves + 1 });
+  await page.waitForSelector('#save-note:not([hidden])', { timeout: 20000 });
+  assert.equal(await page.evaluate(() => window.tries), 3);
+  await page.evaluate(() => { window.hortelanoMundo.session.emu.saveState = window.real; });
+  await poke(page, { 32: record.saves + 2 });
+  await until(page, (i) => i.saved?.saves === record.saves + 2, 20000, 'el guardado');
+  assert.equal(await note(page, '#save-note'), '');
+  await ctx.close();
+});
+
+await test('fallos', 'tras A+B+Start+Select vuelve a leer el juego: guarda y da el sello', async () => {
+  const { page, ctx } = await savedGame();
+  const combo = ['x', 'z', 'Enter', 'ShiftRight'];
+  for (const k of combo) await page.keyboard.down(k);
+  await wait(800);
+  for (const k of combo) await page.keyboard.up(k);
+  await until(page, (i) => i.block && i.block.game === 0 && i.block.saves === 0, 30000, 'el menú tras reiniciar');
+  await wait(1500);
+  const done = await startRun(page, 1);
+  await until(page, (i) => i.saved?.mode === 1, 20000, 'la Liga guardada');
+  assert.equal((await stored(page)).mode, 1);
+  await finish(page, { champion: 7, continued: 0, game: done.block.game });
+  await wait(1000);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('hortelano:mundo:sellos'))?.sellos?.[7]?.sello ?? null), 'oro');
+  await ctx.close();
+});
+
+await test('fallos', 'con localStorage, sessionStorage e IndexedDB bloqueados se juega sin guardar', async () => {
+  const { page, ctx } = await open('/mundo/?mundo=1', {
+    off: false,
+    init: () => {
+      for (const name of ['localStorage', 'sessionStorage', 'indexedDB']) {
+        Object.defineProperty(window, name, { configurable: true, get: () => { throw new DOMException('bloqueado', 'SecurityError'); } });
+      }
+    },
+  });
+  // Sin almacenamiento no se recuerda ?mundo=1, pero la dirección lo sigue diciendo.
+  await play(page);
+  await page.waitForSelector('#save-note:not([hidden])', { timeout: 15000 });
+  await KEYS.down(page);
+  await KEYS.a(page);
+  assert.equal((await info(page)).state, 'playing');
+  assert.deepEqual(page.errors, []);
+  await ctx.close();
+});
+
+await test('fallos', 'dos pestañas: la segunda se entera de que la primera se cerró y no pisa lo guardado', async () => {
+  for (const at of ['enseguida', 'tras unos segundos']) {
+    const first = await open('/mundo/?mundo=1', {});
+    const { ctx } = first;
+    const second = await open('/mundo/?mundo=1', { context: ctx });
+    await second.page.waitForSelector('.app[data-state="title"]');
+    await first.page.bringToFront();
+    await play(first.page);
+    await startRun(first.page, 2);
+    const record = await stored(first.page);
+    await second.page.bringToFront();
+    await first.page.close();
+    if (at === 'enseguida') await second.page.click('#play').catch(() => {});
+    await second.page.waitForSelector('#resume:not([hidden])', { timeout: 15000 });
+    assert.deepEqual(await stored(second.page), record, at);
+    await ctx.close();
+  }
+  // Jugando la segunda (sin guardar) cuando se cierra la primera: se le dice.
+  const first = await open('/mundo/?mundo=1', {});
+  await play(first.page);
+  const second = await open('/mundo/?mundo=1', { context: first.ctx });
+  await play(second.page);
+  const before = await note(second.page, '#save-note');
+  await first.page.close();
+  await second.page.waitForFunction((b) => document.querySelector('#save-note').textContent !== b, { timeout: 15000 }, before);
+  await first.ctx.close();
 });
 
 const DAILIES = ['dailygold', 'dailyred', 'dailysteven', 'dailycintia'];

@@ -7,7 +7,9 @@
 1. Publicar significa **subir la ROM a un repositorio público**, como las de los dailies. Lo que se sube se queda en
    el historial aunque luego se quite.
 2. `licenses.txt` del pack tiene el mapa del menú con **autor pendiente de identificar**. Resuélvelo o decídelo.
-3. Pruébalo en tu móvil con `npm run probar:mundo` (o en el PC) y elige diseño de menú: A o B.
+3. Pruébalo en el PC con `npm run probar:mundo` y elige diseño de menú: A o B. Las direcciones que da son de
+   `localhost`, para este PC. En el móvil no sirve: entrando por la IP del PC con `http` el navegador no dejaría
+   guardar.
 
 ## Pasos
 
@@ -19,7 +21,9 @@ Desde una copia de trabajo de la rama `mundo-de-campeones-web`:
    git merge origin/web
    ```
 2. Poner el pack definitivo. Comprueba su SHA-256 contra el de su publicación (el de prueba, 0.1.0, es
-   `21dc64b74334defd11ed896b3df287266ee3e49e7d583d3e4ca28961e0df94a7`):
+   `21dc64b74334defd11ed896b3df287266ee3e49e7d583d3e4ca28961e0df94a7`). El de prueba está en
+   `%USERPROFILE%\orca\workspaces\hortelanos-rooms\mundo-de-campeones\dist\mundodecampeones\mundodecampeones-content.zip`;
+   copia el zip a la carpeta de trabajo y:
    ```
    Get-FileHash mundodecampeones-content.zip -Algorithm SHA256
    Expand-Archive mundodecampeones-content.zip games/mundodecampeones -Force
@@ -40,7 +44,8 @@ Desde una copia de trabajo de la rama `mundo-de-campeones-web`:
 Si se elige **A** (fuera las pestañas):
 - `shell/mundo-entry.js`: quitar `addTabs`, `buildCover`, `design`, `MENU_KEY`, `tabActive` y `mundoTabActive`;
   `initMundoEntry` llama solo a `addCard`.
-- `shell/app.js`: quitar `mundoTabActive` del `import` y la línea `if (mundoTabActive()) return;`.
+- `shell/app.js`: quitar `mundoTabActive` del `import` y la línea
+  `if (mundoTabActive() && …) return;` (con su comentario).
 - `shell/mundo.css`: quitar de «B: pestañas» hasta el final, menos `.mundo-card-*`.
 - `shared/i18n/es/mundo.js` y `en/mundo.js`: quitar `pestanas`, `pestanaDailies`, `combate`, `combateDesc`, `liga`,
   `ligaDesc`, `arcade`, `arcadeDesc` y `entrar` (`npm run test:i18n` avisa de las que sobren).
@@ -63,8 +68,14 @@ sigue en el historial del repositorio.
 
 ## Cambiar el pack más adelante
 
-Sustituir `games/mundodecampeones/` y fusionar. El flujo `publish-pack` no conoce este juego. Las partidas guardadas
-con la ROM anterior se descartan solas y se dice; los sellos se conservan.
+1. Sustituir `games/mundodecampeones/`.
+2. **Comprobar que `contentVersion` de `game.manifest.json` es distinto del publicado, y si no, subirlo** (por ejemplo
+   de `0.1.0` a `0.1.1`). `sw.js` guarda la ROM en el móvil y solo la vuelve a bajar cuando cambia ese número: con el
+   mismo número seguiría sirviendo la ROM antigua para siempre.
+3. Fusionar.
+
+El flujo `publish-pack` no conoce este juego. Las partidas guardadas con la ROM anterior se descartan solas y se
+dice; los sellos se conservan.
 
 ## Escritorio
 

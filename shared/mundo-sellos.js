@@ -52,17 +52,19 @@ export const addStamp = (stamps, champion, sello, fecha) => mergeStamps(stamps, 
 
 export const stampCount = (stamps) => Object.keys(normalizeStamps(stamps).sellos).length;
 
-export function loadStamps(storage = globalThis.localStorage) {
+// Con el almacenamiento bloqueado, hasta nombrar localStorage lanza: siempre dentro del try.
+export function loadStamps(storage = undefined) {
   try {
-    return normalizeStamps(JSON.parse(storage.getItem(STAMPS_KEY)));
+    return normalizeStamps(JSON.parse((storage ?? globalThis.localStorage).getItem(STAMPS_KEY)));
   } catch {
     return emptyStamps();
   }
 }
 
 /** false si no se pudo guardar, o si lo guardado es de una versión más nueva (no se pisa). */
-export function saveStamps(stamps, storage = globalThis.localStorage) {
+export function saveStamps(stamps, given = undefined) {
   try {
+    const storage = given ?? globalThis.localStorage;
     let old = null;
     try { old = JSON.parse(storage.getItem(STAMPS_KEY)); } catch { /* ilegible: se puede sustituir */ }
     if (old && Number.isInteger(old.v) && old.v > STAMPS_VERSION) return false;

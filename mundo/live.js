@@ -4,32 +4,48 @@
 
 import { unwrapSaveState } from '../runner/archive-party.js';
 import { EWRAM_SIZE, IWRAM_SIZE } from '../runner/live-memory.js';
-import { inTurn } from '../runner/save-state-queue.js';
 import { BLOCK_SIZE, findBlocks, parseBlock } from './protocol.js';
 
 const EWRAM = 0x02000000;
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
-export function createBlockReader(emu) {
+/**
+ * Los save states de la partida, de uno en uno y solo cuando `ready()` diga que el juego corre. Con la pestaña
+ * oculta o el juego en pausa el emulador no contesta, y uno abandonado a medias se sigue mirando por dentro y se
+ * come el siguiente: por eso no hay plazo propio (emu.saveState se rinde solo, en un minuto o así).
+ */
+export function createStateTaker(emu, ready) {
+  let row = Promise.resolve();
+  return () => {
+    const job = row.then(async () => {
+      await ready();
+      const { state } = await emu.saveState();
+      return new Uint8Array(await state.arrayBuffer());
+    });
+    row = job.catch(() => {});
+    return job;
+  };
+}
+
+export function createBlockReader(emu, takeState) {
   let at = -1; // posición del bloque en el montón
   let offset = -1; // posición dentro de la EWRAM
   const heap = () => emu.getEmscriptenModule().HEAPU8;
 
   return {
-    /** Los 36 bytes de una vez; null si aún no se ha encontrado o ya no está. */
+    /**
+     * Los 36 bytes de una vez; null si aún no se ha encontrado o ahora no está (tras A+B+Start+Select el juego
+     * borra su RAM hasta que vuelve el menú). El sitio es fijo en la ROM: no se olvida.
+     */
     read() {
-      if (at < 0) return null;
-      const block = parseBlock(heap().slice(at, at + BLOCK_SIZE));
-      if (!block) at = -1;
-      return block;
+      return at < 0 ? null : parseBlock(heap().slice(at, at + BLOCK_SIZE));
     },
     /** Posición en la EWRAM, para leer el bloque de un save state. */
     get offset() { return offset; },
     /** false mientras el bloque no exista (recién arrancado) o no se pueda decidir: se reintenta. */
     async locate() {
       at = -1;
-      const { state } = await inTurn(emu, () => emu.saveState(), 3000);
-      const mem = unwrapSaveState(new Uint8Array(await state.arrayBuffer()));
+      const mem = unwrapSaveState(await takeState());
       const ewram = mem.read(EWRAM, EWRAM_SIZE).slice();
       const found = findBlocks(ewram);
       if (found.length !== 1) return false;

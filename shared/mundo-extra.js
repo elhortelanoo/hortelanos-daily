@@ -8,9 +8,11 @@ export const PREVIEW_KEY = 'hortelano:mundo:preview';
 const ROOT = new URL('../', import.meta.url);
 
 /** ¿Se ha pedido verlo en esta pestaña? */
-export function previewOn(search = globalThis.location?.search ?? '', storage = globalThis.sessionStorage) {
+export function previewOn(search = globalThis.location?.search ?? '', given = undefined) {
   const asked = new URLSearchParams(search).get('mundo');
   try {
+    // Con el almacenamiento bloqueado, hasta nombrarlo lanza: dentro del try.
+    const storage = given ?? globalThis.sessionStorage;
     if (asked === '1') storage.setItem(PREVIEW_KEY, '1');
     else if (asked === '0') storage.removeItem(PREVIEW_KEY);
     return storage.getItem(PREVIEW_KEY) === '1';

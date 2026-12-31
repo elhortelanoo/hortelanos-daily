@@ -1435,7 +1435,8 @@ function onKey(event) {
   if (document.querySelector('.ranking-modal[open], .player-modal[open]')) return;
   // Don't steal U / arrows / Enter while editing Instagram (or any field).
   if (isTypingTarget(event.target) || isTypingTarget(document.activeElement)) return;
-  if (mundoTabActive()) return;
+  // Con la pestaña de Mundo delante, las flechas e Intro no son del selector; Esc y U sí siguen.
+  if (mundoTabActive() && !['Escape', 'u', 'U'].includes(event.key)) return;
   // Con un botón o un enlace enfocado, Intro lo pulsa; las flechas sueltan el foco y vuelven al selector.
   const control = document.activeElement?.closest('button, a[href]');
   if (control && event.key === 'Enter') return;

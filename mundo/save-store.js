@@ -11,12 +11,13 @@ const asPromise = (request) => new Promise((resolve, reject) => {
   request.onerror = () => reject(request.error);
 });
 
-export function createSaveStore(idb = globalThis.indexedDB) {
+export function createSaveStore(idb = undefined) {
   let opening = null;
   function open() {
     if (!opening) {
       opening = new Promise((resolve, reject) => {
-        const request = idb.open(DB_NAME, 1);
+        // Bloqueado, hasta nombrar indexedDB lanza: aquí dentro se convierte en un rechazo.
+        const request = (idb ?? globalThis.indexedDB).open(DB_NAME, 1);
         request.onupgradeneeded = () => request.result.createObjectStore(STORE);
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);

@@ -50,6 +50,7 @@ import { initWorldVideo } from './world-video.js';
 import { createAttempts } from '../shared/attempts.js';
 import { noticeText } from '../shared/attempt-notices.js';
 import { initFeedback, feedbackOpen } from './feedback-ui.js';
+import { initShareGame } from './share-ui.js';
 import { copyText } from './feedback.js';
 import { initTransfer, transferOpen } from './transfer-ui.js';
 import { identityHelpOpen, initIdentityHelp, openIdentityHelp } from './identity-help.js';
@@ -1607,6 +1608,7 @@ initWorldVideo(document.querySelector('.world-loop'));
 initHallOfFame({ catalog: () => (catalogReady ? games : []) });
 
 initFeedback({ version: () => desktopInfo?.launcherVersion ?? catalogVersion });
+initShareGame();
 
 initIdentityHelp();
 

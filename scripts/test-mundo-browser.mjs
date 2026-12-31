@@ -271,6 +271,79 @@ for (const lang of ['es', 'en']) {
   });
 }
 
+// La franja de Twitch, las redes y «Enséñale este juego» son del menú entero: salen con las dos pestañas.
+const SOCIAL = ['.twitch-card', '.socials-hint', '.socials', '.share-game-button', '.beta-notice'];
+const SEEN = [...SOCIAL, '.mundo-tabs', '.brand-logo-box', '.love', '.dev-credit', '.select-display', '#play-btn', '.progress-nav', '#ranking-panel', '.mundo-cover', '.lang-buttons', '#menu-help'];
+const layout = (page) => page.evaluate((selectors) => {
+  const seen = selectors.map((s) => [s, document.querySelector(s)]).filter(([, n]) => n?.checkVisibility({ visibilityProperty: true }));
+  const at = Object.fromEntries(seen.map(([s, n]) => { const r = n.getBoundingClientRect(); return [s, [r.left, r.top + scrollY, r.right, r.bottom + scrollY].map(Math.round)]; }));
+  const problems = [];
+  for (const [s, [left, , right]] of Object.entries(at)) if (left < 0 || right > document.documentElement.clientWidth) problems.push(`${s} se sale`);
+  for (const [s, n] of seen) if (n.scrollWidth > n.clientWidth + 1 && !['.socials', '#ranking-panel'].includes(s)) problems.push(`${s} con el texto cortado`);
+  const list = Object.entries(at);
+  list.forEach(([s, a], i) => list.slice(i + 1).forEach(([o, b]) => {
+    if (a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]) problems.push(`${s} pisa ${o}`);
+  }));
+  if (document.documentElement.scrollWidth > innerWidth) problems.push('la página se desplaza de lado');
+  return { at, problems, height: innerHeight };
+}, SEEN);
+for (const lang of ['es', 'en']) {
+  for (const size of ['360x640', 360, 390, 768, 1366, 1440]) {
+    await test('redes', `franja, redes y botón a ${size} en ${lang}: en las dos pestañas, sin tapar, cortar ni mover nada`, async () => {
+      const { page, ctx } = await tabsMenu({ size, lang });
+      const first = await layout(page);
+      const play = first.at['#play-btn'];
+      if (size === '360x640') console.log(`      «Jugar» del daily acaba en ${play[3]} de ${first.height} (${lang})`);
+      await page.click('#mundo-tab-1');
+      await wait(500);
+      const second = await layout(page);
+      await page.click('#mundo-tab-0');
+      await wait(500);
+      const again = await layout(page);
+      for (const [name, one] of [['Dailies', first], ['Mundo', second]]) {
+        assert.deepEqual(one.problems, [], name);
+        for (const s of SOCIAL) assert.ok(one.at[s], `${name}: falta ${s}`);
+      }
+      assert.deepEqual(again.at, first.at, 'al volver, todo en su sitio');
+      // Con una sola columna lo de debajo sube o baja con el contenido; lo de arriba no se mueve.
+      const fixed = SIZES[size][2] ? ['.mundo-tabs', '.brand-logo-box', '.lang-buttons'] : [...SOCIAL, '.mundo-tabs', '.brand-logo-box', '.love', '.dev-credit', '.lang-buttons', '#menu-help'];
+      for (const s of fixed) if (s !== '#menu-help') assert.deepEqual(second.at[s], first.at[s], `${s} se mueve`);
+      if (SIZES[size][2]) {
+        await page.click('#mundo-tab-1');
+        await page.$eval('.share-game', (n) => n.scrollIntoView({ block: 'center' }));
+        await wait(300);
+        await shot(page, `redes-${lang}-${size}`);
+      }
+      await ctx.close();
+    });
+  }
+}
+await test('intro', 'Intro con la franja o el botón enfocados no empieza a jugar, en ninguna pestaña', async () => {
+  const ways = {
+    copia: () => { delete Navigator.prototype.share; navigator.clipboard.writeText = async () => {}; },
+    'copia lenta': () => { delete Navigator.prototype.share; navigator.clipboard.writeText = () => new Promise((r) => setTimeout(r, 700)); },
+    'no copia': () => { delete Navigator.prototype.share; navigator.clipboard.writeText = async () => { throw new Error('no'); }; document.execCommand = () => false; },
+    comparte: () => { Navigator.prototype.share = () => new Promise((r) => setTimeout(r, 700)); },
+  };
+  const one = async (tab, way, init, selector) => {
+    const { page, ctx } = await tabsMenu({ init });
+    await page.click(`#mundo-tab-${tab}`);
+    await page.evaluate(() => { for (const n of document.querySelectorAll('a[target="_blank"]')) n.addEventListener('click', (e) => { e.preventDefault(); window.pulsado = (window.pulsado ?? 0) + 1; }); });
+    await page.focus(selector);
+    for (let i = 0; i < 4; i += 1) { await page.keyboard.press('Enter'); await wait(i === 1 ? 900 : 60); }
+    await wait(600);
+    const url = new URL(page.url());
+    assert.equal(url.pathname, '/shell/', `pestaña ${tab}, ${selector}, ${way}: ha ido a ${url.pathname}`);
+    if (selector === '.twitch-card') assert.equal(await page.evaluate(() => window.pulsado), 4);
+    else assert.equal(await page.evaluate(() => document.activeElement.id), 'share-game', `pestaña ${tab}, ${way}: se pierde el foco`);
+    await ctx.close();
+  };
+  for (const tab of [0, 1]) {
+    await one(tab, 'enlace', null, '.twitch-card');
+    await Promise.all(Object.entries(ways).map(([way, init]) => one(tab, way, init, '#share-game')));
+  }
+});
+
 await test('menu', 'teclado: flechas entre pestañas, las teclas de los dailies no actúan y la ayuda lo dice', async () => {
   const { page, ctx } = await tabsMenu({});
   const name = () => page.$eval('#display-name', (n) => n.textContent);

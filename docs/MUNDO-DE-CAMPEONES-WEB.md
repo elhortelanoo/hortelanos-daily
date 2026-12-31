@@ -82,7 +82,7 @@ Tomadas sin preguntar; cuando había dos caminos, el más fácil de deshacer.
 
 - `npm run test:web`, con `scripts/test-mundo.mjs` dentro.
 - `npm run test:mundo-browser` (Chrome sin ventana, de 360 a 1440, en español e inglés; necesita el pack, así que
-  no corre en la CI): las dos pestañas (tamaño, eje, teclado, vuelta desde el juego) y el pie; cambio de versión del pack; Arcade empezado con teclas y con el mando táctil; guardar, recargar y
+  no corre en la CI): las dos pestañas (tamaño, eje, teclado, vuelta desde el juego) y el pie; franja de Twitch, redes y botón de compartir en las dos (y que Intro ahí no empiece a jugar); cambio de versión del pack; Arcade empezado con teclas y con el mando táctil; guardar, recargar y
   seguir en Arcade y en Liga; dos pestañas (y el cierre de la primera); cambio de idioma con partida guardada; empezar de nuevo; pestaña oculta
   de verdad al seguir (230 s) y al empezar; fallo al cargar y al guardar; reinicio con A+B+Start+Select; almacenamiento
   bloqueado o lleno; sellos; sin conexión;

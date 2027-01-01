@@ -72,6 +72,9 @@ sigue como antes.
   a la portada y el emulador arranca de nuevo.
 - La copia del progreso lleva medallas y anunciados; un archivo sin ellos no borra los que haya.
 
+Coste medido (`npm run test:mundo-medias-browser -- coste`, Chrome sin ventana en este PC): mayor hueco entre
+fotogramas al guardar frente a sin guardar (mediana), 7/7 ms sin frenar la CPU, 15/14 ms a 4x y 26/17 ms a 6x.
+
 ### Probarlo con sellos puestos
 
 ```

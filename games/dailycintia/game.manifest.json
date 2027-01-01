@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "dailycintia",
   "name": "Daily Cintia",
-  "contentVersion": "0.1.8",
+  "contentVersion": "0.1.9",
   "modes": [
     "daily",
     "lloron"
@@ -33,7 +33,7 @@
     "family": "hol-expansion",
     "gen": 4,
     "base": "8fb02c6f",
-    "rooms": "500ba8e9d287"
+    "rooms": "bb83759d79eb"
   },
   "battle": {
     "turnCountOffset": 21,

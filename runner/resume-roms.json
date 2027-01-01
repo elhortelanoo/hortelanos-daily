@@ -32,6 +32,14 @@
     "42ce11cc9af38b0f11c4593ffe62bb40dd1360426421fc3587fb56377dec507b": {
       "juego": "Daily Cintia en",
       "choose": "0x08085b79"
+    },
+    "de86238ea10ba17440759e90508c3fea7afacb837a41f275c046474e74e32db5": {
+      "juego": "Daily Cintia es (0.1.9)",
+      "choose": "0x08085b1d"
+    },
+    "7f67418bd1e7ada8fb08e150d2ab43cebb4d646a5b700d1f81ceffd95b6afb97": {
+      "juego": "Daily Cintia en (0.1.9)",
+      "choose": "0x08085b75"
     }
   }
 }

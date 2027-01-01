@@ -1,0 +1,62 @@
+Mundo de Campeones — créditos y licencias
+=========================================
+
+Mundo de Campeones es un proyecto de fans, gratuito y no oficial. No está afiliado ni
+respaldado por Nintendo, Creatures Inc., GAME FREAK inc. ni The Pokémon Company.
+Pokémon y todo su contenido son © Nintendo, Creatures Inc. y GAME FREAK inc.
+
+Base del juego
+--------------
+- Hall of Legends, de amoi-builds:
+  https://github.com/amoi-builds/halloflegends
+- pokeemerald-expansion, de Rom Hacking Hideout (RHH) y sus colaboradores
+  (commit 8fb02c6): https://github.com/rh-hideout/pokeemerald-expansion
+  Lista completa de colaboradores:
+  https://github.com/rh-hideout/pokeemerald-expansion/blob/master/CREDITS.md
+- Las decompilaciones de pret (pokeemerald y pokefirered), sobre las que se
+  construye la expansion: https://github.com/pret
+
+Idioma
+------
+- Tablas de texto en castellano basadas en Acimut/pokefirered (rama pret_europe):
+  https://github.com/Acimut/pokefirered
+- Frases oficiales de los campeones en castellano, consultadas en Poké Corpus:
+  https://github.com/abcboy101/poke-corpus
+
+Sprites de entrenadores de Hall of Legends (vía The Spriters Resource,
+https://www.spriters-resource.com/)
+----------------------------------------------------------------------
+- Ethan (Gold): FourLeafSunny
+- Cynthia (Cintia): lichen
+- Silver: Nx-Kun, mufasakong, Dragoon
+- Dawn (Maya): Kaori
+- Barry (Israel): Gridiron, Eevee, Zhen Lin, pika, Pipian
+
+Sprites añadidos
+----------------
+- Whitney (Blanca) y Clair (Débora): Pokémon Heart & Soul, de Lil Dill y su equipo.
+  Sus artistas de sprites: Cesare_CBass, AveonTrainer, PurpleZaffre, BatimaTheBat.
+  https://github.com/PokemonHnS-Development/pokemonHnS
+- Cyrus (Helio): LiderMorti00 y Jaizu.
+  https://github.com/LiderMorti00/sinnoh-pokeemerald-expansion
+
+Salas de la Liga de Sinnoh
+--------------------------
+- LiderMorti00, adaptadas de:
+  https://github.com/LiderMorti00/sinnoh-pokeemerald-expansion
+
+Escenarios del Arcade y del Combate
+-----------------------------------
+- Torre Hojalata, Guarida Dragón y los Gimnasios de Trigal y Endrino: Pokémon Heart & Soul,
+  de Lil Dill y su equipo: https://github.com/PokemonHnS-Development/pokemonHnS
+- Columna Lanza, Pueblo Caelestis, Lago Veraz y Pueblo Hojaverde: LiderMorti00:
+  https://github.com/LiderMorti00/sinnoh-pokeemerald-expansion
+- Los demás salen de las decompilaciones de pret.
+
+Músicas
+-------
+- Músicas de Johto y Sinnoh: Pokémon Heart & Soul, de Lil Dill:
+  https://github.com/PokemonHnS-Development/pokemonHnS
+- Las demás vienen con el motor: Rojo Fuego y Esmeralda.
+
+Cada proyecto mencionado conserva su propia licencia; consulta su repositorio.

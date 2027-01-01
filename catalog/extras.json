@@ -5,7 +5,7 @@
       "name": "Mundo de Campeones",
       "packPath": "games/mundodecampeones",
       "path": "mundo/",
-      "enabled": false
+      "enabled": true
     }
   ]
 }

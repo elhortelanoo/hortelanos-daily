@@ -319,15 +319,117 @@
 }
 @media (prefers-reduced-motion: reduce) { .alb-card { transition: none; } }
 
+/* ——— Hall of Fame: la galería ——— */
+.fama-stage { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 28px; align-items: stretch; }
+.fama-left { min-width: 0; }
+.fama-frame { padding: 5px; border: 8px solid #b9822f; border-radius: 4px; background: var(--night); box-shadow: 0 0 0 4px var(--night), 0 14px 0 4px rgba(20, 6, 22, 0.7); }
+.fama-photo, .fama-thumb-scene { background: linear-gradient(rgba(10, 8, 30, 0.1), rgba(10, 8, 24, 0.55)), var(--room, linear-gradient(#3d4a7c, #203050)) center top / cover; image-rendering: pixelated; }
+.fama-photo { position: relative; display: flex; align-items: flex-end; justify-content: center; height: 400px; padding: 0 10px 46px; box-sizing: border-box; overflow: hidden; touch-action: pan-y; }
+.fama-mon { position: relative; flex: 1 1 0; display: flex; justify-content: center; align-items: flex-end; min-width: 0; max-width: 190px; height: 190px; padding: 0; border: 0; background: none; }
+.fama-mon::before { content: ""; position: absolute; bottom: -7px; left: 50%; width: 112px; height: 14px; margin-left: -56px; border-radius: 50%; background: rgba(5, 5, 20, 0.45); }
+.fama-mon[aria-pressed="true"]::before { background: var(--sun); }
+.fama-mon .hof-sprite { position: relative; flex: none; width: 160px !important; height: 160px !important; transform: translateY(calc(var(--feet, 0) * 100%)); }
+.fama-mon .hof-sprite-missing { display: grid; place-items: center; font-size: 60px; }
+.fama-noteam { align-self: center; margin: 0; padding: 12px 18px; border-radius: 8px; background: rgba(11, 14, 42, 0.8); font-size: 18px; }
+.fama-ribbon { position: absolute; top: 14px; left: 0; padding: 8px 20px 8px 14px; background: var(--pink); color: #2a0b1c; font-size: 17px; clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 50%, 100% 100%, 0 100%); }
+.fama-plate-row { display: flex; align-items: center; gap: 14px; margin-top: 26px; }
+.fama-plate-row > .hof-arrow { flex: none; }
+.fama-where { display: none; }
+.fama-plate { flex: 1; display: flex; align-items: center; gap: 18px; min-width: 0; min-height: 104px; box-sizing: border-box; padding: 8px 16px; border: 3px solid #8a5a1c; border-radius: 5px; background: linear-gradient(#f0c765, #c9923a); color: #2a1230; }
+.fama-trainer { flex: none; }
+.fama-plate-text { flex: 1; min-width: 0; }
+.fama-plate h3 { margin: 0 0 2px; font-size: 25px; font-weight: 600; line-height: 1.15; }
+.fama-plate p { margin: 0; font-size: 16px; line-height: 1.35; }
+.fama-seal { flex: none; transform: rotate(4deg); }
+.fama-seal .hof-seal, .fama-seal canvas { display: block; }
 
+.fama-detail { display: flex; flex-direction: column; box-sizing: border-box; padding: 18px 20px 20px; border: 2px solid var(--deep-line); border-radius: 10px; background: var(--deep); color: #f4f6ff; }
+.fama-show { display: grid; place-items: center; height: 196px; margin-bottom: 10px; background: radial-gradient(ellipse 60% 65% at 50% 50%, #40383a, transparent); }
+.fama-mon-text h3 { margin: 0 0 8px; font-size: 29px; font-weight: 600; line-height: 1.1; }
+.fama-mon-text p { margin: 0 0 8px; font-size: 16px; line-height: 1.3; }
+.fama-level { color: var(--deep-text); }
+.fama-up { color: #8ff0a8; }
+.fama-down { color: #f3b6a5; }
+.fama-moves { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 20px; padding: 0; list-style: none; font-size: 15px; }
+.fama-moves li { display: flex; align-items: center; min-width: 0; min-height: 38px; box-sizing: border-box; padding: 4px 10px; border-radius: 4px; background: #1d2455; line-height: 1.1; overflow-wrap: anywhere; }
+.fama-make { margin-top: auto; min-height: 48px; }
 
-/* Estadísticas: cifras y listas; el texto pequeño con la fuente normal (la pixel confunde cifras). */
+.fama-thumbs { margin-top: 20px; }
+.fama-thumbs-head { display: flex; align-items: center; justify-content: space-between; min-height: 48px; margin-bottom: 10px; }
+.fama-thumbs-head h3 { margin: 0; font-size: 24px; font-weight: 600; text-shadow: 0 3px 0 var(--night); }
+.fama-thumbs-head .hof-pager { margin: 0; }
+.fama-strip { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 14px; }
+.fama-thumb { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 0 0 8px; border: 5px solid #7d5222; border-radius: 4px; background: var(--night); color: var(--cream); font-size: 15px; line-height: 1.25; text-align: left; }
+.fama-thumb[aria-pressed="true"] { border-color: var(--sun); }
+.fama-thumb-scene { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); height: 100px; margin-bottom: 8px; overflow: hidden; }
+.fama-thumb-scene .hof-sprite { justify-self: center; width: 52px !important; height: 50px !important; object-fit: contain; }
+.fama-thumb-name { padding: 0 8px; color: var(--sun); }
+.fama-thumb-date { padding: 0 8px; }
+.fama-thumb-first { position: absolute; top: -2px; left: 4px; color: var(--pink); font-size: 22px; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+
+.fama-card { box-sizing: border-box; width: min(400px, calc(100vw - 20px)); max-height: calc(100dvh - 20px); padding: 14px; border: 2px solid var(--deep-line); border-radius: 10px; background: var(--deep); color: #f4f6ff; overflow-y: auto; }
+.fama-card::backdrop { background: rgba(11, 5, 16, 0.8); }
+.fama-card-close { display: block; margin-left: auto; width: 44px; }
+.hof-share-status { min-height: 1.2em; margin: 10px 0 0; font-size: 15px; line-height: 1.3; text-align: center; }
+.hof-share-preview { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: 8px; }
+.hof-share-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.hof-share-actions .hof-button:not(.hof-button-primary) { background: #2b3670; color: #f4f6ff; box-shadow: 0 4px 0 #141a44; }
+.hof-modal .hof-card-canvas { display: block; max-width: 100%; height: auto !important; image-rendering: auto; } /* el logo va sin pixelar; a 1/4 exacto el resto sigue nítido */
+
+@media (max-width: 1200px) {
+  .fama-stage { grid-template-columns: minmax(0, 1fr) 280px; gap: 20px; }
+  .fama-photo { height: 340px; }
+  .fama-mon .hof-sprite { width: 128px !important; height: 128px !important; }
+  .fama-mon::before { width: 88px; margin-left: -44px; }
+  .fama-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .fama-moves { font-size: 13px; }
+  .fama-moves li { padding: 4px 6px; }
+}
+@media (max-width: 760px) {
+  .hof-modal[data-view="hof"] .hof-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .fama-stage { display: contents; }
+  .hof-modal[data-view="hof"] .hof-list { display: flex; flex-direction: column; }
+  .fama-frame { padding: 3px; border-width: 6px; }
+  /* Tres arriba y tres abajo. */
+  .fama-photo { flex-wrap: wrap; align-content: flex-end; height: 264px; padding: 0 2px 20px; }
+  .fama-mon { flex: 0 0 33.3%; height: 118px; }
+  .fama-mon .hof-sprite { width: 112px !important; height: 112px !important; }
+  .fama-ribbon { top: 8px; padding: 5px 16px 5px 10px; font-size: 14px; }
+  .fama-plate-row { display: grid; grid-template-columns: 52px 1fr 52px; gap: 8px; margin-top: 16px; }
+  .fama-plate { grid-column: 1 / -1; grid-row: 1; gap: 10px; min-height: 84px; padding: 6px 10px; }
+  .fama-plate h3 { font-size: 20px; }
+  .fama-plate p { font-size: 14px; }
+  .fama-trainer { width: 64px; height: 64px; }
+  .fama-seal canvas { width: 54px !important; height: 54px !important; }
+  .fama-where { display: block; align-self: center; font-size: 16px; text-align: center; }
+  .fama-thumbs { margin-top: 10px; }
+  .fama-thumbs-head { margin-bottom: 4px; }
+  .fama-thumbs-head h3 { font-size: 20px; }
+  .fama-strip { display: flex; gap: 10px; }
+  .fama-thumb { width: 138px; }
+  /* La ficha, siempre a la vista abajo. */
+  .fama-detail { order: 9; position: sticky; bottom: calc(-1 * max(16px, env(safe-area-inset-bottom))); z-index: 3; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: start; margin: 12px -10px 0; padding: 10px 12px max(12px, env(safe-area-inset-bottom)); border: 0; border-top: 4px solid var(--sun); border-radius: 0; }
+  .fama-mon-info { display: contents; }
+  .fama-show { display: none; }
+  .fama-mon-text { grid-column: 1; grid-row: 1; }
+  .fama-mon-text h3 { margin: 0 0 2px; font-size: 21px; }
+  .fama-mon-text p { margin: 0; font-size: 14px; }
+  .fama-make { grid-column: 2; grid-row: 1; max-width: 120px; margin: 0; padding: 6px 12px; line-height: 1.1; }
+  .fama-moves { grid-column: 1 / -1; gap: 6px; margin: 4px 0 0; font-size: 14px; }
+  .fama-moves li { min-height: 30px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fama-photo::after { content: ""; position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; animation: fama-flash 0.35s ease-out; }
+  @keyframes fama-flash { 0% { opacity: 0.75; } }
+  .fama-mon[aria-pressed="true"] .hof-sprite { animation: fama-hop 0.4s; }
+  @keyframes fama-hop { 40% { margin-bottom: 16px; } }
+}
+
 .hof-pstats-block {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-
 .hof-pstats-title,
 .hof-pstats-sub,
 .hof-pstats-empty {
@@ -337,32 +439,26 @@
   background: var(--hof-ink);
   box-shadow: 0 0 0 2px var(--hof-dark);
 }
-
 .hof-pstats-title {
   font: 700 14px/1.2 var(--font);
   letter-spacing: 0.04em;
   color: var(--hof-yellow);
 }
-
 .hof-pstats-sub {
   font: 700 12px/1.3 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
-
 .hof-pstats-empty {
   font: 400 14px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
-
 .hof-pstats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 8px;
 }
-
 .hof-pstats .hof-stat-value,
 .hof-pstats .hof-stat-label {
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
-
 .hof-pstats-mons {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
@@ -371,7 +467,6 @@
   padding: 0;
   list-style: none;
 }
-
 .hof-pstats-mon {
   display: flex;
   flex-direction: column;
@@ -384,226 +479,6 @@
   background: var(--hof-paper);
   box-shadow: 0 0 0 2px var(--hof-dark), inset 0 0 0 1px var(--hof-light);
 }
-
 .hof-pstats-count {
   color: var(--hof-blue);
 }
-
-/* Las cuatro vistas en el móvil vertical: dos y dos. */
-
-/* Pokédex de todos: pestañas «Tú» / «Todos» y el panel verde de la maqueta */
-
-/* Rejilla de sellos de la vista Logros */
-
- /* sin reescalar: el contenedor lo recorta */
-
-.hof-body-room {
-  /* sala del Hall of Fame del juego, ×4, sin suavizado; los paneles van encima, sólidos */
-  background-color: var(--hof-bg);
-  background-repeat: no-repeat;
-  background-position: center top;
-  image-rendering: pixelated;
-}
-
-.hof-body-room .hof-detail-bar {
-  padding: 6px 8px;
-  background: var(--hof-ink);
-  box-shadow: 0 0 0 2px var(--hof-dark);
-}
-
-.hof-trainer {
-  width: 64px;
-  height: 64px;
-  image-rendering: pixelated;
-}
-
-.hof-entry {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  width: 100%;
-  padding: 10px 12px;
-  text-align: left;
-  font-family: var(--font);
-  color: var(--hof-text);
-  background: var(--hof-paper);
-  border: 0;
-  box-shadow:
-    0 0 0 2px var(--hof-light),
-    0 0 0 4px var(--hof-dark),
-    0 0 0 6px var(--hof-ink);
-  margin: 6px;
-  width: calc(100% - 12px);
-  cursor: pointer;
-}
-
-.hof-entry:hover,
-.hof-entry:focus-visible {
-  outline: none;
-  box-shadow:
-    0 0 0 2px var(--hof-light),
-    0 0 0 4px var(--hof-yellow),
-    0 0 0 6px var(--hof-ink);
-}
-
-.hof-entry-head,
-.hof-detail-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
-.hof-seal {
-  margin-left: auto;
-  line-height: 0;
-}
-
-.hof-seal-canvas {
-  display: block;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
-}
-
-.hof-entry-date {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--hof-text);
-  text-shadow: 1px 1px 0 var(--hof-shadow);
-}
-
-.hof-detail-title .hof-entry-date {
-  color: var(--hof-light);
-  text-shadow: 1px 1px 0 var(--hof-ink);
-}
-
-.hof-badge {
-  font-size: 12px;
-  font-weight: 700;
-  padding: 3px 6px;
-  color: var(--hof-yellow);
-  background: var(--hof-blue);
-  box-shadow: 0 0 0 2px var(--hof-blue-dark);
-}
-
-.hof-entry-team {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.hof-sprite {
-  display: block;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
-}
-
-.hof-sprite-missing {
-  width: 64px;
-  height: 64px;
-  display: grid;
-  place-items: center;
-  font-size: 24px;
-  color: var(--hof-shadow);
-}
-
-.hof-entry .hof-empty {
-  color: var(--hof-text);
-}
-
-.hof-detail-bar {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-bottom: 14px;
-}
-
-.hof-team {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 16px;
-  padding: 6px;
-}
-
-.hof-mon {
-  display: flex;
-  gap: 10px;
-  padding: 10px;
-  background: var(--hof-paper);
-  box-shadow:
-    0 0 0 2px var(--hof-light),
-    0 0 0 4px var(--hof-dark),
-    0 0 0 6px var(--hof-ink);
-}
-
-.hof-mon-info {
-  min-width: 0;
-}
-
-.hof-mon-name {
-  margin: 0 0 2px;
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--hof-text);
-  text-shadow: 1px 1px 0 var(--hof-shadow);
-}
-
-.hof-mon-level,
-.hof-mon-item {
-  margin: 0 0 2px;
-  font-size: 13px;
-  color: var(--hof-dark);
-}
-
-.hof-mon-moves {
-  margin: 4px 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: 13px;
-  line-height: 1.35;
-  color: var(--hof-text);
-}
-
-.hof-mon-moves li::before {
-  content: '▸ ';
-  color: var(--hof-blue);
-}
-
-.hof-share {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  margin-top: 18px;
-}
-
-.hof-share-status {
-  margin: 0;
-  min-height: 1em;
-  font-size: 13px;
-  color: var(--hof-light);
-}
-
-.hof-share-preview {
-  align-self: stretch;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-}
-
-.hof-share-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
-}
-
-.hof-card-canvas {
-  max-width: 100%;
-  height: auto !important; /* en móviles estrechos encoge sin deformarse */
-  display: block;
-  image-rendering: auto; /* el logo va sin pixelar; a 1/4 exacto el resto sigue nítido */
-  box-shadow: 0 0 0 2px var(--hof-ink);
-}
-

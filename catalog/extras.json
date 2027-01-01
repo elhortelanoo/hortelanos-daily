@@ -1,0 +1,11 @@
+{
+  "extras": [
+    {
+      "id": "mundodecampeones",
+      "name": "Mundo de Campeones",
+      "packPath": "games/mundodecampeones",
+      "path": "mundo/",
+      "enabled": true
+    }
+  ]
+}

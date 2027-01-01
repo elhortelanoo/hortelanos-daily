@@ -1,0 +1,127 @@
+/* La pestaña «Mundo de Campeones» del menú (shell/mundo-entry.js y mundo-tab.js): solo se carga si se enseña. */
+
+/* ——— Las dos pestañas ——— */
+.mundo-tabs { display: flex; gap: 8px; box-sizing: border-box; }
+.mundo-tab {
+  position: relative;
+  min-height: 52px;
+  padding: 2px 6px 8px;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: #fff8e7;
+  background: var(--panel-solid);
+  border: 2px solid #3d7a59;
+  border-radius: 10px;
+  cursor: pointer;
+}
+/* La activa: rellena y con una barra debajo del nombre, que se ve también sin color. */
+.mundo-tab[aria-selected="true"] { color: #06140e; background: var(--green); border-color: #fff8e7; }
+.mundo-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 4px;
+  height: 4px;
+  border-radius: 2px;
+  background: #06140e;
+}
+.mundo-tab:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+
+/* Con ratón, en la franja de arriba: encima de la columna central (la coloca mundo-entry.js). */
+.lang-anchor.has-mundo-tabs { position: relative; }
+.lang-anchor .mundo-tabs { position: absolute; top: 0; left: 50%; transform: translateX(-50%); z-index: 4; width: 440px; }
+.lang-anchor .mundo-tab { flex: 1 1 0; }
+/* Con ratón suben al margen de arriba: no bajan el menú ni un píxel. */
+@media (pointer: fine) and (min-width: 861px), (pointer: none) and (min-width: 861px) {
+  .lang-anchor .mundo-tabs { top: -4px; }
+}
+/* Ventana estrecha de ordenador: debajo del idioma, a lo ancho. */
+@media (pointer: fine) and (max-width: 860px), (pointer: none) and (max-width: 860px) {
+  .lang-anchor .mundo-tabs { position: static; transform: none; width: min(100%, 520px); margin: 8px auto 12px; }
+}
+
+/* Táctil (style.css lo pone en una columna): su propia fila, bajo el logo y el idioma, mitad y mitad. La frase se quita para que el daily baje poco. */
+@media (pointer: coarse) {
+  .menu-layout > .mundo-tabs { order: 1; width: 100%; }
+  .menu-layout > .mundo-cover { margin-top: 4px; }
+  .menu-layout > .mundo-tabs .mundo-tab { flex: 1 1 0; min-width: 0; }
+  .menu-layout.has-mundo-tabs .tagline { display: none; }
+  .menu-layout.has-mundo-tabs .tagline-slot:not(.has-marcador) { display: none; }
+  .menu-layout.has-mundo-tabs .tagline-slot.has-marcador { height: 24px; flex: none; }
+}
+
+/* ——— Con su pestaña delante, nada de los dailies ——— */
+.menu-layout.is-mundo > .select-stage,
+.menu-layout.is-mundo > .rank-stage,
+.mundo-open .dailies-only { display: none; }
+.menu-layout.is-mundo .display-tech,
+.menu-layout.is-mundo ~ .menu-status { visibility: hidden; }
+
+/* Con columnas, las de los dailies siguen ocupando su sitio, sin verse: así ni las pestañas, ni la marca, ni el
+   eje de en medio se mueven al cambiar. El panel va en la columna central, la del daily. */
+@media (pointer: fine) and (min-width: 861px), (pointer: none) and (min-width: 861px) {
+  .menu-layout.is-mundo > .select-stage { display: flex; visibility: hidden; grid-area: 1 / 2; }
+  .menu-layout.is-mundo > .rank-stage { display: flex; visibility: hidden; }
+  .menu-layout.is-mundo > .menu-head { grid-area: 1 / 1; }
+  /* El margen de abajo, negativo: que el panel no haga más alta la fila y no baje ni suba la marca. */
+  .menu-layout > .mundo-cover { grid-area: 1 / 2; width: 0; min-width: 100%; margin: 30px 0 -134px; }
+}
+/* Con tres columnas, la de la derecha va a la altura de la primera fila; con dos, debajo y ya no hace falta. */
+@media (pointer: fine) and (min-width: 981px), (pointer: none) and (min-width: 981px) {
+  .menu-layout.is-mundo > .rank-stage { grid-row: 1; grid-column: 3; }
+}
+@media (pointer: fine) and (min-width: 861px) and (max-width: 980px), (pointer: none) and (min-width: 861px) and (max-width: 980px) {
+  .menu-layout.is-mundo > .rank-stage { height: 0; overflow: hidden; }
+}
+
+/* ——— Su contenido ——— */
+.mundo-cover[hidden] { display: none; }
+.mundo-cover {
+  align-self: start;
+  justify-self: center;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 560px;
+  padding: 14px;
+  color: #fff8e7;
+  text-shadow: 0 1px 2px #000;
+  background: linear-gradient(rgba(6, 14, 30, 0.82), rgba(6, 14, 30, 0.94)), url("../mundo/img/mapa.png") center top / cover;
+  border: 2px solid var(--gold);
+  border-radius: 12px;
+}
+.mundo-cover-name { margin: 0; font-size: 22px; text-align: center; }
+.mundo-cover-lema { margin: 0; font-size: 13px; text-align: center; }
+.mundo-section { display: flex; flex-direction: column; gap: 8px; }
+.mundo-cover-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.mundo-cover-head h3 { margin: 0; font-size: 14px; }
+.mundo-cover-count { flex: none; font-size: 13px; font-weight: 700; color: var(--amber); }
+.mundo-modes { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.mundo-mode { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: rgba(0, 0, 0, 0.4); border-radius: 8px; }
+.mundo-mode strong { font-size: 14px; color: var(--amber); }
+.mundo-mode span { font-size: 12px; }
+.mundo-enter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  text-shadow: none;
+  color: #06140e;
+  background: var(--green);
+  border-radius: 10px;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45);
+}
+.mundo-enter:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+.mundo-cover-note { margin: 0; font-size: 11px; }
+
+@media (max-width: 860px), (pointer: coarse) {
+  .mundo-cover { grid-column: auto; order: 2; }
+}

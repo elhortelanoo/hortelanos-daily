@@ -47,7 +47,7 @@ async function test(name, fn) {
 }
 
 const gamesDir = new URL('../games/', import.meta.url);
-const manifests = readdirSync(gamesDir, { withFileTypes: true })
+const manifests = readdirSync(gamesDir, { withFileTypes: true }).filter((d) => d.name !== 'mundodecampeones')
   .filter((d) => d.isDirectory())
   .map((d) => JSON.parse(readFileSync(new URL(`${d.name}/game.manifest.json`, gamesDir), 'utf8')))
   .map((m) => (m.protocolId === 'dailymax-conf-v1+status-v1'

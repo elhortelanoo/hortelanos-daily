@@ -29,7 +29,7 @@ async function test(name, fn) {
 
 const { MIXED_GAMES, newPack, oldPack } = await import('./lib-mixed-roms.mjs');
 const gamesDir = new URL('../games/', import.meta.url);
-const manifests = Object.fromEntries(readdirSync(gamesDir, { withFileTypes: true })
+const manifests = Object.fromEntries(readdirSync(gamesDir, { withFileTypes: true }).filter((d) => d.name !== 'mundodecampeones')
   .filter((d) => d.isDirectory())
   .map((d) => [d.name, JSON.parse(readFileSync(new URL(`${d.name}/game.manifest.json`, gamesDir), 'utf8'))]));
 

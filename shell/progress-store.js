@@ -13,6 +13,7 @@
 import { HistoryError, emptyHistory, historyKeyFor, mergeHistory, normalizeHistory } from '../runner/history.js';
 import { pickRicherStats } from '../runner/daily.js';
 import { normalizeStats } from '../runner/progress-transfer.js';
+import { loadStamps, saveStamps } from '../shared/mundo-sellos.js';
 
 export const BACKUP_KEY = 'hortelano:progress:backup';
 const BACKUP_FORMAT = 'hortelanos-daily-progress-backup';
@@ -173,6 +174,7 @@ export function createProgressStore({ storage = globalThis.localStorage, disk = 
         before: { stats: g.stats.before, history: g.history.before },
         written: { stats: normalizeStats(g.stats.after ?? {}), history: g.history.after },
       }])),
+      ...(plan.mundo?.changed ? { mundo: { before: loadStamps(storage), written: plan.mundo.after } } : {}),
     };
     try {
       await saveBackup(backup);
@@ -189,6 +191,10 @@ export function createProgressStore({ storage = globalThis.localStorage, disk = 
         const error = await writeGame(byId.get(g.id), { stats: g.stats.after, history: g.history.after });
         applied.push(g.id);
         if (error) diskErrors.push({ id: g.id, error });
+      }
+      // Los sellos, al final y solo en localStorage: si fallan, se deshace lo de arriba.
+      if (plan.mundo?.changed && !saveStamps(plan.mundo.after, storage)) {
+        throw new Error('No se han podido guardar los sellos.'); // i18n-ok: interno
       }
     } catch (err) {
       // Falló una escritura a mitad (p. ej. localStorage lleno): se deja todo como estaba,
@@ -228,6 +234,10 @@ export function createProgressStore({ storage = globalThis.localStorage, disk = 
       const historyOk = same(historyNow, entry.written.history) || same(historyNow, entry.before.history ?? emptyHistory(id));
       if (!statsOk || !historyOk) changed.push(id);
     }
+    if (backup.mundo) {
+      const now = loadStamps(storage);
+      if (!same(now, backup.mundo.written) && !same(now, backup.mundo.before)) changed.push('mundo');
+    }
     return { ok: changed.length === 0, backup, changed };
   }
 
@@ -241,6 +251,7 @@ export function createProgressStore({ storage = globalThis.localStorage, disk = 
       const error = await writeGame(byId.get(id), entry.before);
       if (error) diskErrors.push({ id, error });
     }
+    if (check.backup.mundo) saveStamps(check.backup.mundo.before, storage);
     // Si el disco no se pudo escribir, lo importado sigue allí y volvería al unir las copias
     // en el siguiente arranque: la copia se queda para poder repetir el deshacer.
     if (diskErrors.length) return { ok: false, incomplete: true, changed: [], diskErrors };

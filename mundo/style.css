@@ -1,0 +1,56 @@
+/* Lo propio de la pantalla de «Mundo de Campeones»: el resto es el de los dailies (runner/style.css). */
+.mundo-portada { margin: 0; max-width: 34ch; font-size: max(13px, 3.9cqh); line-height: 1.35; color: #c6cdf0; }
+.mundo-nombre { margin: 0; font: 700 max(22px, 8cqh)/1.1 var(--font-pixel); color: var(--gold); text-shadow: 0 3px 0 #000; }
+.mundo-note { margin: 0; max-width: 40ch; font-size: 14px; line-height: 1.35; color: var(--gold); }
+.mundo-note:empty { display: none; }
+.resume .resume-text { max-width: 30ch; }
+
+/* El álbum, bajo la pantalla. */
+.mundo-sellos { padding: 14px 12px 16px; }
+.mundo-sellos .mundo-album { max-width: 560px; margin-inline: auto; }
+.mundo-sellos-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 10px; }
+.mundo-sellos-head h2 { margin: 0; font: 600 20px/1.2 var(--font-pixel); }
+.mundo-sellos-head p { margin: 0; font: 600 18px/1.2 var(--font-pixel); color: var(--gold); }
+.mundo-sellos-nota { margin: 12px 0 0; font-size: 13px; line-height: 1.35; color: var(--muted); }
+.app:is([data-state="loading"], [data-state="playing"]) .mundo-sellos { display: none; }
+
+/* El aviso de guardado, sobre el juego, sin pararlo. */
+.mundo-toast {
+  position: absolute;
+  z-index: 2;
+  right: 8px;
+  bottom: 8px;
+  margin: 0;
+  padding: 4px 10px;
+  font: 600 max(11px, 3.4cqh)/1.2 var(--font-pixel);
+  color: var(--text);
+  background: rgba(7, 8, 24, 0.84);
+  border: 2px solid var(--line-strong);
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+@media (pointer: coarse) and (orientation: portrait) {
+  .title { font-size: 34px; white-space: normal; }
+  .mundo-nombre { display: none; }
+  .mundo-portada { font-size: 14px; margin-inline: auto; }
+  .mundo-sellos { margin-top: 24px; padding: 0; }
+}
+
+@media (pointer: coarse) and (orientation: landscape) {
+  .mundo-portada { display: none; }
+}
+
+@media (min-width: 1100px) {
+  /* Aquí el nombre va en las líneas que quepan, no una palabra por línea como «Daily …». */
+  .title { font-size: 68px; word-spacing: normal; }
+}
+
+/* El pie: el aviso a la izquierda y los créditos a la derecha; en el móvil, uno debajo del otro. */
+.mundo-footer { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px 40px; }
+.mundo-footer > p { margin: 0; max-width: 60ch; }
+.mundo-footer-credits { flex: none; text-align: right; }
+@media (max-width: 860px), (pointer: coarse) and (orientation: portrait) {
+  .mundo-footer { flex-direction: column; }
+  .mundo-footer-credits { flex: initial; text-align: left; }
+}

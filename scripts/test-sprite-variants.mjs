@@ -30,7 +30,7 @@ const exists = (path) => existsSync(new URL(path, runner));
 
 // Lectores de los cuatro dailies. Steven y Cintia están en awaiting-content-pack en el repo:
 // se les añade el bloque de archivo como en los otros tests.
-const games = readdirSync(new URL('../games/', import.meta.url), { withFileTypes: true })
+const games = readdirSync(new URL('../games/', import.meta.url), { withFileTypes: true }).filter((d) => d.name !== 'mundodecampeones')
   .filter((d) => d.isDirectory())
   .map((d) => JSON.parse(readFileSync(new URL(`../games/${d.name}/game.manifest.json`, import.meta.url), 'utf8')))
   .map((m) => (teamReaderFor(m) ? m : { ...m, archive: { format: 'steven-expansion-v1', symbols: 'archive/symbols.json' } }));

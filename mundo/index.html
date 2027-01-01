@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070818">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Hortelano Daily">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+  <link rel="icon" href="../shell/assets/pokeball.svg" type="image/svg+xml">
+  <title data-i18n="mundo.titulo">Mundo de Campeones · Hortelano's Daily</title>
+  <meta name="color-scheme" content="dark">
+  <link rel="preload" href="../runner/vendor/pixelify-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../runner/vendor/jersey10-numeros.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../shared/lang-switch.css">
+  <link rel="stylesheet" href="../runner/style.css">
+  <link rel="stylesheet" href="../shared/mundo-album.css">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <div class="camp" id="camp" aria-hidden="true"><canvas id="camp-canvas"></canvas></div>
+  <main class="app" data-state="boot">
+    <header class="masthead">
+      <div id="lang-switch"></div>
+      <p class="back"><a id="back-menu" href="../shell/?from=game&amp;tab=mundo" data-i18n="runner.backMenu">← Menú</a></p>
+      <div class="heading">
+        <h1 class="title" data-i18n="mundo.nombre">Mundo de Campeones</h1>
+        <p class="today" data-i18n="mundo.lema">16 campeones. Combate, Liga y Arcade.</p>
+      </div>
+    </header>
+
+    <div class="slow-note" id="slow-note" role="status" hidden>
+      <p data-i18n="runner.slowNote">¿Va lento? Quita el ahorro de batería y abre esta página en Chrome o Safari</p>
+      <button class="slow-note-close" id="slow-note-close" type="button" aria-label="Cerrar aviso" data-i18n-attr="aria-label:runner.closeNotice">✕</button>
+    </div>
+
+    <section class="console" id="console" aria-label="Juego" data-i18n-attr="aria-label:runner.gameRegion">
+      <div class="float-notes">
+        <div class="slow-note speed-note" id="speed-note" role="status" hidden>
+          <p data-i18n="runner.speedNote">Este dispositivo no llega a x2: sigues a velocidad normal</p>
+          <button class="slow-note-close" id="speed-note-close" type="button" aria-label="Cerrar aviso" data-i18n-attr="aria-label:runner.closeNotice">✕</button>
+        </div>
+        <div class="slow-note speed-note" id="save-note" role="status" hidden>
+          <p id="save-note-text"></p>
+          <button class="slow-note-close" id="save-note-close" type="button" aria-label="Cerrar aviso" data-i18n-attr="aria-label:runner.closeNotice">✕</button>
+        </div>
+      </div>
+
+      <div class="stage">
+        <div class="frame" id="frame">
+          <div class="toolbar" role="group" aria-label="Controles de pantalla" data-i18n-attr="aria-label:runner.screenControls">
+            <a class="icon-button game-back" id="back-game" href="../shell/?from=game&amp;tab=mundo" aria-label="Volver al menú" data-i18n-attr="aria-label:runner.backToMenu">←</a>
+            <div class="sound-control">
+              <button class="icon-button" id="sound" type="button" aria-label="Volumen" data-i18n-attr="aria-label:runner.volume" aria-expanded="false" aria-controls="volume-panel" disabled>
+                <svg class="icon icon-sound-on" viewBox="0 0 12 12" aria-hidden="true" shape-rendering="crispEdges">
+                  <path d="M1 4h2v4H1zM3 3h1v6H3zM4 2h1v8H4zM5 1h1v10H5z"/><path class="sound-waves" d="M7 4h1v4H7zM9 2h1v8H9z"/>
+                </svg>
+                <svg class="icon icon-sound-off" viewBox="0 0 12 12" aria-hidden="true" shape-rendering="crispEdges" hidden>
+                  <path d="M1 4h2v4H1zM3 3h1v6H3zM4 2h1v8H4zM5 1h1v10H5z"/><path class="sound-cross" d="M7 4h1v1H7zM8 5h1v1H8zM9 6h1v1H9zM10 7h1v1h-1zM10 4h1v1h-1zM9 5h1v1H9zM8 6h1v1H8zM7 7h1v1H7z"/>
+                </svg>
+              </button>
+              <div class="volume-panel" id="volume-panel">
+                <label class="volume-label" for="volume">
+                  <span class="volume-name" data-i18n="runner.volume">Volumen</span>
+                  <input class="volume-slider" id="volume" type="range" min="0" max="100" step="1" value="25">
+                </label>
+                <output class="volume-value" id="volume-value" for="volume">25</output>
+              </div>
+            </div>
+            <button class="icon-button speed-button" id="speed" type="button" aria-label="Velocidad doble" aria-pressed="false" title="Velocidad doble" data-i18n-attr="aria-label:runner.doubleSpeed;title:runner.doubleSpeed">x1</button>
+            <button class="icon-button" id="fullscreen" type="button" aria-label="Pantalla completa" data-i18n-attr="aria-label:runner.fullscreen" disabled>
+              <svg class="icon icon-fs-enter" viewBox="0 0 9 9" aria-hidden="true" shape-rendering="crispEdges">
+                <path d="M0 0h3v1H1v2H0zM6 0h3v3H8V1H6zM0 6h1v2h2v1H0zM8 6h1v3H6V8h2z"/>
+              </svg>
+              <svg class="icon icon-fs-exit" viewBox="0 0 9 9" aria-hidden="true" shape-rendering="crispEdges" hidden>
+                <path d="M2 0h1v3H0V2h2zM6 0h1v2h2v1H6zM0 6h3v3H2V7H0zM6 6h3v1H7v2H6z"/>
+              </svg>
+              <span class="fs-label" id="fs-label" data-i18n="runner.fullscreen">Pantalla completa</span>
+            </button>
+          </div>
+
+          <div class="bezel">
+            <div class="screen" id="screen">
+              <div class="card card-title">
+                <p class="mundo-nombre" data-i18n="mundo.nombre">Mundo de Campeones</p>
+                <p class="mundo-portada" data-i18n="mundo.portada">Sin intento diario ni ranking: juega cuanto quieras.</p>
+                <button class="button button-play" id="play" type="button" data-i18n="mundo.jugar">Jugar</button>
+                <div class="resume" id="resume" data-step="ask" hidden>
+                  <p class="resume-text" id="resume-text"></p>
+                  <div class="resume-actions" data-for="ask">
+                    <button class="button button-play resume-main" id="resume-go" type="button" data-i18n="mundo.seguirBoton">Seguir</button>
+                    <button class="button button-quiet" id="resume-new" type="button" data-i18n="mundo.empezarDeNuevo">Empezar de nuevo</button>
+                  </div>
+                </div>
+                <p class="mundo-note" id="title-note" role="status"></p>
+                <p class="download-note" id="download-note" hidden></p>
+              </div>
+              <div class="card card-loading" role="status" aria-live="polite">
+                <svg class="loading-arrows" viewBox="0 0 720 480" preserveAspectRatio="none" aria-hidden="true">
+                  <path fill="#2f9bff" d="M170 0h95l95 92 95-92h95L360 178z"/><path fill="#7af3ff" d="M250 0h-12l122 118L482 0h-12L360 92z"/>
+                  <path fill="#2f9bff" d="M170 480h95l95-92 95 92h95L360 302z"/><path fill="#7af3ff" d="M250 480h-12l122-118 122 118h-12L360 388z"/>
+                </svg>
+                <p class="loading-title"><span class="loading-top" data-i18n="runner.loadingTop">CARGANDO</span> <span class="loading-bottom" data-i18n="runner.loadingBottom">PARTIDA</span></p>
+                <p class="visually-hidden" id="loading-text" data-i18n="runner.loadingDownload">Descargando el juego</p>
+                <p class="loading-detail" id="loading-detail"></p>
+                <div class="meter"><div class="meter-fill" id="meter"></div></div>
+              </div>
+              <div class="card card-error" role="alert">
+                <p class="card-heading" id="error-heading" data-i18n="runner.startFailed">No se ha podido iniciar el juego</p>
+                <p class="card-note" id="error-text"></p>
+                <button class="button button-play" id="retry" type="button" data-i18n="runner.retry">Reintentar</button>
+              </div>
+              <p class="mundo-toast" id="toast" role="status" hidden></p>
+            </div>
+          </div>
+
+          <section class="mundo-sellos" id="sellos" aria-labelledby="sellos-title">
+            <div class="mundo-sellos-head">
+              <h2 id="sellos-title" data-i18n="mundo.album">Sellos de campeón</h2>
+              <p id="sellos-count"></p>
+            </div>
+            <div id="sellos-grid"></div>
+            <p class="mundo-sellos-nota" data-i18n="mundo.albumNota">Gana el Arcade para conseguir el sello de tu campeón: dorado sin continuar, plateado con «continuar».</p>
+          </section>
+        </div>
+
+        <aside class="guide" aria-label="Teclado" data-i18n-attr="aria-label:runner.keyboard">
+          <h2 class="guide-heading" data-i18n="runner.keyboard">Teclado</h2>
+          <dl class="keys">
+            <div><dt><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd></dt><dd data-i18n="runner.keyMove">Mover</dd></div>
+            <div><dt><kbd>X</kbd></dt><dd data-i18n="runner.keyA">A · confirmar</dd></div>
+            <div><dt><kbd>Z</kbd></dt><dd data-i18n="runner.keyB">B · cancelar</dd></div>
+            <div><dt><kbd>Enter</kbd></dt><dd data-i18n="runner.keyStart">Inicio</dd></div>
+            <div><dt><kbd>⇧</kbd></dt><dd data-i18n="runner.keySelect">Seleccionar</dd></div>
+          </dl>
+        </aside>
+      </div>
+
+      <canvas class="pad-scene" id="pad-scene" aria-hidden="true"></canvas>
+      <div class="pad" aria-label="Controles táctiles" data-i18n-attr="aria-label:runner.touchControls">
+        <div class="dpad" aria-label="Cruceta de dirección" data-i18n-attr="aria-label:runner.dpad" role="group">
+          <span class="dpad-arm dpad-up"></span>
+          <span class="dpad-arm dpad-left"></span>
+          <span class="dpad-arm dpad-center"></span>
+          <span class="dpad-arm dpad-right"></span>
+          <span class="dpad-arm dpad-down"></span>
+        </div>
+        <div class="face">
+          <button class="pad-button pad-b" type="button" data-button="b">B</button>
+          <button class="pad-button pad-a" type="button" data-button="a">A</button>
+        </div>
+        <div class="meta">
+          <button class="pad-pill" type="button" data-button="select" aria-label="Seleccionar" data-i18n-attr="aria-label:runner.keySelect">SELECT</button>
+          <button class="pad-pill" type="button" data-button="start" aria-label="Inicio" data-i18n-attr="aria-label:runner.keyStart">START</button>
+        </div>
+      </div>
+    </section>
+
+    <dialog class="exit-dialog" id="exit-dialog" aria-labelledby="exit-dialog-text">
+      <p class="exit-dialog-text" id="exit-dialog-text"></p>
+      <div class="exit-dialog-actions">
+        <button class="exit-dialog-button exit-dialog-stay" id="exit-stay" type="button" autofocus data-i18n="mundo.salirSeguir">Seguir jugando</button>
+        <button class="exit-dialog-button" id="exit-leave" type="button" data-i18n="mundo.salir">Salir</button>
+      </div>
+    </dialog>
+
+    <dialog class="exit-dialog" id="lang-dialog" aria-labelledby="lang-dialog-text">
+      <p class="exit-dialog-text" id="lang-dialog-text"></p>
+      <div class="exit-dialog-actions">
+        <button class="exit-dialog-button exit-dialog-stay" id="lang-keep" type="button" autofocus></button>
+        <button class="exit-dialog-button" id="lang-drop" type="button"></button>
+      </div>
+    </dialog>
+
+    <footer class="footer mundo-footer">
+      <p data-i18n="runner.footer">Hortelano's Daily agrupa proyectos fan no oficiales. No afiliado a Nintendo, Creatures, GAME FREAK ni The Pokémon Company.</p>
+      <div class="mundo-footer-credits">
+        <p data-i18n="mundo.basadoEn">Basado en Hall of Legends, de amoi-builds.</p>
+        <p><a id="licenses" href="../games/mundodecampeones/licenses.txt" data-i18n="runner.licenses">Licencias</a></p>
+      </div>
+    </footer>
+  </main>
+</body>
+</html>

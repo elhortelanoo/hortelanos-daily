@@ -57,6 +57,7 @@ import { identityHelpOpen, initIdentityHelp, openIdentityHelp } from './identity
 import { applyI18n, formatDate, lang, t, tData } from '../shared/i18n.js';
 import { mountLangSwitch } from '../shared/lang-switch.js';
 import { someWithoutLocale } from '../runner/pack-v2.js';
+import { initMundoEntry, mundoKey, mundoTabActive } from './mundo-entry.js';
 
 window.__hortelanoShellReady = true;
 
@@ -1435,6 +1436,8 @@ function onKey(event) {
   if (document.querySelector('.ranking-modal[open], .player-modal[open]')) return;
   // Don't steal U / arrows / Enter while editing Instagram (or any field).
   if (isTypingTarget(event.target) || isTypingTarget(document.activeElement)) return;
+  // Con la pestaña de Mundo delante no actúan las teclas de los dailies; Esc (intro) sí sigue.
+  if (mundoTabActive() && event.key !== 'Escape') { mundoKey(event); return; }
   // Con un botón o un enlace enfocado, Intro lo pulsa; las flechas sueltan el foco y vuelven al selector.
   const control = document.activeElement?.closest('button, a[href]');
   if (control && event.key === 'Enter') return;
@@ -1576,6 +1579,7 @@ if (changelogModal) {
 }
 
 window.addEventListener('keydown', onKey);
+void initMundoEntry().catch((err) => console.error(err));
 
 initPlayerIg();
 

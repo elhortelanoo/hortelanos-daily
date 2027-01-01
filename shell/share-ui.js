@@ -27,9 +27,11 @@ export function initShareGame() {
   button.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
   });
+  // Mientras tanto no se desactiva: perdería el foco y el siguiente Enter empezaría a jugar.
+  let busy = false;
   button.addEventListener('click', async () => {
-    if (button.disabled) return;
-    button.disabled = true;
+    if (busy) return;
+    busy = true;
     status.textContent = '';
     try {
       if (typeof navigator.share === 'function') {
@@ -46,7 +48,7 @@ export function initShareGame() {
       });
       status.textContent = copied ? t('shell.compartirCopiado') : t('shell.compartirManual', { url: SHARE_URL });
     } finally {
-      button.disabled = false;
+      busy = false;
     }
   });
 }

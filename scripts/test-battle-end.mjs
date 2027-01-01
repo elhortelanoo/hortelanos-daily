@@ -49,7 +49,7 @@ async function test(name, fn) {
 }
 
 const gamesDir = new URL('../games/', import.meta.url);
-const repoManifests = readdirSync(gamesDir, { withFileTypes: true })
+const repoManifests = readdirSync(gamesDir, { withFileTypes: true }).filter((d) => d.name !== 'mundodecampeones')
   .filter((d) => d.isDirectory())
   .map((d) => JSON.parse(readFileSync(new URL(`${d.name}/game.manifest.json`, gamesDir), 'utf8')));
 // Steven y Cintia con su pack publicado (formato de archivo declarado), como los instalados.

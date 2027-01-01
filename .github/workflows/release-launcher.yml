@@ -137,7 +137,7 @@ jobs:
           Copy-Item $exe.FullName -Destination (Join-Path $stage "Hortelanos Daily.exe")
 
           $required = @('shell','runner','shared','catalog','games')
-          $optional = @('docs','index.html')
+          $optional = @('docs','index.html','mundo')
           $copied = @{}
           foreach ($root in @("src-tauri/target/release", "desktop-www")) {
             foreach ($name in ($required + $optional)) {

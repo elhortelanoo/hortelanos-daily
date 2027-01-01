@@ -281,22 +281,24 @@
 
   <dialog class="hof-modal" id="hof-modal" aria-labelledby="hof-title">
     <div class="hof-window">
-      <header class="hof-head">
-        <h2 class="hof-title" id="hof-title">HALL OF FAME</h2>
-        <button type="button" class="hof-button hof-close" id="hof-close" aria-label="Cerrar" data-i18n-attr="aria-label:shell.cerrar">✕</button>
+      <header class="hof-bar">
+        <button type="button" class="hof-close" id="hof-close" aria-label="Volver al menú" data-i18n-attr="aria-label:shell.volverAlMenu"><span aria-hidden="true">←</span><span class="hof-close-text" data-i18n="shell.menu">Menú</span></button>
+        <div class="hof-views" id="hof-views" role="tablist" aria-label="Vista" data-i18n-attr="aria-label:shell.vista">
+          <button type="button" class="hof-view" data-view="hof" role="tab"><img src="assets/progress/hall-of-fame.png" width="32" height="32" alt="" loading="lazy"><span>Hall of Fame</span></button>
+          <button type="button" class="hof-view" data-view="dex" role="tab"><img src="assets/progress/pokedex.png" width="32" height="32" alt="" loading="lazy"><span>Pokédex</span></button>
+          <button type="button" class="hof-view" data-view="ach" role="tab"><img src="assets/progress/logros.png" width="32" height="32" alt="" loading="lazy"><span data-i18n="shell.logros">Logros</span></button>
+          <button type="button" class="hof-view" data-view="stats" role="tab"><img src="assets/progress/estadisticas.png" width="32" height="32" alt="" loading="lazy"><span data-i18n="shell.estadisticas">Estadísticas</span></button>
+        </div>
       </header>
-      <div class="hof-views" id="hof-views" role="tablist" aria-label="Vista" data-i18n-attr="aria-label:shell.vista">
-        <button type="button" class="hof-view" data-view="hof" role="tab">Hall of Fame</button>
-        <button type="button" class="hof-view" data-view="dex" role="tab">Pokédex</button>
-        <button type="button" class="hof-view" data-view="ach" role="tab" data-i18n="shell.logros">Logros</button>
-        <button type="button" class="hof-view" data-view="stats" role="tab" data-i18n="shell.estadisticas">Estadísticas</button>
-      </div>
-      <div class="hof-tabs" id="hof-tabs" role="tablist" aria-label="Daily"></div>
-      <p class="hof-warning" id="hof-warning" role="alert" hidden></p>
-      <p class="hof-note" id="hof-note"></p>
-      <div class="hof-body">
+      <div class="hof-body" id="hof-body">
+        <div class="hof-head">
+          <h2 class="hof-title" id="hof-title">Hall of Fame</h2>
+          <div class="hof-tabs" id="hof-tabs" role="tablist" aria-label="Daily"></div>
+          <div class="hof-side" id="hof-side" role="tablist" hidden></div>
+        </div>
+        <p class="hof-warning" id="hof-warning" role="alert" hidden></p>
         <div class="hof-list" id="hof-list"></div>
-        <div class="hof-detail" id="hof-detail" hidden></div>
+        <p class="hof-note" id="hof-note"></p>
       </div>
     </div>
   </dialog>

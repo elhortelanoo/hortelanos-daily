@@ -1,5 +1,6 @@
 export default {
-  title: 'LOGROS',
+  vitrina: 'Tu vitrina',
+  cabinetGeneral: 'Generales',
   general: 'GENERALES',
   bronze: 'Bronce',
   silver: 'Plata',

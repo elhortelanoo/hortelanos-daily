@@ -1,5 +1,6 @@
 export default {
-  title: 'ACHIEVEMENTS',
+  vitrina: 'Your trophy cabinet',
+  cabinetGeneral: 'General',
   general: 'GENERAL',
   bronze: 'Bronze',
   silver: 'Silver',

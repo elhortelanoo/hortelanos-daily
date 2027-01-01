@@ -159,7 +159,7 @@ await test('cada logro lleva una clave estable (por si un día el servidor los e
 });
 
 await test('la pantalla de logros solo pinta los ocultos que ya se han conseguido', () => {
-  const ui = readFileSync(new URL('../shell/hall-of-fame-ui.js', import.meta.url), 'utf8');
+  const ui = readFileSync(new URL('../shell/progress/logros.js', import.meta.url), 'utf8');
   assert.match(ui, /for \(const sec of ach\.secret\)/);
   assert.ok(!/\?\?\?/.test(ui), 'sin «???» ni pistas');
 });

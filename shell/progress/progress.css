@@ -1,0 +1,756 @@
+
+
+.hof-button-primary {
+  background: var(--hof-blue);
+  color: var(--hof-yellow);
+}
+
+.hof-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+
+.hof-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 6px;
+  background: var(--hof-ink);
+  box-shadow: 0 0 0 2px var(--hof-dark);
+}
+
+.hof-stat-value {
+  font: 700 28px/1 var(--font);
+  color: var(--hof-yellow);
+}
+
+.hof-stat-label {
+  font: 700 11px/1.2 var(--font);
+  letter-spacing: 0.04em;
+  color: var(--hof-muted);
+  text-align: center;
+}
+
+/* Estadísticas: cifras y listas; el texto pequeño con la fuente normal (la pixel confunde cifras). */
+.hof-pstats-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hof-pstats-title,
+.hof-pstats-sub,
+.hof-pstats-empty {
+  margin: 0;
+  padding: 6px 10px;
+  color: var(--hof-light);
+  background: var(--hof-ink);
+  box-shadow: 0 0 0 2px var(--hof-dark);
+}
+
+.hof-pstats-title {
+  font: 700 14px/1.2 var(--font);
+  letter-spacing: 0.04em;
+  color: var(--hof-yellow);
+}
+
+.hof-pstats-sub {
+  font: 700 12px/1.3 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+.hof-pstats-empty {
+  font: 400 14px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+.hof-pstats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+}
+
+.hof-pstats .hof-stat-value,
+.hof-pstats .hof-stat-label {
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+.hof-pstats-mons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hof-pstats-mon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px 8px;
+  text-align: center;
+  font: 700 12px/1.2 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--hof-text);
+  background: var(--hof-paper);
+  box-shadow: 0 0 0 2px var(--hof-dark), inset 0 0 0 1px var(--hof-light);
+}
+
+.hof-pstats-count {
+  color: var(--hof-blue);
+}
+
+/* Las cuatro vistas en el móvil vertical: dos y dos. */
+@media (max-width: 520px) {
+}
+
+.hof-dex-summary {
+  margin: 0;
+  padding: 6px 10px;
+  font: 700 12px/1.3 var(--font);
+  letter-spacing: 0.04em;
+  color: var(--hof-light);
+  background: var(--hof-ink);
+  box-shadow: 0 0 0 2px var(--hof-dark);
+}
+
+.hof-dex {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 8px;
+}
+
+.hof-dex-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px 8px;
+  background: var(--hof-paper);
+  box-shadow: 0 0 0 2px var(--hof-dark), inset 0 0 0 1px var(--hof-light);
+}
+
+.hof-dex-card-nowin {
+  background: var(--hof-shadow);
+}
+
+.hof-dex-card-nowin .hof-dex-sprite {
+  opacity: 0.55;
+}
+
+.hof-dex-sprite {
+  width: 64px;
+  height: 64px;
+  image-rendering: pixelated;
+}
+
+.hof-dex-num {
+  font: 700 10px/1 var(--font);
+  color: var(--hof-dark);
+}
+
+.hof-dex-name {
+  font: 700 12px/1.1 var(--font);
+  color: var(--hof-text);
+  text-align: center;
+}
+
+.hof-dex-counts {
+  display: flex;
+  gap: 10px;
+  font: 700 12px/1 var(--font);
+  color: var(--hof-text);
+}
+
+.hof-dex-wins {
+  color: var(--hof-blue);
+}
+
+.hof-dex-nowins {
+  color: var(--hof-dark);
+}
+
+/* Pokédex de todos: pestañas «Tú» / «Todos» y el panel verde de la maqueta */
+
+.hof-dexhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.hof-dexhead-all {
+  padding: 12px 12px 4px;
+  margin-bottom: -10px; /* pegada al panel */
+  background: #0e1d14;
+}
+
+.hof-dexhead-title {
+  margin: 0 auto 0 0;
+  font: 700 18px/1.2 var(--font);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #ffd45e;
+}
+
+.hof-dextabs { display: flex; gap: 8px; }
+
+.hof-dextab {
+  min-width: 56px;
+  padding: 9px 16px;
+  font: 700 14px/1 var(--font);
+  color: #e8f0e8;
+  background: #0e1d14;
+  border: 2px solid #1f5436;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.hof-dextab[aria-selected='true'] {
+  color: #14210f;
+  background: #ffd45e;
+  border-color: #ffd45e;
+}
+
+.hof-dextab:focus-visible { outline: 2px solid #f8f8f8; outline-offset: 2px; }
+
+.hof-dexall {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  color: #f4f8f4;
+  background: #0e1d14;
+}
+
+.hof-dexall-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.hof-dexall-stats .hof-stat {
+  background: #143222;
+  box-shadow: none;
+  border-radius: 8px;
+  text-align: center;
+  align-items: center;
+}
+
+.hof-dexall-stats .hof-stat-value { font-family: var(--font-num); color: #f4f8f4; }
+.hof-dexall-stats .hof-stat-label { color: #b7ccbd; overflow-wrap: anywhere; }
+
+.hof-dexall-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.hof-dexall-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 6px;
+  text-align: center;
+  background: #12301f;
+  border: 2px solid #1f5436;
+  border-radius: 10px;
+}
+
+.hof-dexall-top { border-color: #ffd45e; }
+
+.hof-dexall-sprite {
+  width: 96px;
+  height: 96px;
+  image-rendering: pixelated;
+}
+
+.hof-dexall-nosprite {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 700 28px/1 var(--font-num);
+  color: #6f8f7a;
+}
+
+.hof-dexall-name { max-width: 100%; font: 700 14px/1.2 var(--font-num); overflow-wrap: anywhere; }
+.hof-dexall-fights { font: 700 22px/1 var(--font-num); }
+.hof-dexall-unit,
+.hof-dexall-odds { font: 400 12px/1.3 var(--font-num); color: #c8d8cc; }
+.hof-dexall-mine { font: 700 12px/1.3 var(--font-num); color: #ffd45e; }
+.hof-dexall-foot { margin: 0; font: 400 12px/1.4 var(--font-num); color: #8fac98; }
+.hof-dexall-msg { margin: 0; padding: 16px 4px; font: 700 13px/1.5 var(--font-num); text-align: center; }
+.hof-dexall .hof-button { align-self: center; }
+
+@media (max-width: 520px) {
+  .hof-dexall { padding: 8px; }
+  .hof-dexall-stats { gap: 6px; }
+  .hof-dexall-stats .hof-stat { padding: 8px 2px; }
+  .hof-dexall-stats .hof-stat-value { font-size: 18px; white-space: nowrap; }
+  .hof-dexall-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .hof-dexall-card { padding: 8px 4px; }
+  .hof-dexall-sprite { width: 80px; height: 80px; }
+}
+
+@media (pointer: coarse) {
+  .hof-dextab { min-height: 44px; min-width: 64px; }
+}
+
+.hof-ach {
+  padding: 10px 12px;
+  background: var(--hof-ink);
+  box-shadow: 0 0 0 2px var(--hof-dark);
+  color: var(--hof-light);
+}
+
+.hof-ach-done {
+  box-shadow: 0 0 0 2px var(--hof-yellow);
+}
+
+.hof-ach-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 700 15px/1.2 var(--font);
+  letter-spacing: 0.04em;
+}
+
+.hof-ach-mark {
+  color: var(--hof-yellow);
+  font-size: 18px;
+}
+
+.hof-ach-desc {
+  margin: 6px 0 8px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--hof-muted);
+}
+
+.hof-ach-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hof-ach-chip {
+  padding: 4px 8px;
+  font: 700 11px/1 var(--font);
+  letter-spacing: 0.04em;
+  color: var(--hof-muted);
+  background: var(--hof-bg);
+  box-shadow: 0 0 0 1px var(--hof-dark);
+}
+
+.hof-ach-chip-done {
+  color: var(--hof-ink);
+  background: var(--hof-yellow);
+  box-shadow: 0 0 0 1px var(--hof-blue-dark);
+}
+
+.hof-ach-new {
+  margin: 0;
+  padding: 8px 12px;
+  font: 700 13px/1.3 var(--font);
+  letter-spacing: 0.04em;
+  color: var(--hof-ink);
+  background: var(--hof-yellow);
+  box-shadow: 0 0 0 2px var(--hof-blue-dark);
+}
+
+/* Rejilla de sellos de la vista Logros */
+.ach-section-title {
+  margin: 10px 0 0;
+  font: 700 14px/1.2 var(--font);
+  letter-spacing: 0.06em;
+  color: var(--hof-yellow);
+}
+
+.ach-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+  gap: 10px;
+}
+
+.ach-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 4px;
+  text-align: center;
+  color: var(--hof-muted);
+  background: var(--hof-ink);
+  box-shadow: 0 0 0 2px var(--hof-dark);
+}
+
+.ach-done {
+  color: var(--hof-light);
+}
+
+.ach-icon {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  background: var(--hof-bg);
+  border: 2px solid var(--hof-dark);
+}
+
+.ach-done .ach-icon { border-color: var(--hof-yellow); }
+.ach-tier-bronze .ach-icon { border-color: #c8803c; }
+.ach-tier-silver .ach-icon { border-color: #c8d0e0; }
+.ach-tier-gold .ach-icon { border-color: var(--hof-yellow); }
+.ach-tier-master .ach-icon {
+  border-color: #f8f8f8;
+  box-shadow: inset 0 0 0 1px var(--hof-ink), inset 0 0 0 2px #f8f8f8;
+}
+
+.ach-img {
+  display: block;
+  flex: none;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.ach-img-item { width: 48px; height: 48px; }
+.ach-img-trainer { width: 64px; height: 64px; } /* sin reescalar: el contenedor lo recorta */
+.ach-img-seal { width: 45px; height: 45px; }
+
+.ach-cell:not(.ach-done) .ach-img {
+  filter: grayscale(1) brightness(0.55);
+}
+
+.ach-name {
+  font: 700 11px/1.2 var(--font);
+  letter-spacing: 0.02em;
+}
+
+.ach-date,
+.ach-next,
+.ach-since {
+  font: 400 10px/1.2 var(--font);
+  color: var(--hof-muted);
+}
+
+.ach-bar {
+  position: relative;
+  box-sizing: border-box;
+  width: 90%;
+  height: 12px;
+  background: var(--hof-bg);
+  box-shadow: 0 0 0 1px var(--hof-dark);
+}
+
+.ach-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--hof-blue);
+}
+
+.ach-bar-text {
+  position: relative;
+  font: 700 9px/12px var(--font);
+  color: var(--hof-light);
+}
+
+.ach-pips {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+}
+
+.ach-pip {
+  min-width: 8px;
+  height: 8px;
+  font: 400 8px/8px var(--font);
+  color: var(--hof-muted);
+  background: var(--hof-bg);
+  box-shadow: 0 0 0 1px var(--hof-dark);
+}
+
+.ach-pip-done.ach-pip-bronze { background: #c8803c; }
+.ach-pip-done.ach-pip-silver { background: #c8d0e0; }
+.ach-pip-done.ach-pip-gold { background: var(--hof-yellow); }
+.ach-pip-done.ach-pip-master { background: #f8f8f8; }
+
+.hof-body-room {
+  /* sala del Hall of Fame del juego, ×4, sin suavizado; los paneles van encima, sólidos */
+  background-color: var(--hof-bg);
+  background-repeat: no-repeat;
+  background-position: center top;
+  image-rendering: pixelated;
+}
+
+.hof-body-room .hof-detail-bar {
+  padding: 6px 8px;
+  background: var(--hof-ink);
+  box-shadow: 0 0 0 2px var(--hof-dark);
+}
+
+.hof-trainer {
+  width: 64px;
+  height: 64px;
+  image-rendering: pixelated;
+}
+
+.hof-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 10px 12px;
+  text-align: left;
+  font-family: var(--font);
+  color: var(--hof-text);
+  background: var(--hof-paper);
+  border: 0;
+  box-shadow:
+    0 0 0 2px var(--hof-light),
+    0 0 0 4px var(--hof-dark),
+    0 0 0 6px var(--hof-ink);
+  margin: 6px;
+  width: calc(100% - 12px);
+  cursor: pointer;
+}
+
+.hof-entry:hover,
+.hof-entry:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px var(--hof-light),
+    0 0 0 4px var(--hof-yellow),
+    0 0 0 6px var(--hof-ink);
+}
+
+.hof-entry-head,
+.hof-detail-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.hof-ach-icon {
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.hof-seal {
+  margin-left: auto;
+  line-height: 0;
+}
+
+.hof-seal-canvas {
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.hof-entry-date {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--hof-text);
+  text-shadow: 1px 1px 0 var(--hof-shadow);
+}
+
+.hof-detail-title .hof-entry-date {
+  color: var(--hof-light);
+  text-shadow: 1px 1px 0 var(--hof-ink);
+}
+
+.hof-badge {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 6px;
+  color: var(--hof-yellow);
+  background: var(--hof-blue);
+  box-shadow: 0 0 0 2px var(--hof-blue-dark);
+}
+
+.hof-entry-team {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.hof-sprite {
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.hof-sprite-missing {
+  width: 64px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  color: var(--hof-shadow);
+}
+
+.hof-entry .hof-empty {
+  color: var(--hof-text);
+}
+
+.hof-detail-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.hof-team {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+  padding: 6px;
+}
+
+.hof-mon {
+  display: flex;
+  gap: 10px;
+  padding: 10px;
+  background: var(--hof-paper);
+  box-shadow:
+    0 0 0 2px var(--hof-light),
+    0 0 0 4px var(--hof-dark),
+    0 0 0 6px var(--hof-ink);
+}
+
+.hof-mon-info {
+  min-width: 0;
+}
+
+.hof-mon-name {
+  margin: 0 0 2px;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--hof-text);
+  text-shadow: 1px 1px 0 var(--hof-shadow);
+}
+
+.hof-mon-level,
+.hof-mon-item {
+  margin: 0 0 2px;
+  font-size: 13px;
+  color: var(--hof-dark);
+}
+
+.hof-mon-moves {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--hof-text);
+}
+
+.hof-mon-moves li::before {
+  content: '▸ ';
+  color: var(--hof-blue);
+}
+
+.hof-share {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.hof-share-status {
+  margin: 0;
+  min-height: 1em;
+  font-size: 13px;
+  color: var(--hof-light);
+}
+
+.hof-share-preview {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.hof-share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.hof-card-canvas {
+  max-width: 100%;
+  height: auto !important; /* en móviles estrechos encoge sin deformarse */
+  display: block;
+  image-rendering: auto; /* el logo va sin pixelar; a 1/4 exacto el resto sigue nítido */
+  box-shadow: 0 0 0 2px var(--hof-ink);
+}
+
+/* ——— Logros en táctil (pointer: coarse). En escritorio no cambia nada. ———
+   · Letra de las celdas a 12 px (en escritorio sigue en 8-11 px).
+   · El texto «0/10» queda centrado dentro de la barra y los puntos de nivel no lo tocan.
+   · Un toque en un sello abre un panel con su descripción y niveles (en escritorio sale por el tooltip del ratón). */
+@media (pointer: coarse) {
+  .ach-cell { overflow-wrap: anywhere; }
+  .ach-name { font-size: 12px; }
+  .ach-date,
+  .ach-next,
+  .ach-since { font-size: 12px; }
+  .ach-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 18px;
+  }
+  .ach-bar-text { font: 700 12px/1 var(--font); }
+  .ach-pips { flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 2px; }
+  .ach-pip { min-width: 12px; height: 12px; padding: 0 2px; font: 400 12px/12px var(--font); }
+
+  .ach-tappable { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  .ach-tappable:active { box-shadow: 0 0 0 2px var(--hof-yellow); }
+  .ach-tappable:focus-visible { outline: 2px solid var(--hof-yellow); outline-offset: 2px; }
+
+  /* El panel se ancla a la ventana de Logros: cubre todo y lo de fuera del panel lo cierra al tocarlo. */
+  .ach-sheet[hidden] { display: none; }
+  .ach-sheet {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    background: rgba(16, 24, 32, 0.72);
+  }
+  .ach-sheet-card {
+    box-sizing: border-box;
+    width: min(100%, 560px);
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 10px max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    background: var(--hof-bg);
+    color: var(--hof-light);
+    box-shadow: 0 0 0 2px var(--hof-light), 0 0 0 4px var(--hof-dark);
+  }
+  .ach-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .ach-sheet-title { margin: 0; font: 700 16px/1.2 var(--font); letter-spacing: 0.04em; color: var(--hof-yellow); }
+  .ach-sheet-close { flex: none; width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+  .ach-sheet-desc { margin: 8px 0 0; font: 400 14px/1.35 var(--font); }
+  .ach-sheet-status { margin: 8px 0 0; font: 700 13px/1.3 var(--font); color: var(--hof-muted); }
+  .ach-sheet-levels { margin: 10px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+  .ach-sheet-level { padding: 6px 8px; font: 400 13px/1.3 var(--font); color: var(--hof-muted); background: var(--hof-ink); box-shadow: 0 0 0 1px var(--hof-dark); }
+  .ach-sheet-level-done { color: var(--hof-light); box-shadow: 0 0 0 1px var(--hof-yellow); }
+}
+

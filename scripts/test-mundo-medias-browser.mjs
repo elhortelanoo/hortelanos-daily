@@ -8,9 +8,10 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readFileSync } from 'node:fs';
 import { KEYS, TOUCH, blueScreen, harness, info, key, play, shot, startRun, toFight, until, wait } from './lib-mundo-browser.mjs';
+import { mundoElf } from './mundo-elf.mjs';
 
 const symbols = JSON.parse(readFileSync(new URL('../games/mundodecampeones/symbols/mundo.json', import.meta.url), 'utf8')).addresses;
-const PARTIES = Number(process.env.MUNDO_PARTIES || 0x020320ac); // gParties del ELF; solo para las pruebas
+const elf = mundoElf(); // direcciones del juego que solo usan las pruebas
 const LEAGUE = 1;
 const ARCADE = 2;
 const only = process.argv.slice(2);
@@ -27,7 +28,7 @@ const poke = (page, writes) => page.evaluate((list) => {
     heap[at + 1] = value >> 8;
   }
 }, writes);
-const partyHp = (side, i) => PARTIES + side * 600 + i * 100 + 86;
+const partyHp = (side, i) => elf.parties + side * 600 + i * 100 + 86;
 const monHp = (battler) => symbols.battleMons + battler * 140 + 42;
 const readHp = (page, battler) => page.evaluate((a) => {
   const s = window.hortelanoMundo.session;
@@ -36,14 +37,12 @@ const readHp = (page, battler) => page.evaluate((a) => {
   return heap[at] | (heap[at + 1] << 8);
 }, monHp(battler));
 
-/** gBattlerPartyIndexes del ELF (como PARTIES, solo para las pruebas): qué sitio del equipo está en el campo. */
-const ACTIVE = Number(process.env.MUNDO_ACTIVE || 0x02000124);
 /** Escrituras que dejan a ese bando solo con el que está en el campo. Dejar en pie a otro descuadra el combate. */
 async function onlyActive(page, side) {
   const active = await page.evaluate((addr) => {
     const s = window.hortelanoMundo.session;
     return s.emu.getEmscriptenModule().HEAPU8[s.reader.base + (addr - 0x02000000)];
-  }, ACTIVE + side * 2);
+  }, elf.partyIndexes + side * 2); // qué sitio del equipo está en el campo
   assert.ok(active < 6, `sitio en el campo: ${active}`);
   return Array.from({ length: 6 }, (_, i) => i).filter((i) => i !== active).map((i) => [partyHp(side, i), 0]);
 }
@@ -52,26 +51,26 @@ async function onlyActive(page, side) {
  * Lo que el rival tiene ya elegido con el menú abierto (del ELF, solo para las pruebas). Si va a cambiar, el
  * sitio al que cambia está fijado: ponerlo a 0 PS ahora hace saltar un aserto del juego al ir a sacarlo.
  */
-const rivalPlan = (page) => page.evaluate((mons) => {
+const rivalPlan = (page) => page.evaluate(({ mons, elf }) => {
   const s = window.hortelanoMundo.session;
   const heap = s.emu.getEmscriptenModule().HEAPU8;
   const at = (a) => s.reader.base + (a - 0x02000000);
   const u8 = (a) => heap[at(a)];
   const u16 = (a) => heap[at(a)] | (heap[at(a) + 1] << 8);
-  const battle = (u16(0x02000130) | (u16(0x02000132) << 16)) >>> 0; // *gBattleStruct
+  const battle = (u16(elf.battleStruct) | (u16(elf.battleStruct + 2) << 16)) >>> 0; // *gBattleStruct
   const rival = mons + 140;
   return {
-    action: u8(0x020002ad), // gChosenActionByBattler[1]: 0 atacar, 2 cambiar
-    move: u16(0x0200029e), // gChosenMoveByBattler[1]
-    target: u8(battle + 330 + 1), // gBattleStruct->monToSwitchIntoId[1]
-    active: u8(0x02000126), // gBattlerPartyIndexes[1]
+    action: u8(elf.chosenAction + 1), // gChosenActionByBattler[1]: 0 atacar, 2 cambiar
+    move: u16(elf.chosenMove + 2), // gChosenMoveByBattler[1]
+    target: u8(battle + elf.switchInto + 1), // gBattleStruct->monToSwitchIntoId[1]
+    active: u8(elf.partyIndexes + 2), // gBattlerPartyIndexes[1]
     species: u16(rival),
     ability: u16(rival + 32),
     types: [u8(rival + 34), u8(rival + 35), u8(rival + 36)],
     item: u16(rival + 48),
     hp: u16(rival + 42),
   };
-}, symbols.battleMons);
+}, { mons: symbols.battleMons, elf });
 const SWITCH = 2;
 // MUNDO_BAD_POKE=1: el error de la prueba, a propósito (dar por hecho que en el campo está el primero del equipo).
 // MUNDO_BAD_POKE=cambio: solo cuando el rival ha elegido cambiar, poner a 0 PS justo a quién va a sacar.
@@ -450,15 +449,15 @@ async function reset() {
 }
 
 // --- Partidas enteras ------------------------------------------------------------------------------------------
-/** El jugador y los demás objetos de la sala (gObjectEvents del ELF, solo para las pruebas). */
-const room = (page) => page.evaluate(() => {
+/** El jugador y los demás objetos de la sala (gObjectEvents). */
+const room = (page) => page.evaluate((objects) => {
   const s = window.hortelanoMundo.session;
   const heap = s.emu.getEmscriptenModule().HEAPU8;
   const at = (a) => s.reader.base + (a - 0x02000000);
   const s16 = (a) => ((heap[at(a)] | (heap[at(a) + 1] << 8)) << 16) >> 16;
   const out = { player: null, rival: null, others: [] };
   for (let i = 0; i < 16; i += 1) {
-    const o = 0x020015f8 + i * 36;
+    const o = objects + i * 36;
     if (!(heap[at(o)] & 1)) continue;
     const here = { x: s16(o + 16), y: s16(o + 18) };
     if (heap[at(o + 2)] & 1) out.player = here;
@@ -468,7 +467,7 @@ const room = (page) => page.evaluate(() => {
     }
   }
   return out;
-});
+}, elf.objects);
 const STEPS = [['ArrowUp', 0, -1], ['ArrowLeft', -1, 0], ['ArrowRight', 1, 0], ['ArrowDown', 0, 1]];
 /** Anda por la sala rodeando lo que haya: hasta debajo del rival (`talk`) o hasta la puerta. */
 async function walkRoom(page, talk) {
@@ -908,7 +907,7 @@ async function draw(mode) {
     [monHp(0), 900], [monHp(1), 1],
     ...[0, 1, 2, 3].map((m) => [symbols.battleMons + 12 + m * 2, EXPLOSION]),
     ...[0, 1, 2, 3].map((m) => [rival + 12 + m * 2, SPLASH]),
-    [0x0200029e, SPLASH], // gChosenMoveByBattler[1]
+    [elf.chosenMove + 2, SPLASH], // gChosenMoveByBattler[1]
     [rival + 32, 0], [rival + 34, NORMAL | (NORMAL << 8)], [rival + 36, NORMAL], [rival + 48, 0],
     ...await onlyActive(page, 0), ...await onlyActive(page, 1),
   ]);
@@ -938,12 +937,12 @@ async function draw(mode) {
 }
 
 // --- Retomar cuando toca elegir sustituto ------------------------------------------------------------------------
-/** La pantalla de equipo, abierta: gMain.callback2 es CB2_UpdatePartyMenu (del ELF, solo para las pruebas). */
-const inParty = (page) => page.evaluate(() => {
+/** La pantalla de equipo, abierta: gMain.callback2 es CB2_UpdatePartyMenu. */
+const inParty = (page) => page.evaluate(({ callback2, partyMenu }) => {
   const s = window.hortelanoMundo.session;
   const u32 = (a) => s.live.u8(a) | (s.live.u8(a + 1) << 8) | (s.live.u8(a + 2) << 16) | (s.live.u8(a + 3) << 24);
-  return u32(0x030064b4) >>> 0 === 0x0819ffdd;
-});
+  return u32(callback2) >>> 0 === partyMenu;
+}, elf);
 /** Jugar sin tocar nada hasta que caiga uno de los nuestros y el juego pida a quién sacar. */
 async function untilSubstitute(page) {
   const end = Date.now() + 600000;

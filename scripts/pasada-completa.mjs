@@ -2,7 +2,7 @@
 // cada caso de test:medias-browser. Un proceso y un registro por caso; no para al primer fallo; lo que ya tiene
 // resultado no se repite, así que tras un corte se lanza la misma orden otra vez.
 //
-//   node scripts/pasada-completa.mjs --commit <sha> --pack <mundodecampeones-content.zip> --out <carpeta>
+//   node scripts/pasada-completa.mjs --commit <sha> --pack <mundodecampeones-content.zip> --elf <rom.elf> --out <carpeta>
 //     --solo a,b     solo esos casos (p. ej. web,mundo-medias:a-gold,medias:chrome)
 //     --veces N      cada caso N veces
 //     --jobs 2       dos a la vez como mucho (los que miden tiempos van siempre solos)
@@ -21,12 +21,13 @@ const option = (name, fallback = null) => { const i = args.indexOf(`--${name}`);
 const HERE = fileURLToPath(new URL('..', import.meta.url));
 const git = (cwd, ...a) => execFileSync('git', ['-C', cwd, ...a], { encoding: 'utf8' }).trim();
 if (!option('commit') || !option('out')) {
-  console.error('uso: node scripts/pasada-completa.mjs --commit <sha> --out <carpeta> [--pack <zip>] [--solo …] [--veces N] [--jobs 2]');
+  console.error('uso: node scripts/pasada-completa.mjs --commit <sha> --out <carpeta> [--pack <zip>] [--elf <rom.elf>] [--solo …] [--veces N] [--jobs 2]');
   process.exit(2);
 }
 const commit = git(HERE, 'rev-parse', `${option('commit')}^{commit}`);
 const out = resolve(option('out'));
 const zip = option('pack') ? resolve(option('pack')) : null;
+const elf = option('elf') ? resolve(option('elf')) : process.env.MUNDO_ELF; // lo piden los casos de test:mundo-medias-browser
 const times = Number(option('veces', 1));
 const jobs = Math.min(2, Number(option('jobs', 1)));
 const port = Number(option('puerto', 0)); // se suma a los puertos: para dos pasadas a la vez
@@ -110,6 +111,7 @@ function run(c, slot) {
     const started = Date.now();
     const env = {
       ...process.env,
+      MUNDO_ELF: elf ?? '',
       WRANGLER_SEND_METRICS: 'false',
       MUNDO_JOBS: '1',
       MUNDO_TEST_PORT: String(8861 + port + slot),

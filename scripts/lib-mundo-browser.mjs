@@ -185,7 +185,7 @@ export async function toFight(page, pad = KEYS) {
 }
 /** La pantalla azul de un aserto del juego (CrashScreen): casi todo el lienzo en azul puro. */
 export async function blueScreen(page) {
-  const box = await (await page.$('canvas')).boundingBox();
+  const box = await (await page.$('canvas:not(#camp-canvas):not(#pad-scene)')).boundingBox(); // el del juego
   const png = await page.screenshot({ clip: box, encoding: 'base64' });
   return page.evaluate(async (data) => {
     const image = new Image();

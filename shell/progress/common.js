@@ -136,3 +136,72 @@ export function statBox(value, label) {
   box.append(el('span', 'hof-stat-value', String(value)), el('span', 'hof-stat-label', label));
   return box;
 }
+
+/** Cambia de página o de foto al deslizar el dedo a un lado. */
+export function onSwipe(node, go) {
+  let from = null;
+  node.addEventListener('touchstart', (e) => { from = e.touches.length === 1 ? e.touches[0] : null; }, { passive: true });
+  node.addEventListener('touchend', (e) => {
+    const to = e.changedTouches[0];
+    if (!from || !to) return;
+    const dx = to.clientX - from.clientX;
+    const dy = to.clientY - from.clientY;
+    from = null;
+    if (Math.abs(dx) > 48 && Math.abs(dx) > 1.5 * Math.abs(dy)) go(dx < 0 ? 1 : -1);
+  }, { passive: true });
+}
+
+/** « ← Página 2 de 9 → ». `go(±1)`. */
+export function pagerNode(page, pages, text, go, key) {
+  const box = el('div', 'hof-pager');
+  const arrow = (step, sign, label) => {
+    const b = button('hof-arrow', sign, () => go(step), `${key}:${step}`);
+    b.setAttribute('aria-label', t(label));
+    b.disabled = page + step < 0 || page + step >= pages;
+    return b;
+  };
+  const where = el('span', 'hof-page', text);
+  where.setAttribute('aria-live', 'polite');
+  box.append(arrow(-1, '←', 'estadisticas.prev'), where, arrow(1, '→', 'estadisticas.next'));
+  return box;
+}
+
+const feet = new Map(); // sprite → parte vacía bajo sus pies (0-1)
+function emptyBelow(source) {
+  const c = source.tagName === 'CANVAS' ? source : el('canvas');
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  if (c !== source) { c.width = source.naturalWidth; c.height = source.naturalHeight; ctx.drawImage(source, 0, 0); }
+  const { data } = ctx.getImageData(0, 0, c.width, c.height);
+  for (let i = data.length - 1; i > 0; i -= 4) if (data[i] > 127) return 1 - (Math.floor(i / 4 / c.width) + 1) / c.height;
+  return 0;
+}
+
+/** Baja el sprite lo que tenga vacío por debajo, para que pise el suelo (lo usa la hoja de estilos: --feet). */
+export function grounded(node) {
+  const key = node.src ?? null;
+  const set = () => {
+    try {
+      if (!key || !feet.has(key)) feet.set(key, emptyBelow(node));
+      node.style.setProperty('--feet', String(feet.get(key)));
+    } catch { /* se queda como está */ }
+  };
+  if (node.tagName === 'CANVAS') set();
+  else if (node.tagName === 'IMG') { if (feet.has(key)) set(); else node.addEventListener('load', set, { once: true }); }
+  return node;
+}
+
+/** Buscar por nombre o número (en el móvil no hay sitio). */
+export function searchNode(className, value, onInput) {
+  const label = el('label', className);
+  const input = el('input');
+  input.type = 'search';
+  input.value = value;
+  input.placeholder = t('estadisticas.searchHint');
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  input.addEventListener('input', () => onInput(input.value.trim()));
+  // Escape borra lo escrito antes de cerrar la ventana.
+  input.addEventListener('keydown', (e) => { if (e.key === 'Escape' && input.value) { e.preventDefault(); e.stopPropagation(); input.value = ''; onInput(''); } });
+  label.append(el('span', '', t('estadisticas.search')), input);
+  return label;
+}

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { openMenu } from './progreso-datos.mjs';
+import { openMenu, sampleStorage } from './progreso-datos.mjs';
 
 const CHROME = process.env.CHROME_PATH
   || ['C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find((c) => existsSync(c));
@@ -170,6 +170,75 @@ test('cromos y logros nuevos: nada tapado la primera vez; después, se destapan 
   const saved = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)).dailygold, KEY);
   assert.deepEqual(taken.map((id) => saved.includes(id)), [true, false]);
 });
+
+const KEY_STICKERS = 'hortelano:album:vistos';
+const stored = (page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 'null'), KEY_STICKERS);
+const has = (page, selector) => page.$$eval(selector, (l) => l.length);
+for (const [name, storage] of [['sin nada guardado', {}], ['con la lista vacía de antes', { [KEY_STICKERS]: '{"dailygold":[],"dailyred":[]}' }]]) {
+  test(`álbum vacío y luego importar (${name}): nada boca abajo`, { kind: 'vacio', storage }, async ({ page }) => {
+    await open(page, 'dex');
+    assert.deepEqual(await stored(page), storage[KEY_STICKERS] ? JSON.parse(storage[KEY_STICKERS]) : null, 'no se guarda nada');
+    await click(page, '#hof-close');
+    await page.evaluate((s) => { for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v); }, sampleStorage('largo'));
+    await open(page, 'dex');
+    assert.ok(await has(page, '.alb-sticker.is-won') > 0);
+    assert.deepEqual([await has(page, '.is-covered'), await has(page, '.alb-new')], [0, 0]);
+    assert.ok((await stored(page)).dailygold.length > 100);
+  });
+}
+
+test('12 cromos nuevos se tapan; con 13, etiqueta, y al salir quedan vistos sin perder nada', {}, async ({ page }) => {
+  await open(page, 'dex');
+  const all = await stored(page);
+  const forget = async (n) => {
+    await click(page, '#hof-close');
+    await page.evaluate((k, v) => localStorage.setItem(k, JSON.stringify(v)), KEY_STICKERS, { ...all, dailygold: [...all.dailygold.slice(n), 9999], dailyred: all.dailyred.slice(13) });
+    await open(page, 'dex');
+  };
+  await forget(12);
+  assert.deepEqual([await has(page, '.is-covered'), await has(page, '.alb-new')], [12, 0]);
+  await forget(13);
+  assert.deepEqual([await has(page, '.is-covered'), await has(page, '.alb-new')], [0, 13]);
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(await page.$$eval('.alb-sticker', (l) => l.slice(0, 13).map((b) => Number(b.dataset.id))), all.dailygold.slice(0, 13), 'van los primeros');
+  assert.ok(await page.$eval('.alb-sticker .alb-name', (e) => e.textContent), 'se ve cuál es');
+  assert.ok(!(await stored(page)).dailygold.includes(all.dailygold[0]), 'aún no');
+  await open(page, 'ach');
+  assert.deepEqual((await stored(page)).dailygold, [...all.dailygold, 9999], 'vistos, y los de antes siguen');
+  assert.deepEqual((await stored(page)).dailyred, all.dailyred.slice(13), 'el daily que no se ha mirado sigue con los suyos');
+  await open(page, 'dex');
+  assert.equal(await has(page, '.alb-new'), 0);
+});
+
+const farfetchd = () => { // todos los equipos de Gold, con Farfetch'd el primero
+  const key = 'hortelano:dailygold:history';
+  const history = JSON.parse(sampleStorage('largo')[key]);
+  for (const day of Object.values(history.days)) day.team[0].id = 83;
+  return { [key]: JSON.stringify(history) };
+};
+for (const lang of ['es', 'en']) {
+  test(`nombres de objetos, ataques y Farfetch'd (${lang})`, { lang, storage: farfetchd() }, async ({ page }) => {
+    await open(page, 'hof');
+    await click(page, '.hof-tab[data-game="dailygold"]');
+    assert.equal(await page.$eval('.fama-detail h3', (e) => e.textContent), "Farfetch'd");
+    await click(page, '.hof-tab');
+    const texts = new Set();
+    for (let i = 0; i < 12; i += 1) {
+      for (const s of await page.evaluate(() => [...document.querySelectorAll('.fama-mon')].flatMap((_, n) => {
+        document.querySelectorAll('.fama-mon')[n].click();
+        return [document.querySelector('.fama-level').textContent.split(' · ')[1], ...[...document.querySelectorAll('.fama-moves li')].map((e) => e.textContent)];
+      }))) texts.add(s);
+      await page.keyboard.press('ArrowRight');
+    }
+    assert.ok(texts.size > 50);
+    assert.deepEqual([...texts].filter((s) => /\p{Lu}{3,}/u.test(s) && !/\d/.test(s)), []);
+    await open(page, 'dex');
+    assert.equal(await page.$eval('.alb-sticker[data-id="83"] .alb-name', (e) => e.textContent).catch(async () => { await page.type('.alb-search input', '083'); return page.$eval('.alb-sticker .alb-name', (e) => e.textContent); }), "Farfetch'd");
+    await everyone(page);
+    await page.type('.tod-search input', '83');
+    assert.equal(await page.$eval('[data-id="83"] .tod-name', (e) => e.textContent), "Farfetch'd");
+  });
+}
 
 test('estadísticas: una barra cambia todo a ese daily, y un día sin victoria no dice por qué', {}, async ({ page }) => {
   await open(page, 'stats');

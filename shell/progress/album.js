@@ -23,16 +23,29 @@ let view = null; // { game, filter, page, query, picked }
 
 export function reset() { albums.clear(); view = null; }
 
+/** Lo que está boca abajo: sin destapar no se sabe cuál es. */
+const hidden = (a) => (a.covered ? a.fresh : new Set());
+
+/** Al salir, los que solo llevaban la etiqueta (eran demasiados para taparlos) ya se han visto, en los dailies mirados. */
+export function leave() {
+  for (const [id, a] of albums) {
+    if (!a.shownOnce || a.covered || !a.fresh.size || !a.whole) continue;
+    saveStickers(withStickers(readStickers(), id, [...a.fresh]));
+    a.fresh.clear();
+  }
+}
+
 function load(game) {
   if (albums.has(game.id)) return albums.get(game.id);
   const { shown, dex } = myDex(game);
   const album = albumOf(idsOf(game), dex.entries);
   const nameOf = namer(game);
   for (const s of album.slots) if (s.name) s.name = nameOf(s.id);
-  const { fresh, save } = freshStickers(readStickers(), game.id, dex.entries.map((e) => e.id));
+  const { fresh, covered, save } = freshStickers(readStickers(), game.id, dex.entries.map((e) => e.id));
   const data = state.data[game.id];
-  if (save !== null && !data.blocked && !data.diskError) saveStickers(save); // con datos a medias no se da nada por visto
-  const loaded = { ...album, dex, shown, fresh };
+  const whole = !data.blocked && !data.diskError; // con datos a medias no se da nada por visto
+  if (save !== null && whole) saveStickers(save);
+  const loaded = { ...album, dex, shown, fresh, covered, whole, shownOnce: false };
   albums.set(game.id, loaded);
   return loaded;
 }
@@ -45,7 +58,7 @@ export function tabInfo(id) {
 const pageSize = () => (narrow.matches ? 12 : 32);
 
 function current(a) {
-  const list = view.query ? searchSlots(a.slots, view.query, a.fresh) : filterSlots(a.slots, view.filter, a.fresh);
+  const list = view.query ? searchSlots(a.slots, view.query, hidden(a)) : filterSlots(a.slots, view.filter, a.fresh);
   return { list, ...pageOf(list, view.page, pageSize()) };
 }
 
@@ -55,7 +68,8 @@ function stickerArt(slot, size) {
 }
 
 function stickerNode(a, slot) {
-  const covered = a.fresh.has(slot.id);
+  const isNew = a.fresh.has(slot.id);
+  const covered = isNew && a.covered;
   const b = button(`alb-sticker is-${slot.state}${covered ? ' is-covered' : ''}`, null, () => pick(slot), `dex:${slot.id}`);
   b.dataset.id = String(slot.id);
   b.setAttribute('aria-pressed', String(!covered && view.picked === slot.id));
@@ -67,15 +81,16 @@ function stickerNode(a, slot) {
   }
   if (slot.state !== 'missing') tint(b, slot.id);
   b.append(el('span', 'alb-num', number(slot.id)), stickerArt(slot, 64), el('span', 'alb-name', slot.name ?? ''));
+  if (isNew) b.append(el('span', 'alb-new', t('logros.new')));
   b.setAttribute('aria-label', slot.state === 'missing' ? t('estadisticas.albumMissingOne', { number: label })
-    : `${slot.name}. ${slot.wins ? t('estadisticas.wonWith', { name: slot.name, n: slot.wins }) : t('estadisticas.neverWon', { name: slot.name })}`);
+    : `${isNew ? `${t('logros.new')} ` : ''}${slot.name}. ${slot.wins ? t('estadisticas.wonWith', { name: slot.name, n: slot.wins }) : t('estadisticas.neverWon', { name: slot.name })}`);
   return b;
 }
 
 /** Elegir un cromo; si estaba boca abajo, se le da la vuelta y ya no es nuevo. */
 function pick(slot) {
   const a = load(view.game);
-  const opened = a.fresh.delete(slot.id);
+  const opened = a.covered && a.fresh.delete(slot.id);
   if (opened) saveStickers(withStickers(readStickers(), view.game.id, [slot.id]));
   view.picked = slot.id;
   // Solo cambian la ficha y los cromos tocados: el resto de la página ni parpadea ni se mueve.
@@ -199,8 +214,9 @@ function toolsNode(a) {
 export function paint() {
   const game = gameOf(state.tab);
   const a = load(game);
+  a.shownOnce = true;
   if (view?.game.id !== game.id) view = { game, filter: 'mine', page: 0, query: '', picked: null };
-  if (view.picked === null || !a.slots.some((s) => s.id === view.picked)) view.picked = a.slots.find((s) => s.state !== 'missing' && !a.fresh.has(s.id))?.id ?? null;
+  if (view.picked === null || !a.slots.some((s) => s.id === view.picked)) view.picked = a.slots.find((s) => s.state !== 'missing' && !hidden(a).has(s.id))?.id ?? null;
 
   const { shown, dex } = a;
   const best = streaksFor(shown.history, today());

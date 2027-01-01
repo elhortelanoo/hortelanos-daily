@@ -69,15 +69,21 @@ const parse = (raw) => {
   try { const v = JSON.parse(raw); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; }
 };
 
+/** Con más cromos nuevos que estos en un daily no se tapa ninguno: solo llevan la etiqueta. */
+export const MAX_COVERED = 12;
+
 /**
- * Los cromos que salen boca abajo. La primera vez de un daily no hay ninguno: todo se da por visto.
- * @returns {{ fresh: Set<number>, save: string|null }} `save`: lo que hay que guardar ya, o null.
+ * Los cromos nuevos de un daily. La primera vez con cromos no hay ninguno: todo se da por visto. Un álbum vacío
+ * no es una visita (el progreso puede llegar después, importado), y una lista vacía guardada es como ninguna.
+ * @returns {{ fresh: Set<number>, covered: boolean, save: string|null }} `covered`: si salen boca abajo; `save`: lo
+ *   que hay que guardar ya, o null.
  */
 export function freshStickers(raw, gameId, ids) {
-  const all = parse(raw);
-  if (!Array.isArray(all[gameId])) return { fresh: new Set(), save: withStickers(raw, gameId, ids) };
-  const seen = new Set(all[gameId]);
-  return { fresh: new Set(ids.filter((id) => !seen.has(id))), save: null };
+  const stored = parse(raw)[gameId];
+  if (!Array.isArray(stored) || !stored.length) return { fresh: new Set(), covered: false, save: ids.length ? withStickers(raw, gameId, ids) : null };
+  const seen = new Set(stored);
+  const fresh = new Set(ids.filter((id) => !seen.has(id)));
+  return { fresh, covered: fresh.size > 0 && fresh.size <= MAX_COVERED, save: null };
 }
 
 /** Lo guardado más estas especies de un daily. Nunca quita nada. */

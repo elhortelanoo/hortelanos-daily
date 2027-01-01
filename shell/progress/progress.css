@@ -187,6 +187,7 @@
 .alb-sticker .alb-name { max-width: 100%; min-height: 1em; overflow: hidden; font-size: 13px; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
 .alb-sticker.is-covered { justify-content: center; border-color: #fff04d; background: repeating-linear-gradient(45deg, #2c3590 0 8px, #222a78 8px 16px); color: #fff04d; }
 .alb-back { font-size: 17px; font-weight: 600; }
+.alb-new { position: absolute; bottom: 24px; padding: 2px 6px; border-radius: 4px; background: var(--pink); color: #2a0b1c; font-size: 12px; line-height: 1.1; }
 .alb-noart { display: grid; place-items: center; width: 64px; height: 64px; font-size: 30px; }
 @media (hover: hover) { .alb-sticker:hover { transform: translateY(-3px); } }
 .alb-book .hof-arrow { border: 0; background: #1c2150; color: #fff; }

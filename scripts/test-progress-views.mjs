@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 const V = await import('../shell/progress/vitrina-model.js');
 const A = await import('../shell/progress/album-model.js');
 const R = await import('../shell/progress/ranking-model.js');
+const { softCaps } = await import('../shell/progress/soft-caps.js');
 const C = await import('../shell/progress/calendar-model.js');
 const F = await import('../shell/progress/fama-model.js');
 const { achievementsFor, ALL_ACHIEVEMENTS } = await import('../runner/achievements.js');
@@ -120,6 +121,34 @@ test('cromos nuevos: la primera vez de cada daily, ninguno; después, solo los q
   assert.equal(A.freshStickers(first.save, 'b', [5]).fresh.size, 0, 'otro daily empieza de cero');
   assert.deepEqual(JSON.parse(A.withStickers(first.save, 'a', [2])), { a: [1, 2, 3] });
   assert.equal(A.freshStickers('{roto', 'a', [1]).fresh.size, 0);
+});
+
+test('cromos nuevos: un álbum vacío no es una visita, así que importar después no los tapa', () => {
+  assert.deepEqual(A.freshStickers(null, 'a', []), { fresh: new Set(), covered: false, save: null });
+  const ids = Array.from({ length: 200 }, (_, i) => i + 1);
+  for (const raw of [null, '{"a":[],"b":[7]}']) { // la segunda, de quien ya la tenía vacía
+    const r = A.freshStickers(raw, 'a', ids);
+    assert.deepEqual([r.fresh.size, r.covered], [0, false]);
+    assert.deepEqual(JSON.parse(r.save), { ...(raw ? { b: [7] } : {}), a: ids });
+  }
+});
+
+test('cromos nuevos: con 12 se tapan; con 13, solo la etiqueta', () => {
+  const ids = Array.from({ length: 14 }, (_, i) => i + 1);
+  const twelve = A.freshStickers('{"a":[1,2]}', 'a', ids);
+  assert.deepEqual([twelve.fresh.size, twelve.covered, twelve.save], [12, true, null]);
+  const thirteen = A.freshStickers('{"a":[1]}', 'a', ids);
+  assert.deepEqual([thirteen.fresh.size, thirteen.covered, thirteen.save], [13, false, null]);
+  assert.deepEqual(JSON.parse(A.withStickers('{"a":[1,300],"b":[7]}', 'a', [...thirteen.fresh])), { a: [...ids, 300], b: [7] }, 'lo ya visto no se pierde');
+});
+
+// ——— Nombres ———
+test('objetos y ataques: solo la primera letra de cada palabra, salvo las pequeñas, las siglas y los números', () => {
+  for (const [from, to] of [
+    ['DANZA ESPADA', 'Danza Espada'], ['GOTA DE MAR', 'Gota de Mar'], ['A BOCAJARRO', 'A Bocajarro'], ['PAZ Y AMOR', 'Paz y Amor'],
+    ['ÉTER MÁX.', 'Éter Máx.'], ['POL.CURACIÓN', 'Pol.Curación'], ['LECHE MU-MU', 'Leche Mu-Mu'], ['MÁS PS', 'Más PS'], ['MÁX. PP', 'Máx. PP'],
+    ['TIJERA X', 'Tijera X'], ['POKé BALL', 'Poké Ball'], ['MT01', 'MT01'], ['#605', '#605'], ['Danza Espada', 'Danza Espada'],
+  ]) assert.equal(softCaps(from), to);
 });
 
 // ——— La de todos ———

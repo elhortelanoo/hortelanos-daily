@@ -4,12 +4,15 @@ import { dexFor, withPendingDay } from '../../runner/daily-dex.js';
 import { frontSpriteFor } from '../../runner/sprite-variant.js';
 import { namesTableFor, speciesNameEs } from '../../runner/names-es.js';
 import { NAMES_EN } from '../../runner/names-en-data.js';
+import { lang } from '../../shared/i18n.js';
 import { packForGame } from '../../runner/pack-v2.js';
 import { speciesKey } from '../../runner/species-id.js';
 import { state } from './common.js';
 import { albumIds } from './album-model.js';
+import { softCaps } from './soft-caps.js';
 import { HUES } from './species-hues.js';
 
+const same = (name) => String(name).toUpperCase().replaceAll('’', "'"); // la tabla española escribe FARFETCH’D
 const tone = (id) => HUES[id - 1] ?? -1;
 
 /** Las especies de un daily, de la tabla de nombres de su pack. */
@@ -35,7 +38,7 @@ export function namer(game) {
   return (id) => {
     const name = tables.map((table) => speciesNameEs(table, id)).find(Boolean);
     const en = NAMES_EN.species[id]; // «Garchomp» aunque la tabla traiga «GARCHOMP»
-    if (name && en && name.toUpperCase() === en.toUpperCase()) return en;
+    if (name && en && same(name) === same(en)) return en;
     return name ?? en ?? `#${id}`;
   };
 }
@@ -43,9 +46,12 @@ export function namer(game) {
 let proper = null;
 /** «Wailord» aunque lo guardado diga «WAILORD»: solo cambia las mayúsculas de un nombre que ya es el de la tabla. */
 export function nice(name) {
-  proper ??= new Map(Object.values(NAMES_EN.species).map((n) => [n.toUpperCase(), n]));
-  return proper.get(String(name).toUpperCase()) ?? name;
+  proper ??= new Map(Object.values(NAMES_EN.species).map((n) => [same(n), n]));
+  return proper.get(same(name)) ?? name;
 }
+
+/** Objeto o ataque, como se lee: «Danza Espada», no «DANZA ESPADA». Los nombres ingleses ya vienen bien. */
+export const niceText = (name) => (lang() === 'en' ? name : softCaps(name));
 
 /** Sprite normal de una especie por su número común, o null. */
 export const spriteOf = (id) => frontSpriteFor('steven-archive', { id, personality: null, otId: null, shiny: null }, 'expansion-8fb02c6')?.path ?? null;

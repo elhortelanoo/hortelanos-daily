@@ -457,6 +457,9 @@ async function winRun(page, mode) {
       await hold('ArrowUp', 500 + Math.random() * 1000);
       await hold(back, side);
       await hold('ArrowUp', 600);
+      // Y un paso suelto: ida y vuelta iguales dejan siempre en la misma columna, quizá al lado de la puerta.
+      await hold(Math.random() < 0.5 ? 'ArrowLeft' : 'ArrowRight', 80 + Math.random() * 220);
+      await hold('ArrowUp', 400);
     }
     await KEYS.a(page, 350);
   }

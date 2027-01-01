@@ -5,6 +5,7 @@
 // victorias rápidas, siempre antes de que se guarde el estado del que se repite.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { readFileSync } from 'node:fs';
 import { KEYS, TOUCH, harness, info, key, play, shot, startRun, toFight, until, wait } from './lib-mundo-browser.mjs';
 
@@ -39,7 +40,8 @@ const readHp = (page, battler) => page.evaluate((a) => {
 const trace = (page) => page.evaluate(() => window.__trace);
 const span = (lines) => (lines.length ? `${lines.length} líneas, ${lines[0][0]}..${lines.at(-1)[0]}` : 'vacía');
 /** Lo repetido tiene que ser igual, fotograma a fotograma, a lo jugado: azar, combatientes, resultado y menú. */
-function compare(before, after) {
+// `min`: matando a los pocos milisegundos de guardar, entre el estado y la muerte caben muy pocos fotogramas.
+function compare(before, after, min = 20) {
   const byFrame = new Map();
   for (const line of before) if (!byFrame.has(line[0])) byFrame.set(line[0], line);
   const last = before.at(-1)[0];
@@ -50,7 +52,7 @@ function compare(before, after) {
     done.add(line[0]);
     assert.deepEqual([line[1], line[2], line[3], line[5]], [old[1], old[2], old[3], old[5]], `fotograma ${line[0]} (desde ${after[0][0]})`);
   }
-  assert.ok(done.size > 20, `solo ${done.size} fotogramas en común (antes ${span(before)}; después ${span(after)})`);
+  assert.ok(done.size > min, `solo ${done.size} fotogramas en común (antes ${span(before)}; después ${span(after)})`);
   return done.size;
 }
 
@@ -559,6 +561,273 @@ async function cost() {
   return `\n    ${lines.join('\n    ')}`;
 }
 
+// --- Matar el árbol entero de procesos -------------------------------------------------------------------------
+const log = (...what) => { if (process.env.MUNDO_DEBUG) console.log(new Date().toISOString().slice(11, 19), ...what); };
+/** Apunta la hora a la que cada escritura queda hecha de verdad (la transacción completa). */
+function spyWrites() {
+  window.__writes = [];
+  const put = IDBObjectStore.prototype.put;
+  IDBObjectStore.prototype.put = function spied(value, key) {
+    const line = { store: this.name, key, asked: performance.now(), t: null };
+    if (this.name === 'fights') line.frame = value.frame;
+    if (this.name === 'journals') line.keys = value.entries.map((e) => e[0]);
+    if (key === 'marcas') line.lost = Object.values(value).some((m) => m.lostAt !== null);
+    this.transaction.addEventListener('complete', () => { line.t = performance.now(); });
+    window.__writes.push(line);
+    return put.call(this, value, key);
+  };
+}
+
+/** Los procesos de ese navegador: el principal y los que lleva su perfil o cuelgan de él. */
+async function processTree(b) {
+  const root = b.process().pid;
+  if (process.platform !== 'win32') return [root];
+  const name = b.profile.split(/[\\/]/).at(-1);
+  // Sin bloquear: con otro caso en marcha, Node tiene que poder atender su orden de matar en el acto.
+  const { stdout: list } = await promisify(execFile)('powershell.exe', ['-NoProfile', '-Command',
+    `Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -match '${name}' -or $_.ParentProcessId -eq ${root} } | ForEach-Object { $_.ProcessId }`]);
+  return [...new Set([root, ...list.split(/\s+/).map(Number).filter(Boolean)])];
+}
+
+/**
+ * Deja puesta la orden de matar: `watch` mira cada línea de la traza y, si dice que sí, se termina en el acto el
+ * árbol entero de procesos (TerminateProcess a cada uno, lo de `taskkill /F`; después, `taskkill /F /T` por si
+ * hubiera nacido alguno). Devuelve lo que se llegó a ver, y en qué fotograma saltó la orden.
+ */
+async function armKill(b, page, watch, arg) {
+  let resolve;
+  const dead = new Promise((done) => { resolve = done; });
+  const seen = [];
+  let pids = [];
+  await page.exposeFunction('__more', (line) => { seen.push(line); });
+  await page.exposeFunction('__die', (lines) => {
+    for (const pid of pids) { try { process.kill(pid); } catch { /* ya no está */ } }
+    const trigger = lines.at(-1)[0];
+    seen.unshift(...lines);
+    const over = () => setTimeout(() => {
+      seen.trigger = trigger;
+      log(`murió ${seen.at(-1)[0] - trigger} fotogramas después de la orden`);
+      resolve(seen);
+    }, 200); // las últimas líneas llegan por el canal antes de que se cierre
+    if (process.platform === 'win32') execFile('taskkill', ['/F', '/T', '/PID', String(b.process().pid)], over);
+    else { b.process().kill('SIGKILL'); over(); }
+  });
+  await page.evaluate("window.__kill = () => { window.__dying = true; window.__die(window.__trace.slice(-4000)); }; 1");
+  pids = await processTree(b);
+  await page.evaluate(`window.__watch = (${watch})(${JSON.stringify(arg)}); 1`);
+  return { dead }; // envuelto: si no, quien espera la orden esperaría la muerte
+}
+const reopen = async (b, options = {}) => {
+  await wait(1500);
+  const again = await h.browser(b.profile);
+  return { b: again, page: await h.open(again, options) };
+};
+const turnOf = (page) => page.evaluate(() => {
+  const s = window.hortelanoMundo.session;
+  return s.live.u8(s.symbols.addresses.turn) + 1;
+});
+const noStamps = (page) => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('hortelano:mundo:sellos'))?.sellos ?? {}).length === 0
+  && Object.keys(JSON.parse(localStorage.getItem('hortelano:mundo:medallas'))?.medallas ?? {}).length === 0);
+
+/**
+ * Elegir ataque y matar: en cuanto se ve el golpe en gBattleMons (`when` 'damage') o a `when` ms de elegir.
+ * Al volver, lo visto tiene que repetirse: mismo turno, mismos PS, nunca otra vez ese menú tras haber visto el golpe.
+ */
+async function killAfterChoice(mode, when, { speed = true, cpu = 1 } = {}) {
+  let b = await h.browser();
+  log('abriendo');
+  let page = await h.open(b, { cpu });
+  await play(page);
+  log('jugando');
+  if (speed) await page.click('#speed');
+  await startRun(page, mode);
+  await wait(800);
+  log('mapa');
+  await toFight(page);
+  log('combate');
+  await until(page, (i) => i.stored, 30000, 'el estado del combate');
+  await wait(1200);
+  const turn = await turnOf(page);
+  log('turno', turn);
+  assert.equal((await info(page)).block.mode, mode, 'el modo');
+  const hp = [await readHp(page, 0), await readHp(page, 1)];
+  const armed = (await info(page)).frame;
+  const { dead } = await armKill(b, page, `(a) => { let at = null; let done = false; return (line) => {
+    if (a.when === 'damage') return line[8] !== a.hp[0] || line[9] !== a.hp[1];
+    if (at === null && line[5] === a.chosen) { at = line[6]; setTimeout(() => window.__kill(), a.when); done = true; }
+    return false;
+  }; }`, { when, hp, chosen: symbols.chosen });
+  log('armado', when, turn, hp);
+  try {
+    await KEYS.a(page, 700);
+    await KEYS.a(page, 300);
+    // Si el golpe depende de pasar algún texto, se pasa.
+    for (let i = 0; i < 80 && when === 'damage' && b.connected; i += 1) await KEYS.a(page, 250);
+  } catch (err) { log('teclas', err.message); }
+  log('teclas fuera', b.connected, await info(page).catch((e) => e.message));
+  const before = await Promise.race([dead, wait(90000).then(() => null)]);
+  assert.ok(before, 'no se ha llegado a matar');
+  // Solo lo de después de dejar puesta la orden: antes del combate gBattleMons dice otra cosa.
+  const changed = (lines) => lines.find((l) => l[0] > armed && (l[8] !== hp[0] || l[9] !== hp[1]));
+  const hit = changed(before);
+  log('muerto', before.length);
+  ({ b, page } = await reopen(b, { cpu }));
+  log('abierto');
+  const text = await offer(page);
+  assert.match(text, /mitad del combate/, text);
+  const now = await resumeFight(page);
+  log('de vuelta', now.frame, now.menu);
+  const back = { menu: now.menu, turn: await turnOf(page), hp: [await readHp(page, 0), await readHp(page, 1)] };
+  const again = back.menu && back.turn === turn && back.hp[0] === hp[0] && back.hp[1] === hp[1];
+  assert.equal(now.mark.lostAt, null);
+  if (again) {
+    assert.ok(!hit, `otra vez el menú del turno ${turn} habiendo visto el golpe (${hit?.[8]}/${hit?.[9]})`);
+    await b.close();
+    return `murió ${before.at(-1)[0] - before.trigger} fotogramas tras la orden; otra vez el menú del turno ${turn}; no se había visto ningún golpe`;
+  }
+  // Pasando texto con B (otro ritmo que antes) hasta el siguiente menú: el primer golpe tiene que ser el mismo.
+  await advance(page, { ...KEYS, a: KEYS.b }, async () => {
+    const i = await info(page);
+    return i.menu || !i.inBattle || i.outcome !== 0;
+  }, 90000, 250);
+  const after = await trace(page);
+  const same = compare(before, after, when === 'damage' ? 20 : 5);
+  const replayed = changed(after);
+  if (hit) {
+    assert.ok(replayed, 'el golpe no ha vuelto a salir');
+    assert.deepEqual([replayed[0], replayed[8], replayed[9]], [hit[0], hit[8], hit[9]], 'el golpe sale distinto');
+  }
+  await b.close();
+  const late = before.at(-1)[0] - before.trigger;
+  return `murió ${late} fotogramas tras la orden; ${hit ? `golpe visto (${hp} -> ${hit[8]}/${hit[9]}) e igual al volver` : 'sin golpe a la vista; turno ya elegido'}; ${same} fotogramas iguales`;
+}
+
+/** Matar justo al ponerse el byte 25: nunca dorado ni medalla. */
+async function killAtLost(mode) {
+  let b = await h.browser();
+  let page = await h.open(b);
+  await reachFight(page, mode);
+  await poke(page, [[monHp(0), 1], ...Array.from({ length: 6 }, (_, i) => [partyHp(0, i), i ? 0 : 1])]);
+  const { dead } = await armKill(b, page, '() => (line) => line[7] === 1', null);
+  try {
+    await attack(page);
+    await advance(page, KEYS, async () => !b.connected, 90000, 150);
+  } catch { /* ya ha muerto */ }
+  const seen = await Promise.race([dead, wait(60000).then(() => null)]);
+  assert.ok(seen, 'no se ha llegado a matar');
+  const late = seen.at(-1)[0] - seen.trigger;
+  ({ b, page } = await reopen(b));
+  const text = await offer(page).catch(() => null);
+  assert.ok(text !== null, 'no se ofrece seguir la partida');
+  await page.click('#resume-go');
+  const now = await until(page, (i) => i.state === 'playing' && i.loading === false && i.replaying === false && i.block, 180000, 'la vuelta');
+  if (/mitad/.test(text)) await advance(page, KEYS, async () => Boolean((await info(page)).block.lost), 60000, 150);
+  const end = await info(page);
+  assert.notEqual(end.mark.lostAt, null, 'sin marca de derrota');
+  assert.ok(await noStamps(page), 'sin sello ni medalla');
+  await b.close();
+  const how = /mitad/.test(text) ? `retomado y perdido otra vez (marca al volver: ${now.mark.lostAt})` : 'al mapa o sala, perdida';
+  return `murió ${late} fotogramas tras el byte 25: ${how}`;
+}
+
+/** Los dos con su último Pokémon y los dos caen en el mismo turno: empate, que cuenta como derrota. */
+async function draw(mode) {
+  const EXPLOSION = 153;
+  const b = await h.browser();
+  const page = await h.open(b);
+  await reachFight(page, mode);
+  await poke(page, [
+    [monHp(0), 900], [monHp(1), 1],
+    ...[0, 1, 2, 3].map((m) => [symbols.battleMons + 12 + m * 2, EXPLOSION]),
+    ...[0, 1].flatMap((side) => Array.from({ length: 6 }, (_, i) => [partyHp(side, i), i ? 0 : 1])),
+  ]);
+  await attack(page);
+  await advance(page, KEYS, async () => (await info(page)).outcome !== 0, 90000, 250);
+  const now = await info(page);
+  assert.equal(now.outcome, 3, 'no ha sido empate');
+  assert.equal(now.block.lost, 1, 'byte 25');
+  assert.notEqual(now.mark.lostAt, null, 'marcada como perdida');
+  await shot(page, `${mode}-empate`);
+  await wait(1500);
+  await page.reload({ waitUntil: 'load' });
+  const text = await offer(page).catch(() => null);
+  assert.ok(await noStamps(page));
+  if (text !== null) {
+    assert.doesNotMatch(text, /mitad/);
+    await page.click('#resume-go');
+    const back = await until(page, (i) => i.state === 'playing' && i.loading === false && i.block, 90000, 'la vuelta');
+    assert.notEqual(back.mark.lostAt, null);
+  }
+  await b.close();
+  return `gBattleOutcome 3, byte 25 a 1, marcada; ${text === null ? 'partida ya acabada al cerrar' : 'al volver sigue perdida'}`;
+}
+
+// --- Cuánto tarda en estar escrito -------------------------------------------------------------------------------
+const stats = (list) => {
+  const s = [...list].sort((a, b) => a - b);
+  return s.length ? `mediana ${Math.round(s[Math.floor(s.length / 2)])} ms, máx ${Math.round(s.at(-1))} ms (n=${s.length})` : 'sin muestras';
+};
+
+async function gaps() {
+  const lines = [];
+  for (const cpu of (process.env.MUNDO_CPU || '1,4,6').split(',').map(Number)) {
+    const state = [];
+    const diary = [];
+    let b = await h.browser();
+    let page = await h.open(b, { cpu, init: spyWrites });
+    await play(page);
+    await startRun(page, ARCADE);
+    await toFight(page);
+    for (let turn = 0; turn < 10; turn += 1) {
+      await until(page, (i) => i.menu && i.stored, 90000, 'el menú');
+      await poke(page, [[monHp(0), 281], [monHp(1), 300]]);
+      await wait(2000);
+      await page.evaluate(() => { window.__trace.length = 0; window.__writes.length = 0; });
+      await attack(page);
+      await wait(2500);
+      const sample = await page.evaluate((chosenFunc) => {
+        const t = window.__trace;
+        const k = t.findIndex((l) => l[5] === chosenFunc);
+        if (k < 0) return null;
+        const chosen = t[k];
+        // La última A antes de darse por elegida: el diario tiene que tenerla en disco.
+        let press = null;
+        for (let i = k; i > 0; i -= 1) if ((t[i][4] & 1) && !(t[i - 1][4] & 1)) { press = t[i]; break; }
+        const done = window.__writes.filter((w) => w.t !== null);
+        const saved = done.find((w) => w.store === 'fights' && w.frame >= chosen[0] - 2);
+        const noted = press && done.find((w) => w.store === 'journals' && w.keys.some((f) => f >= press[0] - 1));
+        return { state: saved ? saved.t - chosen[6] : null, diary: noted ? noted.t - press[6] : null };
+      }, symbols.chosen);
+      if (sample?.state != null) state.push(sample.state);
+      if (sample?.diary != null) diary.push(sample.diary);
+      console.log(`      ${new Date().toISOString().slice(11, 19)} cpu ${cpu} turno ${turn}: ${JSON.stringify(sample)}`);
+      await advance(page, KEYS, async () => (await info(page)).menu, 90000, 500);
+    }
+    await b.close();
+
+    const mark = [];
+    for (let n = 0; n < 5; n += 1) {
+      b = await h.browser();
+      page = await h.open(b, { cpu, init: spyWrites });
+      await reachFight(page, ARCADE);
+      await poke(page, [[monHp(0), 1], ...Array.from({ length: 6 }, (_, i) => [partyHp(0, i), i ? 0 : 1])]);
+      await attack(page);
+      await advance(page, KEYS, async () => Boolean((await info(page)).block.lost), 120000, 200);
+      await wait(1500);
+      const ms = await page.evaluate(() => {
+        const seen = window.__trace.find((l) => l[7] === 1);
+        const done = window.__writes.find((w) => w.lost && w.t !== null);
+        return seen && done ? done.t - seen[6] : null;
+      });
+      if (ms !== null) mark.push(ms);
+      console.log(`      ${new Date().toISOString().slice(11, 19)} cpu ${cpu} derrota ${n}: ${ms}`);
+      await b.close();
+    }
+    lines.push(`CPU ${cpu}x`, `  elegir -> estado escrito: ${stats(state)}`, `  pulsar A -> diario con ella escrito: ${stats(diary)}`, `  byte 25 -> marca en IndexedDB: ${stats(mark)}`);
+  }
+  return `\n    ${lines.join('\n    ')}`;
+}
+
 const CASES = {
   'a-menu-reload': () => point(ARCADE, 'menu', 'reload'),
   'a-moves-reload': () => point(ARCADE, 'moves', 'reload', { keys: true }),
@@ -585,6 +854,23 @@ const CASES = {
   'a-gap-reload': () => gap(ARCADE, 'reload'),
   'l-gap-hide': () => gap(LEAGUE, 'hide'),
   'a-gap-kill': () => gap(ARCADE, 'kill'),
+  'a-kill-damage': () => killAfterChoice(ARCADE, 'damage', { speed: false }),
+  'a-kill-damage-x2': () => killAfterChoice(ARCADE, 'damage'),
+  'a-kill-damage-cpu6': () => killAfterChoice(ARCADE, 'damage', { speed: false, cpu: 6 }),
+  'l-kill-damage': () => killAfterChoice(LEAGUE, 'damage', { speed: false }),
+  'l-kill-damage-x2': () => killAfterChoice(LEAGUE, 'damage'),
+  'a-kill-100': () => killAfterChoice(ARCADE, 100, { speed: false }),
+  'a-kill-300': () => killAfterChoice(ARCADE, 300, { speed: false }),
+  'a-kill-600': () => killAfterChoice(ARCADE, 600, { speed: false }),
+  'a-kill-1000': () => killAfterChoice(ARCADE, 1000, { speed: false }),
+  'l-kill-100': () => killAfterChoice(LEAGUE, 100, { speed: false }),
+  'l-kill-300': () => killAfterChoice(LEAGUE, 300, { speed: false }),
+  'l-kill-600': () => killAfterChoice(LEAGUE, 600, { speed: false }),
+  'l-kill-1000': () => killAfterChoice(LEAGUE, 1000, { speed: false }),
+  'a-kill-lost': () => killAtLost(ARCADE),
+  'l-kill-lost': () => killAtLost(LEAGUE),
+  'a-draw': () => draw(ARCADE),
+  'l-draw': () => draw(LEAGUE),
 };
 
 const LOGS = [];
@@ -596,7 +882,9 @@ h.open = async (...args) => {
   return page;
 };
 
+// Las medidas van solas: no se lanzan si no se piden.
 if (only.includes('coste')) CASES.coste = cost;
+if (only.includes('huecos')) CASES.huecos = gaps;
 const queue = Object.keys(CASES).filter((name) => !only.length || only.includes(name));
 let failed = 0;
 await Promise.all(Array.from({ length: jobs }, async () => {

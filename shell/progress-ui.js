@@ -210,7 +210,8 @@ function renderPlan(plan, games) {
     const card = el('section', 'progress-game');
     card.append(el('h3', 'progress-game-name', gameName(games, 'mundo')));
     const { mundo } = plan;
-    if (!mundo.changed) card.append(el('p', 'progress-game-line', t('shell.nadaCambia')));
+    // Solo los anunciados, que no se ven: para quien mira, no cambia nada.
+    if (!mundo.stampsChanged && !mundo.medals.changed) card.append(el('p', 'progress-game-line', t('shell.nadaCambia')));
     else if (mundo.stampsChanged) card.append(el('p', 'progress-game-line', t('mundo.sellosNuevos', { n: mundo.added })));
     if (mundo.medals.changed) card.append(el('p', 'progress-game-line', t('mundo.medallasNuevas', { n: mundo.medals.added })));
     ui.summary.append(card);
@@ -362,6 +363,10 @@ async function prepareUndo() {
       const card = el('section', 'progress-game');
       card.append(el('h3', 'progress-game-name', gameName(games, 'mundo')));
       card.append(el('p', 'progress-game-line', `${t('mundo.album')}: ${albumCount(check.backup.mundo.before)}`));
+      const { medals } = check.backup.mundo;
+      if (medals && JSON.stringify(medals.before) !== JSON.stringify(medals.written)) {
+        card.append(el('p', 'progress-game-line', t('mundo.medallasVuelven', { n: Object.keys(medals.before.medallas).length })));
+      }
       ui.summary.append(card);
     }
     if (!check.ok) {

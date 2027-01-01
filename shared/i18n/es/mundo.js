@@ -19,6 +19,7 @@ export default {
   noRetomableArcade: 'Ese combate no se ha podido retomar: vuelves al mapa y esta partida ya solo da sello plateado.',
   noRetomableLiga: 'Ese combate no se ha podido retomar: vuelves a la sala y esta Liga ya no da medalla.',
   medallasNuevas: 'Medallas nuevas: {n}.',
+  medallasVuelven: 'Medallas de Liga: {n}.',
   siguiendo: 'Recuperando tu partida…',
   modoLiga: 'LIGA',
   modoArcade: 'ARCADE',

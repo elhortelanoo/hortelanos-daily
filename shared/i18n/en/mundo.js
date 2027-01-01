@@ -18,6 +18,7 @@ export default {
   noRetomableArcade: 'That battle could not be resumed: you are back on the map and this run can only earn a silver seal now.',
   noRetomableLiga: 'That battle could not be resumed: you are back in the room and this League no longer earns a medal.',
   medallasNuevas: 'New medals: {n}.',
+  medallasVuelven: 'League medals: {n}.',
   siguiendo: 'Restoring your run…',
   modoLiga: 'LEAGUE',
   modoArcade: 'ARCADE',

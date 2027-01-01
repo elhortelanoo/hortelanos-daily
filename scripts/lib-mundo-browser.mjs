@@ -14,7 +14,12 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 export const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
 export async function harness(port) {
-  const server = spawn(process.execPath, [fileURLToPath(new URL('./serve.mjs', import.meta.url)), String(port)], { stdio: 'ignore' });
+  const server = spawn(process.execPath, [fileURLToPath(new URL('./serve.mjs', import.meta.url)), String(port)], { stdio: ['ignore', 'pipe', 'ignore'] });
+  // Con el puerto ocupado (un servidor de una tanda cortada) no se sigue: las páginas vendrían de otro.
+  await new Promise((ready, fail) => {
+    server.stdout.once('data', ready);
+    server.once('exit', () => fail(new Error(`no arranca el servidor en el puerto ${port}`)));
+  });
   const BASE = `http://localhost:${port}`;
   const profiles = [];
   /** Un navegador con perfil propio en disco: se puede matar el proceso y volver a abrir el mismo. */
@@ -30,7 +35,7 @@ export async function harness(port) {
     b.profile = profile;
     return b;
   }
-  async function open(b, { lang = 'es', touch = false, cpu = 1, storage = {} } = {}) {
+  async function open(b, { lang = 'es', touch = false, cpu = 1, storage = {}, init = null } = {}) {
     const page = await b.newPage();
     await page.setViewport(touch ? { width: 360, height: 740, isMobile: true, hasTouch: true } : { width: 1366, height: 768 });
     page.errors = [];
@@ -48,6 +53,7 @@ export async function harness(port) {
       }
       sessionStorage.setItem('hortelano:skip-boot', '1');
     }, lang, storage);
+    if (init) await page.evaluateOnNewDocument(init);
     // La traza: una línea por fotograma con lo que tiene que salir igual al repetir.
     await page.evaluateOnNewDocument(() => {
       window.__trace = [];
@@ -69,7 +75,13 @@ export async function harness(port) {
             const from = s.reader.base + (a.battleMons - 0x02000000);
             let hash = 2166136261;
             for (let i = from; i < from + 4 * 0x80; i += 1) hash = Math.imul(hash ^ heap[i], 16777619) >>> 0;
-            window.__trace.push([s.live.frame(), s.live.rng(), hash, s.live.outcome(), s.live.keys(), s.live.mainFunc(), performance.now()]);
+            const hp = (n) => heap[from + n * 140 + 42] | (heap[from + n * 140 + 43] << 8);
+            const line = [s.live.frame(), s.live.rng(), hash, s.live.outcome(), s.live.keys(), s.live.mainFunc(), performance.now(),
+              heap[s.reader.base + (a.mundo - 0x02000000) + 25], hp(0), hp(1)];
+            window.__trace.push(line);
+            // Orden de matar (la prueba): lo que pasa mientras muere se sigue mandando, fotograma a fotograma.
+            if (window.__dying) window.__more(line);
+            if (window.__watch?.(line)) { window.__watch = null; window.__kill(); }
             if (window.__trace.length > 40000) window.__trace.splice(0, 10000);
           } catch { /* cerrando */ }
         };

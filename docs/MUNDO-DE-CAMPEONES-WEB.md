@@ -75,6 +75,15 @@ sigue como antes.
 Coste medido (`npm run test:mundo-medias-browser -- coste`, Chrome sin ventana en este PC): mayor hueco entre
 fotogramas al guardar frente a sin guardar (mediana), 7/7 ms sin frenar la CPU, 15/14 ms a 4x y 26/17 ms a 6x.
 
+Lo que tarda en estar escrito (`-- huecos`, mediana/máximo, sin frenar, 4x y 6x): estado desde que se elige la
+acción, 173/184, 205/342 y 291/325 ms; diario con la última pulsación, 1/1, 2/25 y 11/12 ms; marca de derrota en
+IndexedDB desde el byte 25, 42/43, 34/42 y 19/47 ms. `localStorage` no llega al disco en el acto: si el navegador
+muere, cuenta IndexedDB.
+
+Matando el árbol de procesos (`-- a-kill-damage a-kill-100 a-kill-lost …`): con el golpe ya visto se vuelve a ver el
+mismo; entre 100 y 1.000 ms de elegir, el turno sigue elegido; justo tras el byte 25, o se retoma y se vuelve a
+perder, o se va al mapa o sala perdida.
+
 ### Probarlo con sellos puestos
 
 ```

@@ -36,6 +36,18 @@ const readHp = (page, battler) => page.evaluate((a) => {
   return heap[at] | (heap[at + 1] << 8);
 }, monHp(battler));
 
+/** gBattlerPartyIndexes del ELF (como PARTIES, solo para las pruebas): qué sitio del equipo está en el campo. */
+const ACTIVE = Number(process.env.MUNDO_ACTIVE || 0x02000124);
+/** Escrituras que dejan a ese bando solo con el que está en el campo. Dejar en pie a otro descuadra el combate. */
+async function onlyActive(page, side) {
+  const active = await page.evaluate((addr) => {
+    const s = window.hortelanoMundo.session;
+    return s.emu.getEmscriptenModule().HEAPU8[s.reader.base + (addr - 0x02000000)];
+  }, ACTIVE + side * 2);
+  assert.ok(active < 6, `sitio en el campo: ${active}`);
+  return Array.from({ length: 6 }, (_, i) => i).filter((i) => i !== active).map((i) => [partyHp(side, i), 0]);
+}
+
 // --- Traza ---------------------------------------------------------------------------------------------------
 const trace = (page) => page.evaluate(() => window.__trace);
 const span = (lines) => (lines.length ? `${lines.length} líneas, ${lines[0][0]}..${lines.at(-1)[0]}` : 'vacía');
@@ -144,7 +156,7 @@ const MOMENTS = {
   moves: async (page, pad) => { await pad.a(page, 900); },
   attack: async (page, pad) => { await attack(page, pad); await wait(1500); },
   faint: async (page, pad) => {
-    await poke(page, [[monHp(1), 1], [partyHp(1, 0), 1]]);
+    await poke(page, [[monHp(1), 1]]);
     await attack(page, pad);
     // Mirando a menudo: en cuanto cae entra el siguiente, con los PS enteros.
     await page.evaluate((hp) => {
@@ -159,7 +171,7 @@ const MOMENTS = {
   },
   between: async (page, pad) => { // el combate ganado y aún sin el siguiente punto de guardado
     // Al rival solo le queda el que está fuera, y con 1 PS.
-    await poke(page, [[monHp(1), 1], ...Array.from({ length: 6 }, (_, i) => [partyHp(1, i), i ? 0 : 1])]);
+    await poke(page, [[monHp(1), 1], ...await onlyActive(page, 1)]);
     await attack(page, pad);
     assert.ok(await advance(page, pad, async () => (await info(page)).outcome === 1, 180000), 'no se ha ganado');
   },
@@ -263,7 +275,7 @@ async function loss(mode) {
   const b = await h.browser();
   let page = await h.open(b);
   await reachFight(page, mode);
-  await poke(page, [[monHp(0), 1], ...Array.from({ length: 6 }, (_, i) => [partyHp(0, i), i ? 0 : 1])]);
+  await poke(page, [[monHp(0), 1], ...await onlyActive(page, 0)]);
   await attack(page);
   await advance(page, KEYS, async () => Boolean((await info(page)).block.lost), 120000, 200);
   const was = await info(page);
@@ -292,20 +304,38 @@ async function gap(mode, how) {
   let b = await h.browser();
   let page = await h.open(b);
   await reachFight(page, mode);
-  await poke(page, [[monHp(0), 1], ...Array.from({ length: 6 }, (_, i) => [partyHp(0, i), i ? 0 : 1])]);
-  await page.evaluate((hp) => {
-    const s = window.hortelanoMundo.session;
-    const heap = s.emu.getEmscriptenModule().HEAPU8;
-    const at = s.reader.base + (hp - 0x02000000);
-    window.__zero = null;
-    setInterval(() => { if (window.__zero === null && !heap[at] && !heap[at + 1]) window.__zero = s.live.frame(); }, 4);
-  }, monHp(0));
-  await attack(page);
-  assert.ok(await advance(page, KEYS, () => page.evaluate(() => window.__zero !== null), 60000, 60), 'no ha caído');
-  const was = await info(page);
-  assert.equal(was.block.lost, 0, 'el byte 25 ya estaba puesto: no se ha probado el hueco');
-  const zero = await page.evaluate(() => window.__zero);
-  ({ b, page } = await closeBy(how, b, page, {}));
+  await poke(page, [[monHp(0), 1], ...await onlyActive(page, 0)]);
+  // En el fotograma en que la barra llega a 0 la propia página mata o congela el juego: Node llegaría tarde.
+  let seen = null;
+  if (how === 'kill') ({ dead: seen } = await armKill(b, page, '() => (line) => line[8] === 0', null));
+  else {
+    await page.evaluate(() => {
+      window.__zero = null;
+      window.__watch = (line) => {
+        if (line[8] !== 0) return false;
+        window.__zero = { frame: line[0], lost: line[7] };
+        window.__kill = () => window.hortelanoMundo.session.emu.pauseGame();
+        return true;
+      };
+    });
+  }
+  let zero;
+  if (how === 'kill') {
+    try {
+      await attack(page);
+      await advance(page, KEYS, async () => !b.connected, 60000, 60);
+    } catch { /* ya ha muerto */ }
+    const lines = await Promise.race([seen, wait(60000).then(() => null)]);
+    assert.ok(lines, 'no ha caído');
+    zero = { frame: lines.trigger, lost: lines.find((l) => l[0] === lines.trigger)[7] };
+    ({ b, page } = await reopen(b));
+  } else {
+    await attack(page);
+    assert.ok(await advance(page, KEYS, () => page.evaluate(() => window.__zero !== null), 60000, 60), 'no ha caído');
+    zero = await page.evaluate(() => window.__zero);
+    ({ b, page } = await closeBy(how, b, page, {}));
+  }
+  assert.equal(zero.lost, 0, 'el byte 25 ya estaba puesto: no se ha probado el hueco');
   const text = await offer(page);
   await page.click('#resume-go');
   const now = await until(page, (i) => i.state === 'playing' && i.loading === false && i.replaying === false && i.block, 180000, 'la vuelta');
@@ -321,7 +351,7 @@ async function gap(mode, how) {
     out = 'al mapa, perdida';
   }
   await b.close();
-  return `cerrado en el fotograma ${was.frame} (barra a 0 en el ${zero}): ${out}`;
+  return `barra a 0 y byte 25 sin poner en el fotograma ${zero.frame}: ${out}`;
 }
 
 /** En una partida retomada ya perdida, reiniciar vuelve a la portada y lo siguiente arranca sin el campo 28. */
@@ -393,10 +423,14 @@ async function winRun(page, mode) {
       console.log(`      [${mode}] ${shots}: combates=${fights} sitio=${now.block.where} ganados=${now.block.wins} menu=${now.menu} batalla=${now.inBattle}`);
       await shot(page, `entera-${mode}-${process.env.MUNDO_TAG || ''}${shots}`);
     }
+    if (now.inBattle && !now.menu && await readHp(page, 0) === 0) {
+      for (const name of ['z', 'z', 'ArrowDown', 'x', 'x']) await key(page, name, 350);
+      continue;
+    }
     if (now.menu && now.inBattle) {
       fights += 1;
       // Y el nuestro, con PS de sobra para no caer.
-      await poke(page, [[monHp(0), 999], [monHp(1), 1], ...Array.from({ length: 6 }, (_, i) => [partyHp(1, i), i ? 0 : 1])]);
+      await poke(page, [[monHp(0), 999], [monHp(1), 1], ...await onlyActive(page, 1)]);
       // Desde donde esté (la lista de ataques, el equipo): atrás hasta «Luchar» y el primer ataque.
       for (let i = 0; i < 6; i += 1) {
         for (const name of ['z', 'z', 'ArrowUp', 'ArrowLeft']) await key(page, name, 250);
@@ -474,7 +508,7 @@ async function silver() {
   const b = await h.browser();
   const page = await h.open(b);
   await reachFight(page, ARCADE);
-  await poke(page, [[monHp(0), 1], ...Array.from({ length: 6 }, (_, i) => [partyHp(0, i), i ? 0 : 1])]);
+  await poke(page, [[monHp(0), 1], ...await onlyActive(page, 0)]);
   await attack(page);
   await advance(page, KEYS, async () => Boolean((await info(page)).block.lost), 120000, 200);
   assert.equal((await info(page)).block.lost, 1);
@@ -707,7 +741,7 @@ async function killAtLost(mode) {
   let b = await h.browser();
   let page = await h.open(b);
   await reachFight(page, mode);
-  await poke(page, [[monHp(0), 1], ...Array.from({ length: 6 }, (_, i) => [partyHp(0, i), i ? 0 : 1])]);
+  await poke(page, [[monHp(0), 1], ...await onlyActive(page, 0)]);
   const { dead } = await armKill(b, page, '() => (line) => line[7] === 1', null);
   try {
     await attack(page);
@@ -739,7 +773,7 @@ async function draw(mode) {
   await poke(page, [
     [monHp(0), 900], [monHp(1), 1],
     ...[0, 1, 2, 3].map((m) => [symbols.battleMons + 12 + m * 2, EXPLOSION]),
-    ...[0, 1].flatMap((side) => Array.from({ length: 6 }, (_, i) => [partyHp(side, i), i ? 0 : 1])),
+    ...await onlyActive(page, 0), ...await onlyActive(page, 1),
   ]);
   await attack(page);
   await advance(page, KEYS, async () => (await info(page)).outcome !== 0, 90000, 250);
@@ -810,7 +844,7 @@ async function gaps() {
       b = await h.browser();
       page = await h.open(b, { cpu, init: spyWrites });
       await reachFight(page, ARCADE);
-      await poke(page, [[monHp(0), 1], ...Array.from({ length: 6 }, (_, i) => [partyHp(0, i), i ? 0 : 1])]);
+      await poke(page, [[monHp(0), 1], ...await onlyActive(page, 0)]);
       await attack(page);
       await advance(page, KEYS, async () => Boolean((await info(page)).block.lost), 120000, 200);
       await wait(1500);

@@ -197,6 +197,13 @@ const MOMENTS = {
   moves: async (page, pad) => { await pad.a(page, 900); },
   attack: async (page, pad) => { await attack(page, pad); await wait(1500); },
   faint: async (page, pad) => {
+    const mine = () => page.evaluate((mon) => { // especie y primer ataque del nuestro, que es el que se usa
+      const s = window.hortelanoMundo.session;
+      const heap = s.emu.getEmscriptenModule().HEAPU8;
+      const u16 = (a) => heap[s.reader.base + (a - 0x02000000)] | (heap[s.reader.base + (a - 0x02000000) + 1] << 8);
+      return { species: u16(mon), move: u16(mon + 12) };
+    }, symbols.battleMons);
+    console.log(`      caída: el nuestro ${JSON.stringify(await mine())}; el rival ${JSON.stringify(await rivalPlan(page))}`);
     await poke(page, [[monHp(1), 1]]);
     await attack(page, pad);
     // Mirando a menudo: en cuanto cae entra el siguiente, con los PS enteros.
@@ -207,7 +214,12 @@ const MOMENTS = {
       const at = s.reader.base + (hp - 0x02000000);
       setInterval(() => { if (!heap[at] && !heap[at + 1]) window.__fainted = true; }, 5);
     }, monHp(1));
-    assert.ok(await advance(page, pad, () => page.evaluate(() => window.__fainted), 40000, 100), 'no ha caído el rival');
+    const fell = await advance(page, pad, () => page.evaluate(() => window.__fainted), 40000, 100);
+    if (!fell) {
+      console.log(`      no cae: PS del rival ${await readHp(page, 1)}; el nuestro ${JSON.stringify(await mine())}; el rival ${JSON.stringify(await rivalPlan(page))}`);
+      await shot(page, 'no-cae');
+    }
+    assert.ok(fell, 'no ha caído el rival');
     await wait(500);
   },
   between: async (page, pad) => { // el combate ganado y aún sin el siguiente punto de guardado

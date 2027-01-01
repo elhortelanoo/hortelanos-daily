@@ -2,21 +2,31 @@
 // Solo lectura y sin DOM: se prueba en scripts/test-mundo.mjs.
 
 export const SIGNATURE = 'MUNDOCAMP-STATE1';
-export const BLOCK_SIZE = 36;
+/** Versión 2 (pack 0.2.0); la 1 (0.1.5) son los primeros 36 bytes y se sigue entendiendo. */
+export const BLOCK_SIZE = 44;
+const V1_SIZE = 36;
 export const MODE = Object.freeze({ BATTLE: 0, LEAGUE: 1, ARCADE: 2 });
 export const WHERE = Object.freeze({ MENU: 0, BETWEEN: 1, ROOM: 2, BATTLE: 3, END: 4 });
 export const RESULT = Object.freeze({ NONE: 0, WON: 1, LOST: 2, LEFT: 3 });
 
 const SIGNATURE_WORDS = new Uint32Array(new TextEncoder().encode(SIGNATURE).buffer);
 
+const u16 = (b, at) => b[at] | (b[at + 1] << 8);
 const u32 = (b, at) => (b[at] | (b[at + 1] << 8) | (b[at + 2] << 16) | (b[at + 3] << 24)) >>> 0;
 
-/** Los 36 bytes leídos de una vez, o null si no son un bloque de la versión que se entiende. */
+/** Los bytes leídos de una vez, o null si no son un bloque de una versión que se entiende. */
 export function parseBlock(bytes) {
-  if (!bytes || bytes.length < BLOCK_SIZE) return null;
+  if (!bytes || bytes.length < V1_SIZE) return null;
   for (let i = 0; i < SIGNATURE.length; i += 1) if (bytes[i] !== SIGNATURE.charCodeAt(i)) return null;
-  if (bytes[16] !== 1) return null;
+  const version = bytes[16];
+  if (version !== 1 && (version !== 2 || bytes.length < BLOCK_SIZE)) return null;
+  const v2 = version === 2;
   return {
+    version,
+    lost: v2 ? bytes[25] : 0,
+    announced: v2 ? bytes[26] : 255,
+    turns: v2 ? u16(bytes, 36) : 0,
+    fainted: v2 ? u16(bytes, 38) : 0,
     where: bytes[17],
     mode: bytes[18],
     format: bytes[19],
@@ -82,10 +92,19 @@ export function createTracker() {
   };
 }
 
-/** El sello que da ese final, o null: solo el Arcade ganado. */
-export function stampFor(block) {
+/**
+ * El sello que da ese final, o null: solo el Arcade ganado. `lost`: la web sabe que esa partida perdió un
+ * combate (no basta con lo que diga el juego).
+ */
+export function stampFor(block, lost = false) {
   if (block.mode !== MODE.ARCADE || block.result !== RESULT.WON) return null;
-  return { champion: block.champion, sello: block.continued ? 'plata' : 'oro' };
+  return { champion: block.champion, sello: block.continued || block.lost || lost ? 'plata' : 'oro' };
+}
+
+/** El campeón que gana medalla con ese final, o null: la Liga ganada en individual sin perder. El 20 no tiene. */
+export function medalFor(block, lost = false) {
+  if (block.mode !== MODE.LEAGUE || block.result !== RESULT.WON || block.format !== 0 || block.champion > 19) return null;
+  return block.continued || block.lost || lost ? null : block.champion;
 }
 
 /** ¿Se perdería algo al salir ahora? `saved`: lo guardado de ESTA partida (o null). */

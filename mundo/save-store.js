@@ -1,9 +1,12 @@
 // La partida guardada: una como mucho, en IndexedDB `hortelano-mundo`. Si el almacén está lleno o bloqueado,
 // se juega igual y no se guarda. Con dos pestañas solo guarda la que tiene el candado.
 
+import { mergeRuns } from './marks.js';
+
 export const DB_NAME = 'hortelano-mundo';
 const STORE = 'partida';
 const KEY = 'actual';
+const MARKS = 'marcas';
 export const LOCK_NAME = 'hortelano:mundo:partida';
 
 const asPromise = (request) => new Promise((resolve, reject) => {
@@ -27,9 +30,9 @@ export function createSaveStore(idb = undefined) {
     return opening;
   }
 
-  async function run(mode, action) {
+  async function run(mode, action, options = undefined) {
     const db = await open();
-    const tx = db.transaction(STORE, mode);
+    const tx = options ? db.transaction(STORE, mode, options) : db.transaction(STORE, mode);
     const done = new Promise((resolve, reject) => {
       tx.oncomplete = resolve;
       tx.onerror = () => reject(tx.error);
@@ -46,7 +49,26 @@ export function createSaveStore(idb = undefined) {
     },
     /** false si no se ha podido guardar. */
     async put(record) {
-      try { await run('readwrite', (s) => s.put(record, KEY)); return true; } catch (err) { console.warn('partida: no se pudo guardar', err); return false; }
+      // Estricta: «escrita» quiere decir en disco, que de esto depende dar por detrás un combate.
+      try { await run('readwrite', (s) => s.put(record, KEY), { durability: 'strict' }); return true; } catch (err) { console.warn('partida: no se pudo guardar', err); return false; }
+    },
+    /** Las marcas de las partidas (mundo/marks.js), o {} si no se pueden leer. */
+    async getMarks() {
+      try { return (await run('readonly', (s) => s.get(MARKS))) ?? {}; } catch { return {}; }
+    },
+    /** Junta estas marcas con las guardadas, en la misma transacción. false si no se ha podido. */
+    async mergeMarks(runs) {
+      try {
+        await run('readwrite', (s) => {
+          const request = s.get(MARKS);
+          request.addEventListener('success', () => s.put(mergeRuns(request.result, runs), MARKS));
+          return request;
+        }, { durability: 'strict' });
+        return true;
+      } catch (err) {
+        console.warn('partida: no se pudo apuntar la marca', err);
+        return false;
+      }
     },
     async remove() {
       try { await run('readwrite', (s) => s.delete(KEY)); return true; } catch { return false; }

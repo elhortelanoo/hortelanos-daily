@@ -3,8 +3,11 @@
 // mundo/img/caras.png (16 de 24 x 32 en fila, en el orden fijo de los campeones; sacadas de la pantalla de elegir
 // campeón del propio juego).
 
-import { CHAMPION_COUNT, GOLD, normalizeStamps, stampCount } from './mundo-sellos.js';
+import { GOLD, normalizeStamps } from './mundo-sellos.js';
 import { lang, t } from './i18n.js';
+
+/** Las caras que enseña el álbum: las 16 de siempre, haya los sellos que haya. */
+export const ALBUM_COUNT = 16;
 
 // Nombres propios, como salen en el juego. El orden es el del protocolo y no cambia.
 const NAMES = {
@@ -14,14 +17,16 @@ const NAMES = {
 
 export const championName = (n, language = lang()) => NAMES[language]?.[n] ?? NAMES.es[n] ?? '';
 
-export const albumCount = (stamps) => t('mundo.cuenta', { n: stampCount(stamps) });
+export const albumCount = (stamps) => t('mundo.cuenta', {
+  n: Object.keys(normalizeStamps(stamps).sellos).filter((n) => Number(n) < ALBUM_COUNT).length,
+});
 
 /** La rejilla de caras. */
 export function albumGrid(doc, stamps) {
   const { sellos } = normalizeStamps(stamps);
   const grid = doc.createElement('ul');
   grid.className = 'mundo-album';
-  for (let n = 0; n < CHAMPION_COUNT; n += 1) {
+  for (let n = 0; n < ALBUM_COUNT; n += 1) {
     const sello = sellos[n]?.sello ?? null;
     const item = doc.createElement('li');
     item.className = 'mundo-cara';
@@ -33,7 +38,7 @@ export function albumGrid(doc, stamps) {
     face.className = 'mundo-cara-foto';
     face.setAttribute('role', 'img');
     face.setAttribute('aria-label', label);
-    face.style.backgroundPositionX = `${(n / (CHAMPION_COUNT - 1)) * 100}%`;
+    face.style.backgroundPositionX = `${(n / (ALBUM_COUNT - 1)) * 100}%`;
     item.append(face);
     grid.append(item);
   }

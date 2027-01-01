@@ -5,7 +5,7 @@
 
 export const STAMPS_KEY = 'hortelano:mundo:sellos';
 export const STAMPS_VERSION = 1;
-export const CHAMPION_COUNT = 16;
+export const CHAMPION_COUNT = 21;
 export const GOLD = 'oro';
 export const SILVER = 'plata';
 

@@ -160,6 +160,7 @@ function setGames(list) {
   langSwitch.showNote(someWithoutLocale(games, 'en') ? 'comun.battleNoteMenu' : null);
 }
 let catalogReady = false;
+let catalogJob = null; // la lectura del catálogo en marcha, o la última
 let selected = 0;
 let booting = true;
 let bootTimer = null;
@@ -261,7 +262,7 @@ async function loadCatalogFromFetch() {
   if (!res.ok) throw new Error(t('shell.catalogoHttp', { status: res.status }));
   const catalog = await res.json();
   if (!Array.isArray(catalog.games) || !catalog.games.length) {
-    throw new Error(t('shell.catalogoVacio'));
+    throw Object.assign(new Error(t('shell.catalogoVacio')), { emptyCatalog: true });
   }
   catalogVersion = catalog.launcher?.version ?? null;
   const enriched = [];
@@ -1605,7 +1606,7 @@ if (skipBoot) {
 
 initWorldVideo(document.querySelector('.world-loop'));
 
-initHallOfFame({ catalog: () => (catalogReady ? games : []) });
+initHallOfFame({ catalog: whenCatalog });
 
 initFeedback({ version: () => desktopInfo?.launcherVersion ?? catalogVersion });
 initShareGame();
@@ -1639,11 +1640,14 @@ initProgressPanel({
   onChange: () => void dailyCard.refreshProgress(games),
 });
 
-loadCatalogFromFetch()
-  .then(async (catalog) => {
+/** Lee el catálogo y, al llegar, sigue con el arranque y el menú. */
+function startCatalog() {
+  catalogJob = loadCatalogFromFetch().then((catalog) => {
     setGames(catalog.games);
     catalogReady = true;
     restoreSelectedIndex();
+  });
+  catalogJob.then(async () => {
     whenDesktopReady(800)
       .then(() => enrichFromDesktop({ games }))
       .then((enriched) => {
@@ -1666,10 +1670,23 @@ loadCatalogFromFetch()
 
     setBootHint(touchQuery.matches ? t('shell.tocaSaltar') : t('shell.pulsaSaltar'));
     return runBoot();
-  })
-  .catch((err) => {
+  }).catch((err) => {
     const text = errorText(err);
     bootLog.textContent += `FATAL: ${text}\n`;
     setBootHint(text);
     catalogReady = false;
   });
+}
+
+/**
+ * Los dailies en cuanto el catálogo esté leído ([] solo si de verdad no tiene ninguno). Si no se ha podido leer,
+ * falla; con `retry` se vuelve a pedir.
+ */
+async function whenCatalog({ retry = false } = {}) {
+  if (catalogReady) return games;
+  if (retry) startCatalog();
+  try { await catalogJob; } catch (err) { if (!err?.emptyCatalog) throw err; return []; }
+  return games;
+}
+
+startCatalog();

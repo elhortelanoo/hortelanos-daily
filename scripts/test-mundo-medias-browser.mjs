@@ -450,9 +450,12 @@ async function winRun(page, mode) {
       const hold = async (name, ms) => { await page.keyboard.down(name); await wait(ms); await page.keyboard.up(name); await wait(150); };
       await hold('ArrowUp', 700);
       await KEYS.a(page, 350);
-      await hold('ArrowLeft', 120 + Math.random() * 200);
-      await hold('ArrowUp', 400 + Math.random() * 1000);
-      await hold('ArrowRight', 120 + Math.random() * 250);
+      // Por un lado o por el otro, y de uno a seis pasos: el rival y su equipo tapan el camino recto.
+      const [out, back] = Math.random() < 0.5 ? ['ArrowLeft', 'ArrowRight'] : ['ArrowRight', 'ArrowLeft'];
+      const side = 150 + Math.random() * 850;
+      await hold(out, side);
+      await hold('ArrowUp', 500 + Math.random() * 1000);
+      await hold(back, side);
       await hold('ArrowUp', 600);
     }
     await KEYS.a(page, 350);

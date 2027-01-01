@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readFileSync } from 'node:fs';
-import { KEYS, TOUCH, harness, info, key, play, shot, startRun, toFight, until, wait } from './lib-mundo-browser.mjs';
+import { KEYS, TOUCH, blueScreen, harness, info, key, play, shot, startRun, toFight, until, wait } from './lib-mundo-browser.mjs';
 
 const symbols = JSON.parse(readFileSync(new URL('../games/mundodecampeones/symbols/mundo.json', import.meta.url), 'utf8')).addresses;
 const PARTIES = Number(process.env.MUNDO_PARTIES || 0x020320ac); // gParties del ELF; solo para las pruebas
@@ -46,6 +46,47 @@ async function onlyActive(page, side) {
   }, ACTIVE + side * 2);
   assert.ok(active < 6, `sitio en el campo: ${active}`);
   return Array.from({ length: 6 }, (_, i) => i).filter((i) => i !== active).map((i) => [partyHp(side, i), 0]);
+}
+
+/**
+ * Lo que el rival tiene ya elegido con el menú abierto (del ELF, solo para las pruebas). Si va a cambiar, el
+ * sitio al que cambia está fijado: ponerlo a 0 PS ahora hace saltar un aserto del juego al ir a sacarlo.
+ */
+const rivalPlan = (page) => page.evaluate((mons) => {
+  const s = window.hortelanoMundo.session;
+  const heap = s.emu.getEmscriptenModule().HEAPU8;
+  const at = (a) => s.reader.base + (a - 0x02000000);
+  const u8 = (a) => heap[at(a)];
+  const u16 = (a) => heap[at(a)] | (heap[at(a) + 1] << 8);
+  const battle = (u16(0x02000130) | (u16(0x02000132) << 16)) >>> 0; // *gBattleStruct
+  const rival = mons + 140;
+  return {
+    action: u8(0x020002ad), // gChosenActionByBattler[1]: 0 atacar, 2 cambiar
+    move: u16(0x0200029e), // gChosenMoveByBattler[1]
+    target: u8(battle + 330 + 1), // gBattleStruct->monToSwitchIntoId[1]
+    active: u8(0x02000126), // gBattlerPartyIndexes[1]
+    species: u16(rival),
+    ability: u16(rival + 32),
+    types: [u8(rival + 34), u8(rival + 35), u8(rival + 36)],
+    item: u16(rival + 48),
+    hp: u16(rival + 42),
+  };
+}, symbols.battleMons);
+const SWITCH = 2;
+/** El error de la prueba, a propósito: dar por hecho que en el campo está el primero del equipo. */
+const badPoke = () => Array.from({ length: 6 }, (_, i) => [partyHp(1, i), i ? 0 : 1]);
+
+/** Hasta un menú en el que el rival vaya a atacar: así no tiene fijado a quién sacar. */
+async function untilRivalAttacks(page) {
+  for (let i = 0; i < 6; i += 1) {
+    const plan = await rivalPlan(page);
+    if (plan.action !== SWITCH) return plan;
+    console.log(`      el rival iba a cambiar (${JSON.stringify(plan)}): se juega un turno antes`);
+    await attack(page);
+    assert.ok(await advance(page, KEYS, async () => (await info(page)).menu, 90000, 300), 'no vuelve el menú');
+    await wait(1200);
+  }
+  throw new Error('el rival no deja de cambiar');
 }
 
 // --- Traza ---------------------------------------------------------------------------------------------------
@@ -171,6 +212,7 @@ const MOMENTS = {
   },
   between: async (page, pad) => { // el combate ganado y aún sin el siguiente punto de guardado
     // Al rival solo le queda el que está fuera, y con 1 PS.
+    await untilRivalAttacks(page);
     await poke(page, [[monHp(1), 1], ...await onlyActive(page, 1)]);
     await attack(page, pad);
     assert.ok(await advance(page, pad, async () => (await info(page)).outcome === 1, 180000), 'no se ha ganado');
@@ -413,9 +455,18 @@ async function winRun(page, mode) {
   let seenAt = Date.now();
   let shots = 0;
   let fights = 0;
+  let looked = Date.now();
+  const plans = [];
   while (Date.now() < end) {
     const now = await info(page);
     if (now.block?.result) return fights;
+    if (Date.now() - looked > 8000) {
+      looked = Date.now();
+      if (await blueScreen(page)) {
+        await shot(page, `azul-${mode}-${process.env.MUNDO_TAG || ''}${Date.now() % 100000}`);
+        throw new Error(`pantalla azul del juego tras ${fights} menús. Ahora ${JSON.stringify(await rivalPlan(page))}. Últimos menús: ${JSON.stringify(plans.slice(-3))}`);
+      }
+    }
     // Rastro: una línea y una captura cada 40 s.
     if (Date.now() - seenAt > 40000) {
       seenAt = Date.now();
@@ -429,8 +480,14 @@ async function winRun(page, mode) {
     }
     if (now.menu && now.inBattle) {
       fights += 1;
-      // Y el nuestro, con PS de sobra para no caer.
-      await poke(page, [[monHp(0), 999], [monHp(1), 1], ...await onlyActive(page, 1)]);
+      // Y el nuestro, con PS de sobra para no caer. Si el rival va a cambiar, este turno no se toca su equipo.
+      await wait(300);
+      const plan = await rivalPlan(page);
+      if (process.env.MUNDO_BAD_POKE) plans.push({ ...plan, forzado: 'primer sitio' });
+      else plans.push(plan);
+      if (plan.action === SWITCH) console.log(`      el rival va a cambiar: ${JSON.stringify(plan)}`);
+      const rivalParty = process.env.MUNDO_BAD_POKE ? badPoke() : plan.action === SWITCH ? [] : await onlyActive(page, 1);
+      await poke(page, [[monHp(0), 999], [monHp(1), 1], ...rivalParty]);
       // Desde donde esté (la lista de ataques, el equipo): atrás hasta «Luchar» y el primer ataque.
       for (let i = 0; i < 6; i += 1) {
         for (const name of ['z', 'z', 'ArrowUp', 'ArrowLeft']) await key(page, name, 250);
@@ -773,20 +830,35 @@ async function killAtLost(mode) {
 /** Los dos con su último Pokémon y los dos caen en el mismo turno: empate, que cuenta como derrota. */
 async function draw(mode) {
   const EXPLOSION = 153;
+  const SPLASH = 150;
+  const NORMAL = 1;
   const b = await h.browser();
   const page = await h.open(b);
   await reachFight(page, mode);
+  await untilRivalAttacks(page);
+  console.log(`      antes de forzar: ${JSON.stringify(await rivalPlan(page))}`);
+  const rival = symbols.battleMons + 140;
+  // Que caigan los dos depende del rival que toque: a un Fantasma Explosión no le afecta, y uno que ataque antes
+  // puede protegerse o caer por su propio rebote sin que lleguemos a explotar. Se le deja sin nada de eso:
+  // tipo Normal, sin habilidad ni objeto, y Salpicadura como movimiento (también el que ya tenía elegido).
   await poke(page, [
     [monHp(0), 900], [monHp(1), 1],
     ...[0, 1, 2, 3].map((m) => [symbols.battleMons + 12 + m * 2, EXPLOSION]),
+    ...[0, 1, 2, 3].map((m) => [rival + 12 + m * 2, SPLASH]),
+    [0x0200029e, SPLASH], // gChosenMoveByBattler[1]
+    [rival + 32, 0], [rival + 34, NORMAL | (NORMAL << 8)], [rival + 36, NORMAL], [rival + 48, 0],
     ...await onlyActive(page, 0), ...await onlyActive(page, 1),
   ]);
   await attack(page);
   await advance(page, KEYS, async () => (await info(page)).outcome !== 0, 90000, 250);
   const now = await info(page);
+  console.log(`      después: outcome=${now.outcome} lost=${now.block.lost} marca=${now.mark.lostAt} nuestro=${await readHp(page, 0)} rival=${await readHp(page, 1)} ${JSON.stringify(await rivalPlan(page))}`);
+  // Caídos todos los nuestros (empate o no), la partida queda marcada.
+  if (now.outcome !== 1) {
+    assert.equal(now.block.lost, 1, 'byte 25');
+    assert.notEqual(now.mark.lostAt, null, 'marcada como perdida');
+  }
   assert.equal(now.outcome, 3, 'no ha sido empate');
-  assert.equal(now.block.lost, 1, 'byte 25');
-  assert.notEqual(now.mark.lostAt, null, 'marcada como perdida');
   await shot(page, `${mode}-empate`);
   await wait(1500);
   await page.reload({ waitUntil: 'load' });
@@ -800,6 +872,75 @@ async function draw(mode) {
   }
   await b.close();
   return `gBattleOutcome 3, byte 25 a 1, marcada; ${text === null ? 'partida ya acabada al cerrar' : 'al volver sigue perdida'}`;
+}
+
+// --- Retomar cuando toca elegir sustituto ------------------------------------------------------------------------
+/** La pantalla de equipo, abierta: gMain.callback2 es CB2_UpdatePartyMenu (del ELF, solo para las pruebas). */
+const inParty = (page) => page.evaluate(() => {
+  const s = window.hortelanoMundo.session;
+  const u32 = (a) => s.live.u8(a) | (s.live.u8(a + 1) << 8) | (s.live.u8(a + 2) << 16) | (s.live.u8(a + 3) << 24);
+  return u32(0x030064b4) >>> 0 === 0x0819ffdd;
+});
+/** Jugar sin tocar nada hasta que caiga uno de los nuestros y el juego pida a quién sacar. */
+async function untilSubstitute(page) {
+  const end = Date.now() + 600000;
+  while (Date.now() < end) {
+    const now = await info(page);
+    assert.ok(now.inBattle && now.outcome === 0, `el combate acabó sin pedir sustituto (${now.outcome})`);
+    if (await readHp(page, 0) === 0) {
+      // Solo B: pasa el texto y no puede elegir por nosotros si la pantalla se abre a media pulsación.
+      for (let i = 0; i < 60; i += 1) {
+        if (await inParty(page)) return;
+        await KEYS.b(page, 250);
+      }
+      throw new Error('ha caído el nuestro y no se abre el equipo');
+    }
+    if (now.menu) { await KEYS.a(page, 500); await KEYS.a(page, 500); } else await KEYS.b(page, 300);
+  }
+  throw new Error('no cae ninguno de los nuestros');
+}
+async function notBlue(page, when) {
+  if (!await blueScreen(page)) return;
+  await shot(page, `azul-sustituto-${Date.now() % 100000}`);
+  assert.fail(`pantalla azul del juego ${when}: ${JSON.stringify(await rivalPlan(page))}`);
+}
+async function substitute(mode, how) {
+  let b = await h.browser();
+  let page = await h.open(b);
+  await reachFight(page, mode);
+  await untilSubstitute(page);
+  await wait(2000);
+  await notBlue(page, 'antes de cerrar');
+  await shot(page, `${mode}-sustituto-antes`);
+  const plan = await rivalPlan(page);
+  const closed = await closeBy(how, b, page, {});
+  ({ b, page } = closed);
+  await resumeFight(page);
+  await wait(1500);
+  await shot(page, `${mode}-sustituto-despues`);
+  await notBlue(page, 'al volver');
+  assert.equal(await inParty(page), true, 'vuelve a la pantalla de elegir sustituto');
+  assert.equal(await readHp(page, 0), 0);
+  const same = compare(closed.before, await trace(page));
+  // Elegir al de al lado, y seguir jugando dos turnos más (con las caídas que vengan), sin tocar ningún PS.
+  await KEYS.down(page, 500);
+  await KEYS.a(page, 700);
+  await KEYS.a(page, 700);
+  let turns = 0;
+  const end = Date.now() + 240000;
+  while (turns < 3 && Date.now() < end) {
+    await notBlue(page, 'después de elegir');
+    const now = await info(page);
+    if (!now.inBattle || now.outcome !== 0) break;
+    if (now.menu) { turns += 1; if (turns < 3) { await KEYS.a(page, 500); await KEYS.a(page, 1500); } continue; }
+    if (await readHp(page, 0) === 0 && await inParty(page)) { await KEYS.down(page, 500); await KEYS.a(page, 700); await KEYS.a(page, 700); continue; }
+    await KEYS.b(page, 400);
+  }
+  const last = await info(page);
+  assert.ok(turns >= 1, 'tras elegir no vuelve el menú');
+  assert.deepEqual(page.errors, []);
+  await b.close();
+  return `pedía sustituto (rival: acción ${plan.action}); ${same} fotogramas iguales; ${turns} menús después, outcome ${last.outcome}, sin pantalla azul`;
 }
 
 // --- Cuánto tarda en estar escrito -------------------------------------------------------------------------------
@@ -909,6 +1050,10 @@ const CASES = {
   'l-kill-1000': () => killAfterChoice(LEAGUE, 1000, { speed: false }),
   'a-kill-lost': () => killAtLost(ARCADE),
   'l-kill-lost': () => killAtLost(LEAGUE),
+  'a-substitute-reload': () => substitute(ARCADE, 'reload'),
+  'a-substitute-kill': () => substitute(ARCADE, 'kill'),
+  'l-substitute-hide': () => substitute(LEAGUE, 'hide'),
+  'l-substitute-reload': () => substitute(LEAGUE, 'reload'),
   'a-draw': () => draw(ARCADE),
   'l-draw': () => draw(LEAGUE),
 };
@@ -917,7 +1062,7 @@ const LOGS = [];
 const openPage = h.open;
 h.open = async (...args) => {
   const page = await openPage(...args);
-  page.on('console', (m) => { if (m.type() === 'warn' || m.type() === 'error') LOGS.push(m.text().slice(0, 300)); });
+  page.on('console', (m) => { if (m.type() === 'warn' || m.type() === 'error') LOGS.push(`${m.text().slice(0, 300)} ${m.location()?.url ?? ''}`); });
   page.on('pageerror', (e) => LOGS.push(e.message));
   return page;
 };
@@ -925,7 +1070,8 @@ h.open = async (...args) => {
 // Las medidas van solas: no se lanzan si no se piden.
 if (only.includes('coste')) CASES.coste = cost;
 if (only.includes('huecos')) CASES.huecos = gaps;
-const queue = Object.keys(CASES).filter((name) => !only.length || only.includes(name));
+const queue = Object.keys(CASES).filter((name) => !only.length || only.includes(name))
+  .flatMap((name) => Array(Number(process.env.MUNDO_REPEAT || 1)).fill(name));
 let failed = 0;
 await Promise.all(Array.from({ length: jobs }, async () => {
   for (let name = queue.shift(); name; name = queue.shift()) {

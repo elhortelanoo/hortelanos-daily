@@ -41,6 +41,9 @@ export async function harness(port) {
     page.errors = [];
     page.logs = [];
     page.on('pageerror', (e) => page.errors.push(e.message));
+    // Toda respuesta con error, con su URL: «Failed to load resource» no dice qué archivo era.
+    page.on('response', (r) => { if (r.status() >= 400) console.log(`      HTTP ${r.status()} ${r.url().replace(BASE, '')}`); });
+    page.on('requestfailed', (r) => { const why = r.failure()?.errorText; if (why !== 'net::ERR_ABORTED') console.log(`      sin respuesta (${why}) ${r.url().replace(BASE, '')}`); });
     page.on('console', (m) => { if (/partida|Error/.test(m.text())) page.logs.push(m.text()); });
     page.on('dialog', (d) => { void d.accept(); });
     await page.setBypassServiceWorker(true);
@@ -179,5 +182,23 @@ export async function toFight(page, pad = KEYS) {
     turns += 1;
   }
   throw new Error(`no llega el menú del combate (${turns}): ${JSON.stringify(await info(page))}`);
+}
+/** La pantalla azul de un aserto del juego (CrashScreen): casi todo el lienzo en azul puro. */
+export async function blueScreen(page) {
+  const box = await (await page.$('canvas')).boundingBox();
+  const png = await page.screenshot({ clip: box, encoding: 'base64' });
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = 60; canvas.height = 40;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(image, 0, 0, 60, 40);
+    const px = ctx.getImageData(0, 0, 60, 40).data;
+    let blue = 0;
+    for (let i = 0; i < px.length; i += 4) if (px[i + 2] > 180 && px[i] < 90 && px[i + 1] < 90) blue += 1;
+    return blue > 60 * 40 * 0.6;
+  }, png);
 }
 export const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };

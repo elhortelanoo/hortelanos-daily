@@ -6,6 +6,7 @@
 //     --solo a,b     solo esos casos (p. ej. web,mundo-medias:a-gold,medias:chrome)
 //     --veces N      cada caso N veces
 //     --jobs 2       dos a la vez como mucho (los que miden tiempos van siempre solos)
+//     --puerto N     desplaza los puertos, para dos pasadas a la vez en carpetas distintas
 //
 // Todo corre en copias del commit dentro de <carpeta>. test:web, en una copia limpia; lo demás, en otra con el
 // pack puesto encima. Necesita node_modules con puppeteer-core y services/ranking-api con `npm ci` hecho.
@@ -28,6 +29,7 @@ const out = resolve(option('out'));
 const zip = option('pack') ? resolve(option('pack')) : null;
 const times = Number(option('veces', 1));
 const jobs = Math.min(2, Number(option('jobs', 1)));
+const port = Number(option('puerto', 0)); // se suma a los puertos: para dos pasadas a la vez
 const only = option('solo')?.split(',') ?? null;
 for (const dir of ['logs', 'res', 'shots']) mkdirSync(join(out, dir), { recursive: true });
 
@@ -110,8 +112,8 @@ function run(c, slot) {
       ...process.env,
       WRANGLER_SEND_METRICS: 'false',
       MUNDO_JOBS: '1',
-      MUNDO_TEST_PORT: String(8861 + slot),
-      MEDIAS_PORT: String(8961 + slot),
+      MUNDO_TEST_PORT: String(8861 + port + slot),
+      MEDIAS_PORT: String(8961 + port + slot),
       MUNDO_SHOTS: join(out, 'shots', stem(c)),
       MEDIAS_SHOTS: join(out, 'shots', stem(c)),
     };

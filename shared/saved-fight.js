@@ -17,7 +17,8 @@ export const lockName = (key) => `hortelano:partida:${key}`;
 /** Solo se guarda la última: de un mismo intento, solo un fotograma posterior sustituye al que hay. */
 export const isNewer = (old, record) => !old || old.attemptId !== record.attemptId || record.frame > old.frame;
 
-export function idbBackend(idb = globalThis.indexedDB) {
+/** `name` y `durability` (del estado) solo los cambia Mundo de Campeones; los dailies, como siempre. */
+export function idbBackend(idb = globalThis.indexedDB, { name = DB_NAME, durability = null } = {}) {
   if (!idb) return null;
   let opening = null;
   let db = null;
@@ -28,7 +29,7 @@ export function idbBackend(idb = globalThis.indexedDB) {
       // `noOpen`: ni se ha podido abrir (bloqueada por el navegador), así que aquí nunca se guardó nada nuevo.
       const refused = (err) => reject(Object.assign(err ?? new Error('IndexedDB'), { noOpen: true }));
       let request;
-      try { request = idb.open(DB_NAME, 1); } catch (err) { refused(err); return; }
+      try { request = idb.open(name, 1); } catch (err) { refused(err); return; }
       request.onupgradeneeded = () => {
         request.result.createObjectStore(FIGHTS);
         request.result.createObjectStore(JOURNALS);
@@ -46,9 +47,9 @@ export function idbBackend(idb = globalThis.indexedDB) {
   }
 
   /** Una transacción; con la base ya abierta se crea en el acto (antes de que la página se vaya). */
-  function run(mode, work) {
+  function run(mode, work, options = null) {
     const start = (base) => new Promise((resolve, reject) => {
-      const tx = base.transaction([FIGHTS, JOURNALS], mode);
+      const tx = options ? base.transaction([FIGHTS, JOURNALS], mode, options) : base.transaction([FIGHTS, JOURNALS], mode);
       const result = {};
       tx.oncomplete = () => resolve(result.value);
       tx.onerror = () => reject(tx.error);
@@ -78,7 +79,7 @@ export function idbBackend(idb = globalThis.indexedDB) {
         fights.put(record, key);
         journals.put(journal, key);
       };
-    }),
+    }, durability && { durability }),
     writeJournal: (key, journal) => run('readwrite', (fights, journals) => { journals.put(journal, key); }),
     remove: (key) => run('readwrite', (fights, journals) => { fights.delete(key); journals.delete(key); }),
   };
@@ -88,7 +89,9 @@ function defaultStorage() {
   try { return globalThis.localStorage ?? null; } catch { return null; }
 }
 
-export function createSavedFights({ backend = idbBackend(), storage = defaultStorage(), timeoutMs = TIMEOUT_MS } = {}) {
+export function createSavedFights({
+  backend = idbBackend(), storage = defaultStorage(), timeoutMs = TIMEOUT_MS, journalPrefix = JOURNAL_PREFIX,
+} = {}) {
   const writing = new Set(); // claves con una copia del diario en camino
   const next = new Map(); // el diario más nuevo que espera su turno
   const removed = new Set();
@@ -111,7 +114,7 @@ export function createSavedFights({ backend = idbBackend(), storage = defaultSto
 
   function localJournal(key) {
     try {
-      const value = JSON.parse(storage.getItem(JOURNAL_PREFIX + key));
+      const value = JSON.parse(storage.getItem(journalPrefix + key));
       return isJournal(value) ? value : null;
     } catch { return null; }
   }
@@ -129,7 +132,7 @@ export function createSavedFights({ backend = idbBackend(), storage = defaultSto
 
   /** ¿Queda el diario en localStorage? Señal de que hubo una partida aunque el almacén no conteste. */
   function hasJournal(key) {
-    try { return storage.getItem(JOURNAL_PREFIX + key) !== null; } catch { return false; }
+    try { return storage.getItem(journalPrefix + key) !== null; } catch { return false; }
   }
 
   return {
@@ -165,7 +168,7 @@ export function createSavedFights({ backend = idbBackend(), storage = defaultSto
       const copy = {
         id: journal.id, entries: journal.entries.map((e) => [e[0], e[1]]), seen: journal.seen, rev: journal.rev ?? 0,
       };
-      try { storage.setItem(JOURNAL_PREFIX + key, JSON.stringify(copy)); } catch { /* queda la copia de IndexedDB */ }
+      try { storage.setItem(journalPrefix + key, JSON.stringify(copy)); } catch { /* queda la copia de IndexedDB */ }
       if (!backend) return;
       next.set(key, copy);
       void copyJournal(key);
@@ -174,7 +177,7 @@ export function createSavedFights({ backend = idbBackend(), storage = defaultSto
     async remove(key) {
       removed.add(key);
       next.delete(key);
-      try { storage.removeItem(JOURNAL_PREFIX + key); } catch { /* sin almacenamiento */ }
+      try { storage.removeItem(journalPrefix + key); } catch { /* sin almacenamiento */ }
       await safe(() => backend.remove(key));
     },
   };

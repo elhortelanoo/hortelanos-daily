@@ -73,7 +73,8 @@ const rivalPlan = (page) => page.evaluate((mons) => {
   };
 }, symbols.battleMons);
 const SWITCH = 2;
-/** El error de la prueba, a propósito: dar por hecho que en el campo está el primero del equipo. */
+// MUNDO_BAD_POKE=1: el error de la prueba, a propósito (dar por hecho que en el campo está el primero del equipo).
+// MUNDO_BAD_POKE=cambio: solo cuando el rival ha elegido cambiar, poner a 0 PS justo a quién va a sacar.
 const badPoke = () => Array.from({ length: 6 }, (_, i) => [partyHp(1, i), i ? 0 : 1]);
 
 /** Hasta un menú en el que el rival vaya a atacar: así no tiene fijado a quién sacar. */
@@ -486,7 +487,13 @@ async function winRun(page, mode) {
       if (process.env.MUNDO_BAD_POKE) plans.push({ ...plan, forzado: 'primer sitio' });
       else plans.push(plan);
       if (plan.action === SWITCH) console.log(`      el rival va a cambiar: ${JSON.stringify(plan)}`);
-      const rivalParty = process.env.MUNDO_BAD_POKE ? badPoke() : plan.action === SWITCH ? [] : await onlyActive(page, 1);
+      let rivalParty = plan.action === SWITCH ? [] : await onlyActive(page, 1);
+      if (process.env.MUNDO_BAD_POKE === '1') rivalParty = badPoke();
+      if (process.env.MUNDO_BAD_POKE === 'cambio') {
+        // Sin tocar al resto del equipo rival: lo único distinto de jugar normal es el objetivo del cambio.
+        rivalParty = plan.action === SWITCH ? [[partyHp(1, plan.target), 0]] : [];
+        if (plan.action === SWITCH) console.log(`      puesto a 0 el objetivo del cambio (sitio ${plan.target})`);
+      }
       await poke(page, [[monHp(0), 999], [monHp(1), 1], ...rivalParty]);
       // Desde donde esté (la lista de ataques, el equipo): atrás hasta «Luchar» y el primer ataque.
       for (let i = 0; i < 6; i += 1) {

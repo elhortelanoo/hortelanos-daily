@@ -3,6 +3,8 @@ export default {
   cerrar: 'Close',
   cancelar: 'Cancel',
   volver: 'Back',
+  menu: 'Menu',
+  volverAlMenu: 'Back to the menu',
   jugar: 'Play',
   elegir: 'choose',
   teclaJugar: 'play',

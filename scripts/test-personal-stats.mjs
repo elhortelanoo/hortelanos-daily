@@ -54,7 +54,7 @@ test('la racha de días jugados no sale nunca: junto a la de victorias dejaría 
   for (let i = 1; i <= 10; i += 1) days[`2026-12-${String(i).padStart(2, '0')}`] = day(i === 6 ? 'won' : 'lost');
   const m = model(game('a', days, { wins: 21, losses: 30, lastPlayed: today, dayStreak: 10, winStreak: 0 }));
   assert.ok(!Object.keys(m.games[0]).some((k) => /day/i.test(k)));
-  assert.doesNotMatch(texts(m, 'a'), /JUGAD|"value":"10"/);
+  assert.doesNotMatch(texts(m, 'a'), /JUGAD|"value":"10"/i);
 });
 
 test('una racha en marcha anterior al historial: sin «desde el», y «entre todos» no se queda corto', () => {
@@ -63,7 +63,7 @@ test('una racha en marcha anterior al historial: sin «desde el», y «entre tod
   assert.equal(m.games[0].bestWinStreak, 12);
   assert.equal(m.games[0].bestWinSince, null);
   assert.equal(m.total.bestWinDays, 12);
-  assert.match(texts(m, 'a'), /"MEJOR RACHA DE VICTORIAS"/);
+  assert.match(texts(m, 'a'), /"mejor racha de victorias"/);
 });
 
 test('turnos: media con coma, de cuántas victorias y la mejor marca con su primera fecha', () => {
@@ -73,7 +73,7 @@ test('turnos: media con coma, de cuántas victorias y la mejor marca con su prim
   assert.equal(formatAverage(g.turns.average), '5,7');
   assert.deepEqual(g.turns.best, { turns: 4, date: '2026-12-08' });
   const t = texts(model(game('a', days)), 'a');
-  assert.match(t, /"5,7","label":"TURNOS DE MEDIA · EN 3 VICTORIAS"/);
+  assert.match(t, /"5,7","label":"turnos de media, en 3 victorias"/);
 });
 
 test('Pokémon: seis, uno por día, y con las mismas victorias antes el que llegó primero', () => {

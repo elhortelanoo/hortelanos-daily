@@ -287,7 +287,7 @@ const NEW = ['fullHouseStreak', 'untouched', 'dateNye', 'dateNewYear', 'shinyWin
 test('tabla entera: las de siempre, las nuevas y la Vitrina al final; la pantalla usa esa', () => {
   assert.deepEqual(ACHIEVEMENTS_33.map((d) => d.family), NEW);
   assert.deepEqual(ALL_ACHIEVEMENTS.map((d) => d.family), [...ACHIEVEMENTS.map((d) => d.family).filter((f) => f !== 'meta'), ...NEW, 'meta']);
-  assert.match(readFileSync(new URL('../shell/hall-of-fame-ui.js', import.meta.url), 'utf8'), /stampsView\([^;]*table: ALL_ACHIEVEMENTS/);
+  assert.match(readFileSync(new URL('../shell/progress/logros.js', import.meta.url), 'utf8'), /stampsView\([^;]*table: ALL_ACHIEVEMENTS/);
 });
 
 test('iconos: uno por familia nueva y ninguno repetido con los de antes', () => {

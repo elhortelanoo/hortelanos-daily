@@ -27,7 +27,7 @@ await test('texto: en Modo Chill lo dice; en daily no cambia', () => {
   assert.match(readFileSync(new URL('../runner/app.js', import.meta.url), 'utf8'), /shareText\(\{[^}]*mode: entry\.mode \}\)/);
 });
 await test('texto: ninguna pantalla le pasa la variante del día', () => {
-  for (const file of ['runner/app.js', 'shell/hall-of-fame-ui.js']) {
+  for (const file of ['runner/app.js', 'shell/progress/fama.js']) {
     const src = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
     const args = /text: shareText\(\{([^}]*)\}\)/.exec(src)?.[1];
     assert.ok(args, file);
@@ -136,7 +136,7 @@ await test('copiar, fallo: avisa y lleva el foco a GUARDAR PNG', async () => {
 await test('copiar: el botón está en las dos ventanas', () => {
   const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
   assert.match(read('runner/index.html'), /id="card-modal-copy"[^>]*hidden>Copiar imagen</);
-  for (const f of ['runner/app.js', 'shell/hall-of-fame-ui.js']) assert.match(read(f), /canCopyImage\(\)[\s\S]*pressCopy\(/, f);
+  for (const f of ['runner/app.js', 'shell/progress/fama.js']) assert.match(read(f), /canCopyImage\(\)[\s\S]*pressCopy\(/, f);
 });
 
 console.log(`card-share: ${ok} ok`);

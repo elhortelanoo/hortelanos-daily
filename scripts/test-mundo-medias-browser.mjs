@@ -131,7 +131,7 @@ async function advance(page, pad, done, ms = 90000, every = 300) {
   for (let i = 1; Date.now() < end; i += 1) {
     if (await done()) return true;
     // Ha caído el nuestro: en el equipo, el de al lado.
-    if (await readHp(page, 0) === 0) { await pad.down(page, every); await pad.a(page, every); }
+    if (await readHp(page, 0) === 0) { await pad.b(page, every); await pad.b(page, every); await pad.down(page, every); await pad.a(page, every); await pad.a(page, every); }
     await (i % 4 ? pad.a(page, every) : pad.b(page, every));
   }
   return done();
@@ -378,17 +378,30 @@ async function reset() {
 /** Gana lo que quede (al rival, un Pokémon con 1 PS) hasta que la partida tenga resultado. */
 async function winRun(page, mode) {
   const end = Date.now() + 1800000;
+  let seenAt = Date.now();
+  let shots = 0;
   let fights = 0;
   while (Date.now() < end) {
     const now = await info(page);
     if (now.block?.result) return fights;
+    // Rastro: una línea y una captura cada 40 s.
+    if (Date.now() - seenAt > 40000) {
+      seenAt = Date.now();
+      shots += 1;
+      console.log(`      [${mode}] ${shots}: combates=${fights} sitio=${now.block.where} ganados=${now.block.wins} menu=${now.menu} batalla=${now.inBattle}`);
+      await shot(page, `entera-${mode}-${process.env.MUNDO_TAG || ''}${shots}`);
+    }
     if (now.menu && now.inBattle) {
       fights += 1;
-      await poke(page, [[monHp(1), 1], ...Array.from({ length: 6 }, (_, i) => [partyHp(1, i), i ? 0 : 1])]);
+      // Y el nuestro, con PS de sobra para no caer.
+      await poke(page, [[monHp(0), 999], [monHp(1), 1], ...Array.from({ length: 6 }, (_, i) => [partyHp(1, i), i ? 0 : 1])]);
       // Desde donde esté (la lista de ataques, el equipo): atrás hasta «Luchar» y el primer ataque.
       for (let i = 0; i < 6; i += 1) {
         for (const name of ['z', 'z', 'ArrowUp', 'ArrowLeft']) await key(page, name, 250);
         await KEYS.a(page, 700);
+        // Cada vez un ataque: el primero puede no hacer daño.
+        if (fights % 4 === 2 || fights % 4 === 0) await key(page, 'ArrowRight', 250);
+        if (fights % 4 === 3 || fights % 4 === 0) await key(page, 'ArrowDown', 250);
         await KEYS.a(page, 900);
         const after = await info(page);
         if (after.mark.played >= after.mark.fight && !after.menu) break;
@@ -397,7 +410,14 @@ async function winRun(page, mode) {
       continue;
     }
     if (mode === LEAGUE && now.block?.where === 2 && !now.inBattle) {
-      await page.keyboard.down('ArrowUp'); await wait(700); await page.keyboard.up('ArrowUp');
+      // Hasta el rival y, vencido, rodeándolo hasta la puerta. Las duraciones varían para no quedarse atascado.
+      const hold = async (name, ms) => { await page.keyboard.down(name); await wait(ms); await page.keyboard.up(name); await wait(150); };
+      await hold('ArrowUp', 700);
+      await KEYS.a(page, 350);
+      await hold('ArrowLeft', 120 + Math.random() * 200);
+      await hold('ArrowUp', 400 + Math.random() * 1000);
+      await hold('ArrowRight', 120 + Math.random() * 250);
+      await hold('ArrowUp', 600);
     }
     await KEYS.a(page, 350);
   }

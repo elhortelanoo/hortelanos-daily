@@ -4,7 +4,7 @@ Rama `mundo-parte-2` (juego) y `mundo-parte-2-web` (web). Nada publicado ni fusi
 
 | Parte | Estado |
 |---|---|
-| A. Puente y medallas | en curso |
+| A. Puente y medallas | web hecha y probada con el pack 0.2.0 de prueba (`docs/MUNDO-DE-CAMPEONES-WEB.md`) |
 | B, C, D, E | sin empezar |
 
 ## Contrato de la parte A entre juego y web

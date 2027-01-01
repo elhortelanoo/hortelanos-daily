@@ -22,7 +22,11 @@ Enseña dos direcciones: el menú y la página del juego. `?mundo=1` hace visibl
 | Página del juego | `mundo/` |
 | Lectura del estado del juego | `mundo/protocol.js`, `mundo/live.js` |
 | Partida guardada (una) | `mundo/save-store.js`: IndexedDB `hortelano-mundo` |
-| Sellos | `shared/mundo-sellos.js`: `localStorage` `hortelano:mundo:sellos` |
+| Sellos (21) | `shared/mundo-sellos.js`: `localStorage` `hortelano:mundo:sellos` |
+| Medallas de la Liga y anunciados | `shared/mundo-medallas.js`: `hortelano:mundo:medallas` y `hortelano:mundo:vistos` |
+| Lo que la web le dice al juego | `mundo/conf.js`: `MUNDOCAMP-CONF01`, en una copia de la ROM |
+| Marca de cada partida | `mundo/marks.js`: `hortelano:mundo:marca` e IndexedDB, y dentro de la partida guardada |
+| Combate a medias | `mundo/fight.js` sobre `runner/fight-saver.js`: IndexedDB `hortelano-mundo-combate` |
 | Álbum | `shared/mundo-album.js`, `shared/mundo-album.css` |
 | Menú: las dos pestañas | `shell/mundo-entry.js`, `shell/mundo.css` |
 | Contenido de la pestaña, por secciones | `shell/mundo-tab.js` (`SECTIONS`) |
@@ -50,12 +54,38 @@ espera sin contar plazos. Si un guardado falla se reintenta, y si sigue fallando
 suelto no guarda nada. Con dos pestañas solo guarda la primera. Sin sitio, con el almacén bloqueado o sin candados del
 navegador, se juega sin guardar.
 
+## Combate a medias, derrotas y medallas
+
+El contrato con el juego está en `docs/MUNDO-PARTE-2.md`. Necesita un pack con `symbols` (0.2.0); con el 0.1.5 todo
+sigue como antes.
+
+- En el Arcade y en la Liga se guarda estado y diario de pulsaciones, como en los dailies (`docs/COMBATE-A-MEDIAS.md`),
+  al elegir la acción, cada 1.800 fotogramas y al pasar a segundo plano. Se sigue guardando con el combate ya acabado,
+  hasta que el siguiente punto de guardado está escrito.
+- Al volver se repite a x2, sin teclado ni mando. «Seguir» dice si vuelves al mapa, a la sala o a mitad del combate.
+- Marca de la partida: combates empezados, jugados (elegida la primera acción) y ya guardados; en cuál se vio perder;
+  si no se pudo retomar; si se cerró a medias (`reopened`); si acabó. Todo solo sube, así que de dos copias vale la
+  más grave.
+- Dorado y medalla: sin continuar, sin el byte 25 y sin marca de derrota. Un combate jugado que no se puede retomar
+  cuenta como perdido y se dice en una frase. Con la derrota vista, el estado de ese combate no vuelve a servir.
+- Un reinicio por botones no entra en el diario: si había algo a medias, o la partida llevaba el campo 28, se vuelve
+  a la portada y el emulador arranca de nuevo.
+- La copia del progreso lleva medallas y anunciados; un archivo sin ellos no borra los que haya.
+
+### Probarlo con sellos puestos
+
+```
+npm run probar:mundo -- --sellos 16
+```
+
+Solo en este PC (puerto 8790): el servidor local deja en dorado los N primeros (0 a 21) y olvida los anunciados.
+
 ## Limitaciones conocidas
 
-- Cerrar a mitad de un combate vuelve al punto de guardado anterior. Es a propósito, pero permite repetir un
-  combate que se iba perdiendo.
-- Tras perder, si se sale en la pregunta de continuar y se pulsa «Seguir», se vuelve al mapa como si no se hubiera
-  perdido: así todavía se puede sacar el sello dorado.
+- Si el navegador muere del todo a los pocos segundos de elegir, antes de que el disco tenga el estado, se puede
+  volver a un momento anterior; si ya estaba apuntado «jugado» y no hay estado, la partida cuenta como perdida.
+- Quien toque el almacenamiento a mano puede borrar sus marcas, igual que puede ponerse sellos.
+- Sin probar con un mando físico: el corte durante la repetición es el mismo de los dailies.
 - El navegador guarda una sola ROM de este juego para jugar sin conexión: al cambiar de idioma hay que volver a
   bajarla (igual que en los dailies).
 - A 360 × 640 se ve entero «Jugar», pero «Tu progreso» queda más abajo que antes y hay que desplazar.

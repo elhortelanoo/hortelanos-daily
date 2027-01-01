@@ -465,7 +465,7 @@ function dropFight(current) {
   else dropSaver(current);
 }
 
-function makeSaver(current, fight) {
+function makeSaver(current, fight, { mode, champion } = current.block) {
   dropSaver(current); // uno por combate
   current.saverFight = fight;
   const { run } = current.keeper;
@@ -478,7 +478,7 @@ function makeSaver(current, fight) {
     run,
     fight,
     data: {
-      lang: lang(), romSha: current.romSha, mode: current.block.mode, champion: current.block.champion,
+      lang: lang(), romSha: current.romSha, mode, champion,
     },
   });
 }
@@ -914,7 +914,7 @@ async function restoreFight(current, record, fight) {
     gate.close();
     current.replaying = true;
     setDirection(null);
-    makeSaver(current, fight.fight);
+    makeSaver(current, fight.fight, record);
     return await new Promise((resolve, reject) => {
       let loaded = false;
       const failed = () => {

@@ -414,7 +414,7 @@ await test('línea de la tarjeta: solo con los dos datos; en pie, con los PS de 
   assert.equal(battleLine({ final: { turns: 7, hp: full(4, 4) }, team: six }), null, 'faltan Pokémon: no se cuenta');
   assert.equal(battleLine({ final: null, team: six }), null);
   assert.equal(battleLine({ team: six }), null);
-  for (const f of ['runner/app.js', 'shell/hall-of-fame-ui.js']) {
+  for (const f of ['runner/app.js', 'shell/progress/fama.js']) {
     assert.match(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), /final: winFinal\(/, f);
   }
 });

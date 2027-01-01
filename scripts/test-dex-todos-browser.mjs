@@ -18,8 +18,8 @@ const BASE = `http://localhost:${PORT}`;
 const SHOTS = process.env.CAPTURAS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const GAMES = { dailygold: 'Daily Gold', dailyred: 'Daily Red', dailysteven: 'Daily Steven', dailycintia: 'Daily Cintia' };
-const histories = Object.fromEntries(Object.keys(GAMES).map((id) => [id, readFileSync(`${ROOT}/tests/fixtures/history-real/${id}.json`, 'utf8')]));
+const GAMES = ['dailygold', 'dailyred', 'dailysteven', 'dailycintia'];
+const histories = Object.fromEntries(GAMES.map((id) => [id, readFileSync(`${ROOT}/tests/fixtures/history-real/${id}.json`, 'utf8')]));
 
 // Cifras inventadas: 190 Pokémon, los primeros como los de la maqueta.
 const TOP = [373, 445, 248, 376, 448, 130, 94, 143];
@@ -52,7 +52,7 @@ async function openShell({ lang = 'es', width = 1366, height = 900, touch = fals
     const url = new URL(req.url());
     if (url.protocol === 'data:' || url.protocol === 'blob:' || url.origin === BASE) { req.continue(); return; }
     if (req.method() !== 'GET') { req.abort(); return; }
-    if (url.pathname === '/health') { json(req, { ok: true, games: Object.keys(GAMES) }); return; }
+    if (url.pathname === '/health') { json(req, { ok: true, games: GAMES }); return; }
     if (url.pathname !== '/pokedex') { json(req, { entries: [] }); return; }
     const game = url.searchParams.get('game');
     t.asked.push(game);
@@ -81,24 +81,47 @@ const click = (page, selector, text) => page.evaluate((s, x) => {
   if (!el) throw new Error(`no está ${s} ${x ?? ''}`);
   el.click();
 }, selector, text ?? null);
-const body = (page) => page.$eval('#hof-list', (e) => e.innerText);
-async function openDex(page, game = 'Daily Cintia') {
+const body = (page) => page.$eval('#hof-body', (e) => e.innerText);
+const pickGame = (page, id) => click(page, `.hof-tab[data-game="${id}"]`);
+async function openDex(page, game = 'dailycintia') {
   await click(page, '[data-hof-view="dex"]');
-  await until('la Pokédex', () => page.$('.hof-dextab'));
-  await click(page, '.hof-tab', game);
+  await until('la Pokédex', () => page.$('.alb-book'));
+  await pickGame(page, game);
 }
-const everyone = (page) => click(page, '.hof-dextab:nth-child(2)');
-const cards = (page) => page.$$eval('.hof-dexall-card', (list) => list.map((c) => ({
-  name: c.querySelector('.hof-dexall-name').textContent,
-  odds: c.querySelector('.hof-dexall-odds').textContent,
-  mine: c.querySelector('.hof-dexall-mine').textContent,
-  src: c.querySelector('img')?.src ?? null,
-})));
+const everyone = (page) => click(page, '.hof-side-tab:nth-child(2)');
+/** Espera a que esté pintada «La de todos» (el podio de los que más salen). */
+const ranked = (page) => page.$('.tod-step-1').then(Boolean);
+/** Los de «Los que más salen», página a página, con la ficha de cada uno. */
+const cards = (page) => page.evaluate(() => {
+  const out = [];
+  const text = (s) => document.querySelector(`.tod-detail ${s}`)?.textContent ?? '';
+  for (;;) {
+    for (const b of [...document.querySelectorAll('.tod-list [data-id]')].sort((x, y) => x.style.order - y.style.order)) {
+      b.click();
+      const place = Number(b.querySelector('.tod-place, .tod-step-name').textContent.match(/^\d+/)[0]);
+      if (out[place - 1]) continue; // el podio sale en todas las páginas
+      out[place - 1] = { name: text('h3'), odds: text('.tod-odds'), mine: Number(text('.tod-you').match(/\d+/)?.[0] ?? 0), src: document.querySelector('.tod-detail img')?.src ?? null };
+    }
+    const next = document.querySelector('.tod-list .hof-arrow:last-child');
+    if (!next || next.disabled) return out;
+    next.click();
+  }
+});
+/** Los cromos de «Tu álbum»: [especie, veces en tu equipo]. */
+const stickers = (page) => page.evaluate(() => {
+  const out = [];
+  for (;;) {
+    for (const b of document.querySelectorAll('.alb-sticker')) { b.click(); out.push([Number(b.dataset.id), Number(document.querySelector('.alb-fact strong').textContent.replace(/\D/g, ''))]); }
+    const next = document.querySelector('.alb-pages .hof-arrow:last-child');
+    if (!next || next.disabled) return out;
+    next.click();
+  }
+});
 
 /** Nada se sale a lo ancho. */
 const overflow = (page) => page.evaluate(() => {
   const bad = [];
-  for (const s of ['.hof-window', '.hof-body', '.hof-head', '.hof-dexhead', '.hof-dexall', '.hof-dexall-stats', '.hof-dexall-card', '.hof-dexall-card span']) {
+  for (const s of ['.hof-modal', '.hof-body', '.hof-head', '.tod', '.tod-main', '.tod-stats', '.tod-podium', '.tod-row', '.tod-detail', '.tod-row span', '.alb-book', '.alb-right', '.alb-grid', '.alb-sticker span']) {
     for (const el of document.querySelectorAll(s)) {
       const r = el.getBoundingClientRect();
       if (el.scrollWidth > el.clientWidth + 1 && !el.matches('span')) bad.push(`${s} ${el.scrollWidth}>${el.clientWidth}`);
@@ -131,40 +154,42 @@ try {
   for (const lang of ['es', 'en']) {
     jobs.push(() => test(`los cuatro dailies (${lang})`, { lang }, async (t) => {
       const { page } = t;
-      await openDex(page, 'Daily Gold');
-      assert.equal(await page.$eval('.hof-dextab[aria-selected="true"]', (e) => e.textContent), lang === 'es' ? 'Tú' : 'You');
-      assert.deepEqual(t.asked, [], 'no se pide antes de abrir «Todos»');
-      for (const [id, name] of Object.entries(GAMES)) {
-        await click(page, '.hof-dextab:nth-child(1)');
-        await click(page, '.hof-tab', name);
-        const mineIds = await page.$$eval('.hof-dex-card', (l) => l.map((c) => [Number(c.querySelector('.hof-dex-num').textContent.replace(/\D/g, '')), c.querySelector('.hof-dex-counts').textContent]));
+      await openDex(page, 'dailygold');
+      assert.equal(await page.$eval('.hof-side-tab[aria-selected="true"]', (e) => e.textContent), lang === 'es' ? 'Tu álbum' : 'Your album');
+      assert.deepEqual(t.asked, [], 'no se pide antes de abrir «La de todos»');
+      for (const id of GAMES) {
+        await click(page, '.hof-side-tab:nth-child(1)');
+        await pickGame(page, id);
+        const mineIds = await stickers(page);
         await everyone(page);
-        await until(`las tarjetas de ${id}`, async () => (await cards(page)).length === IDS.length);
+        await until(`la lista de ${id}`, () => ranked(page));
         const list = await cards(page);
+        assert.equal(list.length, IDS.length, `${id}: salen todos`);
         assert.deepEqual(list.filter((c) => /^#|^\?/.test(c.name) || !c.name).map((c) => c.name), [], `${id}: nombres`);
         assert.equal(list[1].name, 'Garchomp');
         const broken = await page.evaluate((urls) => Promise.all(urls.map(async (u) => ((await fetch(u)).ok ? null : u))), list.map((c) => c.src).filter(Boolean));
         assert.deepEqual(broken.filter(Boolean), [], `${id}: sprites`);
         assert.ok(list.filter((c) => c.src).length >= IDS.length - 2, `${id}: casi todos con sprite`);
-        // «a ti»: lo mismo que ×N en «Tú», y 0 en los demás.
-        for (const [species, counts] of mineIds) {
+        // «a ti»: lo mismo que en «Tu álbum», y 0 en los demás.
+        for (const [species, times] of mineIds) {
           const i = IDS.indexOf(species);
-          if (i >= 0) assert.equal(Number(list[i].mine.match(/\d+$/)[0]), Number(counts.match(/×(\d+)/)[1]), `${id}: especie ${species}`);
+          if (i >= 0) assert.equal(list[i].mine, times, `${id}: especie ${species}`);
         }
-        assert.equal(list.filter((c) => !/ 0$/.test(c.mine)).length, mineIds.filter(([s]) => IDS.includes(s)).length, `${id}: cuántos tuyos`);
+        assert.equal(list.filter((c) => c.mine > 0).length, mineIds.filter(([s]) => IDS.includes(s)).length, `${id}: cuántos tuyos`);
         const text = await body(page);
         assert.match(text, lang === 'es' ? /8\.640/ : /8,640/);
         assert.match(text, lang === 'es' ? /1 de 12/i : /1 in 12/i);
         assert.match(text, lang === 'es' ? /Hasta ayer\. Los combates se cuentan desde el 30 de diciembre de 2026\./ : /Up to yesterday\. Battles are counted from 30 December 2026\./);
-        assert.match(list[5].odds, lang === 'es' ? /nadie ha ganado aún/ : /no wins yet/);
-        assert.match(list.at(-1).odds, lang === 'es' ? /pocos combates/ : /too few battles/);
+        assert.match(list[5].odds, lang === 'es' ? /nadie ha ganado aún/i : /no wins yet/i);
+        assert.match(list.at(-1).odds, lang === 'es' ? /pocos combates/i : /too few battles/i);
       }
       assert.equal(new Set(t.asked).size, 4);
-      await click(page, '.hof-tab', 'Daily Gold');
-      await until('la caché', async () => (await cards(page)).length === IDS.length);
+      await pickGame(page, 'dailygold');
+      await until('la caché', () => ranked(page));
+      assert.equal((await cards(page)).length, IDS.length);
       assert.equal(t.asked.length, 4, 'cada daily se pide una vez');
-      assert.equal(await page.$$eval('.hof-dexall-top', (l) => l.length), 1);
-      assert.equal(await page.$$eval('.hof-dexall img:not([loading="lazy"])', (l) => l.length), 0);
+      assert.equal(await page.$$eval('.tod-step-1', (l) => l.length), 1);
+      assert.equal(await page.$$eval('.tod img:not([loading="lazy"])', (l) => l.length), 0);
     }));
   }
 
@@ -174,19 +199,19 @@ try {
       jobs.push(() => test(`sin desbordes a ${width} (${lang})`, { lang, width, height: touch ? 800 : 860, touch }, async ({ page }) => {
         await openDex(page);
         await everyone(page);
-        await until('las tarjetas', async () => (await cards(page)).length === IDS.length);
-        await until('las primeras imágenes', () => page.$$eval('.hof-dexall img', (l) => l.slice(0, 2).every((i) => i.complete && i.naturalWidth > 0)));
+        await until('la lista', () => ranked(page));
+        await until('las primeras imágenes', () => page.$$eval('.tod img', (l) => l.slice(0, 2).every((i) => i.complete && i.naturalWidth > 0)));
         await wait(400);
         assert.deepEqual(await overflow(page), []);
-        const size = await page.$$eval('.hof-dextab', (l) => l.map((b) => [b.offsetWidth, b.offsetHeight]));
+        const size = await page.$$eval('.hof-side-tab, .tod button', (l) => l.map((b) => [b.offsetWidth, b.offsetHeight]));
         if (touch) assert.ok(size.every(([w, h]) => w >= 44 && h >= 44), `44 px: ${size}`);
         if (SHOTS) {
           await page.screenshot({ path: `${SHOTS}/pokedex-todos-${width}-${lang}.png` });
-          await page.$eval('.hof-dexall-grid', (e) => e.scrollIntoView());
+          await page.$eval('.tod-rows', (e) => e.scrollIntoView());
           await wait(500);
           await page.screenshot({ path: `${SHOTS}/pokedex-todos-${width}-${lang}-tarjetas.png` });
         }
-        await click(page, '.hof-dextab:nth-child(1)');
+        await click(page, '.hof-side-tab:nth-child(1)');
         assert.deepEqual(await overflow(page), []);
         if (SHOTS && lang === 'es') await page.screenshot({ path: `${SHOTS}/pokedex-tu-${width}-${lang}.png` });
       }));
@@ -200,39 +225,42 @@ try {
       await everyone(page);
       await until(mode, async () => expected.test(await body(page)));
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/pokedex-${mode}-390-es.png` });
-      await click(page, '.hof-dextab:nth-child(1)');
-      assert.match(await body(page), /EN TUS EQUIPOS/, '«Tú» sigue');
+      await click(page, '.hof-side-tab:nth-child(1)');
+      assert.match(await body(page), /\d+ de \d+ cromos/, '«Tu álbum» sigue');
       if (mode !== 'empty') { // los errores no se guardan: se vuelve a pedir
         t.api.mode = 'ok';
         await everyone(page);
-        await until('al volver el servidor', async () => (await cards(page)).length === IDS.length);
+        await until('al volver el servidor', () => ranked(page));
+        assert.equal((await cards(page)).length, IDS.length);
       }
     }));
   }
 
   jobs.push(() => test('una respuesta tardía no pisa al daily elegido; flechas', { mode: 'hold' }, async (t) => {
     const { page } = t;
-    await openDex(page, 'Daily Red');
-    await page.focus('.hof-dextab[aria-selected="true"]');
+    await openDex(page, 'dailyred');
+    await page.focus('.hof-side-tab[aria-selected="true"]');
     await page.keyboard.press('ArrowRight');
     await until('la primera petición', () => t.held.length === 1);
-    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Todos', 'el foco sigue en la pestaña');
-    await click(page, '.hof-tab', 'Daily Gold');
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'La de todos', 'el foco sigue en la pestaña');
+    await pickGame(page, 'dailygold');
     await until('la segunda petición', () => t.held.length === 2);
     t.held[1].reply(FAKE);
-    await until('Gold', async () => (await cards(page)).length === IDS.length);
+    await until('Gold', () => ranked(page));
+    assert.equal((await cards(page)).length, IDS.length);
     t.held[0].reply(EMPTY);
     await wait(500);
     assert.equal((await cards(page)).length, IDS.length);
-    assert.match(await body(page), /POKÉDEX DE GOLD/i);
-    await page.focus('.hof-dextab[aria-selected="true"]');
+    assert.equal(await page.$eval('#hof-title', (e) => e.textContent), 'La Pokédex de todos');
+    assert.equal(await page.$eval('.hof-tab[aria-selected="true"]', (e) => e.dataset.game), 'dailygold');
+    await page.focus('.hof-side-tab[aria-selected="true"]');
     await page.keyboard.press('ArrowLeft');
-    assert.match(await body(page), /EN TUS EQUIPOS/);
-    assert.equal(await page.$eval('.hof-tab[aria-selected="true"]', (e) => e.textContent), 'Daily Gold');
+    assert.match(await body(page), /\d+ de \d+ cromos/);
+    assert.equal(await page.$eval('.hof-tab[aria-selected="true"]', (e) => e.dataset.game), 'dailygold');
     await click(page, '#hof-close');
     await click(page, '[data-hof-view="dex"]');
-    await until('al reabrir', () => page.$('.hof-dextab'));
-    assert.equal(await page.$eval('.hof-dextab[aria-selected="true"]', (e) => e.textContent), 'Tú');
+    await until('al reabrir', () => page.$('.alb-book'));
+    assert.equal(await page.$eval('.hof-side-tab[aria-selected="true"]', (e) => e.textContent), 'Tu álbum');
   }));
 
   // De cuatro en cuatro.

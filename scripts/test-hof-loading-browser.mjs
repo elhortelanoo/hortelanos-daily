@@ -56,7 +56,7 @@ async function openShell() {
 }
 
 const click = (page, selector, text) => page.evaluate((s, t) => {
-  const el = [...document.querySelectorAll(s)].find((e) => !t || e.textContent === t);
+  const el = [...document.querySelectorAll(s)].find((e) => !t || e.firstChild.data === t); // sin el recuento
   if (!el) throw new Error(`no está ${s} ${t ?? ''}`);
   el.click();
 }, selector, text ?? null);
@@ -64,10 +64,10 @@ const view = (page, v) => click(page, `.hof-view[data-view="${v}"]`);
 const tab = (page, name) => click(page, '.hof-tab', name);
 const screen = (page) => page.evaluate(() => ({
   title: document.querySelector('#hof-title').textContent,
-  tab: document.querySelector('.hof-tab[aria-selected="true"]')?.textContent ?? null,
+  tab: document.querySelector('.hof-tab[aria-selected="true"]')?.firstChild.data ?? null,
   view: document.querySelector('.hof-view[aria-selected="true"]')?.dataset.view ?? null,
   body: document.querySelector('.hof-body').innerText,
-  detail: !document.querySelector('#hof-detail').hidden,
+  detail: Boolean(document.querySelector('.fama-card[open]')), // la tarjeta de la foto
 }));
 async function until(what, fn) {
   for (let i = 0; i < 100; i += 1) { if (await fn()) return; await wait(100); }
@@ -102,42 +102,42 @@ try {
   await test('vista y pestaña durante la carga: se pinta lo último', async (t) => {
     await openHof(t);
     await view(t.page, 'hof');
-    await tab(t.page, 'Daily Red');
+    await tab(t.page, 'Red');
     await view(t.page, 'dex');
     const during = await screen(t.page);
     assert.match(during.body, /Cargando/);
-    assert.deepEqual([during.view, during.tab], ['dex', 'Daily Red']);
+    assert.deepEqual([during.view, during.tab], ['dex', 'Red']);
     release(t.held[0]);
     await loaded(t.page);
     const after = await screen(t.page);
-    assert.deepEqual([after.title, after.view, after.tab], ['POKÉDEX', 'dex', 'Daily Red']);
-    assert.match(after.body, /EN TUS EQUIPOS/);
+    assert.deepEqual([after.title, after.view, after.tab], ['Tu Pokédex', 'dex', 'Red']);
+    assert.match(after.body, /\d+ de \d+ cromos/);
   });
   await test('dos pestañas seguidas durante la carga: se pinta la segunda', async (t) => {
     await openHof(t);
-    await tab(t.page, 'Daily Gold');
-    await tab(t.page, 'Daily Red');
+    await tab(t.page, 'Gold');
+    await tab(t.page, 'Red');
     assert.match((await screen(t.page)).body, /Cargando/);
     release(t.held[0]);
     await loaded(t.page);
-    assert.equal((await screen(t.page)).tab, 'Daily Red');
-    assert.equal(await t.page.$$eval('.hof-entry', (e) => e.length), 1, 'la victoria de Red');
+    assert.equal((await screen(t.page)).tab, 'Red');
+    assert.equal(await t.page.$$eval('.fama-thumb', (e) => e.length), 1, 'la victoria de Red');
   });
   await test('cerrar y volver a abrir: la carga vieja no pisa a la nueva', async (t) => {
     await openHof(t);
-    await tab(t.page, 'Daily Gold');
+    await tab(t.page, 'Gold');
     await click(t.page, '#hof-close');
     await openHof(t);
     assert.match((await screen(t.page)).body, /Cargando/);
-    await tab(t.page, 'Daily Red');
+    await tab(t.page, 'Red');
     release(t.held[1]);
     await loaded(t.page);
-    await click(t.page, '.hof-entry');
+    await click(t.page, '.fama-make');
     assert.equal((await screen(t.page)).detail, true);
     release(t.held[0]); // la primera apertura termina la última
     await wait(1000);
     const after = await screen(t.page);
-    assert.deepEqual([after.tab, after.detail], ['Daily Red', true], 'el detalle abierto sigue abierto');
+    assert.deepEqual([after.tab, after.detail], ['Red', true], 'el detalle abierto sigue abierto');
   });
   await test('cerrar durante la carga y abrir después', async (t) => {
     await openHof(t);
@@ -148,7 +148,7 @@ try {
     await openHof(t, 'ach');
     release(t.held[1]);
     await loaded(t.page);
-    assert.deepEqual([(await screen(t.page)).title, (await screen(t.page)).view], ['LOGROS', 'ach']);
+    assert.deepEqual([(await screen(t.page)).title, (await screen(t.page)).view], ['Tu vitrina', 'ach']);
   });
 } finally {
   await browser.close();

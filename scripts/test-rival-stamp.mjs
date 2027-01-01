@@ -338,7 +338,7 @@ await test('la tarjeta dibuja el sello del rival sin tumbarse si falla y el Hall
   // el cartel dibujado y el que mide bannerRect usan las mismas constantes
   assert.match(card, /const scale = BANNER_SCALE;/);
   assert.match(card, /const w = tw \+ BANNER_PAD;/);
-  const ui = readFileSync(new URL('../shell/hall-of-fame-ui.js', import.meta.url), 'utf8');
+  const ui = ['fama', 'common'].map((f) => readFileSync(new URL(`../shell/progress/${f}.js`, import.meta.url), 'utf8')).join('\n');
   assert.match(ui, /if \(entry\.rival\) head\.append\(sealThumb\(entry\.rival\)\)/);
   assert.match(ui, /if \(!canvas\) \{ wrap\.remove\(\)/, 'miniatura sin imágenes: se quita');
 });

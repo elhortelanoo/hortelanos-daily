@@ -295,7 +295,7 @@ await test('textos: ninguno de la vista habla de perder, derrotas o fallos', () 
   const texts = [];
   for (const c of cellsOf(v)) texts.push(c.name, c.desc, ...(c.since ? [sinceLabel(c.since)] : []));
   texts.push(noticeText({ count: 1, first: true }), noticeText({ count: 4, first: false }), NEXT_HIDDEN_TEXT);
-  const ui = readFileSync(new URL('../shell/hall-of-fame-ui.js', import.meta.url), 'utf8');
+  const ui = readFileSync(new URL('../shell/progress/logros.js', import.meta.url), 'utf8');
   const uiTexts = [...ui.slice(ui.indexOf('const TIER_NAMES')).matchAll(/'([^'\n]{3,})'/g)].map((m) => m[1]).filter((s) => /\s|[A-Z]/.test(s) && !/^(ach-|hof-)/.test(s));
   for (const t of [...texts, ...uiTexts.slice(0, 40)]) assert.ok(!/perd|derrot|fall/i.test(t), t);
 });
@@ -303,11 +303,11 @@ await test('textos: ninguno de la vista habla de perder, derrotas o fallos', () 
 await test('textos: lo oculto se escribe «???» desde el módulo puro (la pantalla no lleva pistas)', () => {
   assert.equal(NEXT_HIDDEN_TEXT, 'Siguiente: ???');
   assert.equal(HIDDEN_LABEL, '???');
-  assert.ok(!/\?\?\?/.test(readFileSync(new URL('../shell/hall-of-fame-ui.js', import.meta.url), 'utf8')));
+  assert.ok(!/\?\?\?/.test(readFileSync(new URL('../shell/progress/logros.js', import.meta.url), 'utf8')));
 });
 
 await test('la pantalla lee y escribe solo la clave de «vistos» y usa la rejilla', () => {
-  const ui = readFileSync(new URL('../shell/hall-of-fame-ui.js', import.meta.url), 'utf8');
+  const ui = readFileSync(new URL('../shell/progress/logros.js', import.meta.url), 'utf8');
   assert.match(ui, /hortelano:achievements:seen/);
   assert.match(ui, /stampsView\(/);
   assert.match(ui, /achNotice/);

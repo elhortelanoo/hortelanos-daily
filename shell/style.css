@@ -2556,7 +2556,7 @@ body {
   overflow: hidden;
   background: var(--wall);
   color: var(--cream);
-  font-family: var(--font);
+  font-family: var(--font-num);
 }
 .hof-modal[open] { background: var(--wall) url("assets/progress/interior.png") center top / cover no-repeat; image-rendering: pixelated; }
 .hof-modal::backdrop { background: var(--wall); }
@@ -2635,7 +2635,7 @@ body {
   font-size: 16px;
 }
 .hof-tab[aria-selected="true"] { background: var(--sun); border-color: var(--sun); color: #2a1230; }
-.hof-tab-count { font-family: var(--font-num); opacity: 0.85; }
+.hof-tab-count { opacity: 0.85; }
 .hof-tab-dot { position: absolute; top: -8px; right: -7px; width: 16px; height: 16px; border-radius: 50%; background: var(--pink); box-shadow: 0 0 0 3px var(--night); }
 
 .hof-side { display: flex; flex: none; margin-left: auto; padding: 3px; border: 2px solid var(--line); border-radius: 9px; background: var(--night); }

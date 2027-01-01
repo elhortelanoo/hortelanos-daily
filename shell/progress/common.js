@@ -39,6 +39,8 @@ export const app = { render: () => {} };
 
 /** El móvil y las ventanas estrechas: menos cromos y fotos por página, y la ficha abajo. */
 export const narrow = window.matchMedia('(max-width: 760px)');
+/** Pantallas medianas: la vitrina tiene menos columnas. */
+export const medium = window.matchMedia('(max-width: 1200px)');
 export const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 const dateFmt = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };

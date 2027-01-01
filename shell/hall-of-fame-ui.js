@@ -11,7 +11,7 @@ import { isPackV2 } from '../runner/pack-v2.js';
 import { loadPackV2 } from '../runner/pack-loader.js';
 import { prefetchNames, useNamesDisk } from '../runner/names-cache.js';
 import { t } from '../shared/i18n.js';
-import { ui, state, app, el, button, narrow, rivalName } from './progress/common.js';
+import { ui, state, app, el, button, narrow, medium, rivalName } from './progress/common.js';
 
 let getCatalog = () => [];
 
@@ -272,5 +272,5 @@ export function initHallOfFame({ catalog }) {
     if (e.ctrlKey || e.altKey || e.metaKey || e.target.closest('input, dialog:not(#hof-modal)')) return;
     painted?.key?.(e);
   });
-  narrow.addEventListener('change', () => { if (ui.modal.open) render(); });
+  for (const query of [narrow, medium]) query.addEventListener('change', () => { if (ui.modal.open) render(); });
 }

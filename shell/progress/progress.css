@@ -1,3 +1,114 @@
+/* Estilos de las cuatro secciones de «Tu progreso». El marco, en shell/style.css. */
+
+/* ——— Logros: la vitrina ——— */
+.vit { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 28px; align-items: start; }
+.vit-side { display: flex; flex-direction: column; gap: 16px; }
+.vit-notice { margin: 0 0 10px; color: var(--sun); font-size: 16px; }
+
+.vit-cabinet { padding: 12px; border: 4px solid #b4553f; border-radius: 10px; background: #7a3a3c; box-shadow: 0 0 0 4px var(--night), 0 14px 0 rgba(20, 6, 22, 0.7); }
+.vit-shelves { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); background: #2f1540; }
+.vit-cell {
+  position: relative;
+  display: grid;
+  grid-template-rows: 118px 20px 1fr;
+  justify-items: center;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: radial-gradient(ellipse 70% 80% at 50% 0, #6a3f4c, #3a1a47 90%);
+  color: var(--cream);
+  font-size: 15px;
+  line-height: 1.15;
+}
+.vit-cell:focus-visible { z-index: 2; outline-offset: -3px !important; }
+.vit-object { display: flex; align-items: flex-end; justify-content: center; align-self: end; filter: brightness(0) invert(0.42); }
+.vit-object img, .vit-seal { display: block; image-rendering: pixelated; }
+.vit-trainer { margin-bottom: -2px; }
+.is-done > .vit-object { filter: none; }
+.is-covered > .vit-object { filter: brightness(0) invert(1) drop-shadow(0 0 7px #ffd76a); }
+.vit-cell[aria-pressed="true"] { background: radial-gradient(ellipse 60% 75% at 50% 55%, #a1763f, #6a3f4c 55%, #3a1a47 100%); }
+.vit-cell[aria-pressed="true"] .vit-label { text-decoration: underline 2px var(--sun); text-underline-offset: 4px; }
+.vit-base { --tone: #2c1030; --edge: #1d0b20; display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: min(84px, 76%); height: 20px; padding: 0 6px; background: linear-gradient(var(--tone) 70%, var(--edge) 70%); }
+.vit-bronze { --tone: #c97b3d; --edge: #7d4520; }
+.vit-silver { --tone: #cfd8ea; --edge: #7d88a8; }
+.vit-gold { --tone: #f7c948; --edge: #a56a12; }
+.vit-master { --tone: #7af3ff; --edge: #2f8fa0; }
+.vit-text-bronze { color: #e59b5f; }
+.vit-text-silver { color: #cfd8ea; }
+.vit-text-gold { color: #f7c948; }
+.vit-text-master { color: #7af3ff; }
+.vit-label { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; min-height: 46px; padding: 5px 6px; border-top: 5px solid #cf7a50; border-bottom: 4px solid #4d2230; background: #7a3a3c; overflow-wrap: anywhere; }
+.vit-cell:not(.is-done) .vit-label { color: #dcae9f; }
+.vit-cell-empty::after { content: ""; grid-row: 3; align-self: stretch; width: 100%; min-height: 46px; box-sizing: border-box; border-top: 5px solid #cf7a50; border-bottom: 4px solid #4d2230; background: #7a3a3c; }
+.vit-new { position: absolute; top: 8px; z-index: 1; padding: 3px 9px; border-radius: 5px; background: var(--pink); color: #2a0b1c; font-size: 14px; }
+@media (hover: hover) { .vit-cell:hover .vit-object { transform: translateY(-4px); } }
+
+.vit-bar { display: block; width: 100%; height: 8px; background: #43224a; }
+.vit-bar > span { display: block; height: 100%; background: var(--hot); }
+.vit-total, .vit-detail, .vit-soon { border: 2px solid var(--deep-line); border-radius: 10px; background: var(--deep); color: #f4f6ff; }
+.vit-side .vit-bar { background: #1d2455; }
+.vit-total { padding: 14px 16px; }
+.vit-total-row { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; font-size: 17px; }
+.vit-total-row strong { margin-right: auto; font-weight: 600; }
+.vit-count::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: 50%; background: currentcolor; vertical-align: 1px; }
+.vit-bar-total { height: 10px; }
+.vit-bar-total > span { background: var(--sun); }
+
+.vit-show { display: grid; grid-template-rows: 1fr 20px; justify-items: center; height: 210px; border-radius: 8px 8px 0 0; background: radial-gradient(ellipse 60% 70% at 50% 65%, #574a3c, transparent), #151c4b; }
+.vit-show .vit-base { width: 200px; }
+.vit-text { padding: 18px 20px 20px; }
+.vit-name { margin: 0 0 8px; font-size: 24px; font-weight: 600; line-height: 1.15; }
+.vit-desc { margin: 0 0 12px; color: var(--deep-text); font-size: 16px; line-height: 1.4; }
+.vit-status, .vit-next { margin: 0 0 12px; font-size: 16px; }
+.vit-left { display: flex; justify-content: space-between; gap: 12px; margin: 0 0 6px; font-size: 16px; }
+.vit-left strong { color: var(--hot); font-weight: 600; }
+.vit-bar-big { height: 14px; margin-bottom: 14px; }
+.vit-levels { display: flex; flex-direction: column; gap: 9px; margin: 0; padding: 0; list-style: none; color: #9fa9d6; font-size: 16px; }
+.vit-levels li { display: flex; align-items: center; gap: 10px; }
+.vit-levels .is-done { color: #f4f6ff; }
+.vit-dot { flex: none; box-sizing: border-box; width: 20px; height: 20px; border: 3px solid var(--tone); border-radius: 50%; opacity: 0.75; }
+.is-done > .vit-dot { background: var(--tone); opacity: 1; }
+.vit-when { margin-left: auto; color: var(--deep-text); }
+.vit-since { margin: 14px 0 0; color: #9fa9d6; font-size: 14px; }
+
+.vit-soon { padding: 14px 10px 8px; }
+.vit-soon h3 { margin: 0 6px 6px; font-size: 18px; font-weight: 600; }
+.vit-soon-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 4px 6px; border: 0; border-radius: 6px; background: none; color: inherit; font-size: 15px; text-align: left; }
+.vit-soon-row:hover { background: #1a2150; }
+.vit-soon-row .vit-object { flex: none; width: 48px; height: 44px; overflow: hidden; filter: none; }
+.vit-soon-mid { flex: 1; min-width: 0; }
+.vit-soon-mid .vit-bar { margin-top: 6px; }
+.vit-soon-n { flex: none; color: var(--deep-text); font-size: 14px; }
+
+@media (max-width: 1200px) {
+  .vit { grid-template-columns: minmax(0, 1fr) 310px; gap: 20px; }
+}
+@media (max-width: 760px) {
+  .vit { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+  .vit-side { display: contents; }
+  .vit-total { order: -1; padding: 0; border: 0; background: none; color: var(--cream); }
+  .vit-total-row { margin-bottom: 6px; font-size: 16px; }
+  .vit-side .vit-bar-total { height: 8px; background: var(--night); }
+  .vit-soon { display: none; }
+  .vit-cabinet { padding: 8px; }
+  .vit-cell { font-size: 14px; grid-template-rows: 104px 18px 1fr; }
+  /* La ficha, siempre a la vista abajo mientras la vitrina se desliza. */
+  .vit-detail { position: sticky; bottom: calc(-1 * max(16px, env(safe-area-inset-bottom))); z-index: 3; display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 12px; box-sizing: border-box; max-height: 42dvh; margin: 0 -10px; padding: 12px 12px max(14px, env(safe-area-inset-bottom)); overflow-y: auto; border: 0; border-top: 4px solid var(--sun); border-radius: 0; }
+  .vit-show { height: 118px; border-radius: 6px; }
+  .vit-show .vit-base { width: 92px; }
+  .vit-text { padding: 0; }
+  .vit-name { margin-bottom: 4px; font-size: 20px; }
+  .vit-desc { margin-bottom: 6px; font-size: 15px; line-height: 1.3; }
+  .vit-status, .vit-next { margin-bottom: 6px; font-size: 15px; }
+  .vit-levels { gap: 4px; font-size: 14px; }
+  .vit-dot { width: 14px; height: 14px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vit-object { transition: transform 0.15s; }
+  .is-uncovered .vit-object { animation: vit-uncover 0.7s steps(8); }
+  @keyframes vit-uncover { 0% { filter: brightness(0) invert(1) drop-shadow(0 0 10px #ffd76a); transform: scale(0.8); } 50% { filter: brightness(2.5) drop-shadow(0 0 16px #ffd76a); transform: scale(1.25) translateY(-8px); } }
+}
+
 
 
 .hof-button-primary {
@@ -300,187 +411,9 @@
   .hof-dextab { min-height: 44px; min-width: 64px; }
 }
 
-.hof-ach {
-  padding: 10px 12px;
-  background: var(--hof-ink);
-  box-shadow: 0 0 0 2px var(--hof-dark);
-  color: var(--hof-light);
-}
-
-.hof-ach-done {
-  box-shadow: 0 0 0 2px var(--hof-yellow);
-}
-
-.hof-ach-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font: 700 15px/1.2 var(--font);
-  letter-spacing: 0.04em;
-}
-
-.hof-ach-mark {
-  color: var(--hof-yellow);
-  font-size: 18px;
-}
-
-.hof-ach-desc {
-  margin: 6px 0 8px;
-  font-size: 13px;
-  line-height: 1.4;
-  color: var(--hof-muted);
-}
-
-.hof-ach-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.hof-ach-chip {
-  padding: 4px 8px;
-  font: 700 11px/1 var(--font);
-  letter-spacing: 0.04em;
-  color: var(--hof-muted);
-  background: var(--hof-bg);
-  box-shadow: 0 0 0 1px var(--hof-dark);
-}
-
-.hof-ach-chip-done {
-  color: var(--hof-ink);
-  background: var(--hof-yellow);
-  box-shadow: 0 0 0 1px var(--hof-blue-dark);
-}
-
-.hof-ach-new {
-  margin: 0;
-  padding: 8px 12px;
-  font: 700 13px/1.3 var(--font);
-  letter-spacing: 0.04em;
-  color: var(--hof-ink);
-  background: var(--hof-yellow);
-  box-shadow: 0 0 0 2px var(--hof-blue-dark);
-}
-
 /* Rejilla de sellos de la vista Logros */
-.ach-section-title {
-  margin: 10px 0 0;
-  font: 700 14px/1.2 var(--font);
-  letter-spacing: 0.06em;
-  color: var(--hof-yellow);
-}
 
-.ach-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
-  gap: 10px;
-}
-
-.ach-cell {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 8px 4px;
-  text-align: center;
-  color: var(--hof-muted);
-  background: var(--hof-ink);
-  box-shadow: 0 0 0 2px var(--hof-dark);
-}
-
-.ach-done {
-  color: var(--hof-light);
-}
-
-.ach-icon {
-  position: relative;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
-  overflow: hidden;
-  background: var(--hof-bg);
-  border: 2px solid var(--hof-dark);
-}
-
-.ach-done .ach-icon { border-color: var(--hof-yellow); }
-.ach-tier-bronze .ach-icon { border-color: #c8803c; }
-.ach-tier-silver .ach-icon { border-color: #c8d0e0; }
-.ach-tier-gold .ach-icon { border-color: var(--hof-yellow); }
-.ach-tier-master .ach-icon {
-  border-color: #f8f8f8;
-  box-shadow: inset 0 0 0 1px var(--hof-ink), inset 0 0 0 2px #f8f8f8;
-}
-
-.ach-img {
-  display: block;
-  flex: none;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
-}
-
-.ach-img-item { width: 48px; height: 48px; }
-.ach-img-trainer { width: 64px; height: 64px; } /* sin reescalar: el contenedor lo recorta */
-.ach-img-seal { width: 45px; height: 45px; }
-
-.ach-cell:not(.ach-done) .ach-img {
-  filter: grayscale(1) brightness(0.55);
-}
-
-.ach-name {
-  font: 700 11px/1.2 var(--font);
-  letter-spacing: 0.02em;
-}
-
-.ach-date,
-.ach-next,
-.ach-since {
-  font: 400 10px/1.2 var(--font);
-  color: var(--hof-muted);
-}
-
-.ach-bar {
-  position: relative;
-  box-sizing: border-box;
-  width: 90%;
-  height: 12px;
-  background: var(--hof-bg);
-  box-shadow: 0 0 0 1px var(--hof-dark);
-}
-
-.ach-bar-fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  background: var(--hof-blue);
-}
-
-.ach-bar-text {
-  position: relative;
-  font: 700 9px/12px var(--font);
-  color: var(--hof-light);
-}
-
-.ach-pips {
-  display: flex;
-  gap: 3px;
-  align-items: center;
-}
-
-.ach-pip {
-  min-width: 8px;
-  height: 8px;
-  font: 400 8px/8px var(--font);
-  color: var(--hof-muted);
-  background: var(--hof-bg);
-  box-shadow: 0 0 0 1px var(--hof-dark);
-}
-
-.ach-pip-done.ach-pip-bronze { background: #c8803c; }
-.ach-pip-done.ach-pip-silver { background: #c8d0e0; }
-.ach-pip-done.ach-pip-gold { background: var(--hof-yellow); }
-.ach-pip-done.ach-pip-master { background: #f8f8f8; }
+ /* sin reescalar: el contenedor lo recorta */
 
 .hof-body-room {
   /* sala del Hall of Fame del juego, ×4, sin suavizado; los paneles van encima, sólidos */
@@ -537,12 +470,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-}
-
-.hof-ach-icon {
-  display: block;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
 }
 
 .hof-seal {
@@ -696,61 +623,5 @@
   display: block;
   image-rendering: auto; /* el logo va sin pixelar; a 1/4 exacto el resto sigue nítido */
   box-shadow: 0 0 0 2px var(--hof-ink);
-}
-
-/* ——— Logros en táctil (pointer: coarse). En escritorio no cambia nada. ———
-   · Letra de las celdas a 12 px (en escritorio sigue en 8-11 px).
-   · El texto «0/10» queda centrado dentro de la barra y los puntos de nivel no lo tocan.
-   · Un toque en un sello abre un panel con su descripción y niveles (en escritorio sale por el tooltip del ratón). */
-@media (pointer: coarse) {
-  .ach-cell { overflow-wrap: anywhere; }
-  .ach-name { font-size: 12px; }
-  .ach-date,
-  .ach-next,
-  .ach-since { font-size: 12px; }
-  .ach-bar {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    height: 18px;
-  }
-  .ach-bar-text { font: 700 12px/1 var(--font); }
-  .ach-pips { flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 2px; }
-  .ach-pip { min-width: 12px; height: 12px; padding: 0 2px; font: 400 12px/12px var(--font); }
-
-  .ach-tappable { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-  .ach-tappable:active { box-shadow: 0 0 0 2px var(--hof-yellow); }
-  .ach-tappable:focus-visible { outline: 2px solid var(--hof-yellow); outline-offset: 2px; }
-
-  /* El panel se ancla a la ventana de Logros: cubre todo y lo de fuera del panel lo cierra al tocarlo. */
-  .ach-sheet[hidden] { display: none; }
-  .ach-sheet {
-    position: absolute;
-    inset: 0;
-    z-index: 5;
-    display: flex;
-    align-items: flex-end;
-    justify-content: center;
-    background: rgba(16, 24, 32, 0.72);
-  }
-  .ach-sheet-card {
-    box-sizing: border-box;
-    width: min(100%, 560px);
-    max-height: 100%;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding: 10px max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
-    background: var(--hof-bg);
-    color: var(--hof-light);
-    box-shadow: 0 0 0 2px var(--hof-light), 0 0 0 4px var(--hof-dark);
-  }
-  .ach-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-  .ach-sheet-title { margin: 0; font: 700 16px/1.2 var(--font); letter-spacing: 0.04em; color: var(--hof-yellow); }
-  .ach-sheet-close { flex: none; width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
-  .ach-sheet-desc { margin: 8px 0 0; font: 400 14px/1.35 var(--font); }
-  .ach-sheet-status { margin: 8px 0 0; font: 700 13px/1.3 var(--font); color: var(--hof-muted); }
-  .ach-sheet-levels { margin: 10px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
-  .ach-sheet-level { padding: 6px 8px; font: 400 13px/1.3 var(--font); color: var(--hof-muted); background: var(--hof-ink); box-shadow: 0 0 0 1px var(--hof-dark); }
-  .ach-sheet-level-done { color: var(--hof-light); box-shadow: 0 0 0 1px var(--hof-yellow); }
 }
 

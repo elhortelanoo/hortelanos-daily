@@ -450,6 +450,72 @@ async function reset() {
 }
 
 // --- Partidas enteras ------------------------------------------------------------------------------------------
+/** El jugador y los demás objetos de la sala (gObjectEvents del ELF, solo para las pruebas). */
+const room = (page) => page.evaluate(() => {
+  const s = window.hortelanoMundo.session;
+  const heap = s.emu.getEmscriptenModule().HEAPU8;
+  const at = (a) => s.reader.base + (a - 0x02000000);
+  const s16 = (a) => ((heap[at(a)] | (heap[at(a) + 1] << 8)) << 16) >> 16;
+  const out = { player: null, rival: null, others: [] };
+  for (let i = 0; i < 16; i += 1) {
+    const o = 0x020015f8 + i * 36;
+    if (!(heap[at(o)] & 1)) continue;
+    const here = { x: s16(o + 16), y: s16(o + 18) };
+    if (heap[at(o + 2)] & 1) out.player = here;
+    else {
+      out.others.push(here);
+      if (heap[at(o + 8)] === 1) out.rival = here;
+    }
+  }
+  return out;
+});
+const STEPS = [['ArrowUp', 0, -1], ['ArrowLeft', -1, 0], ['ArrowRight', 1, 0], ['ArrowDown', 0, 1]];
+/** Anda por la sala rodeando lo que haya: hasta debajo del rival (`talk`) o hasta la puerta. */
+async function walkRoom(page, talk) {
+  const walls = new Set();
+  for (let n = 0; n < 40; n += 1) {
+    const now = await info(page);
+    if (now.block?.where !== 2 || now.inBattle) return;
+    const { player, rival, others } = await room(page);
+    if (!player || !rival) return;
+    const goal = talk ? (c) => c.x === rival.x && c.y === rival.y + 1 : (c) => c.x === rival.x && c.y === rival.y - 4;
+    if (goal(player)) break;
+    const taken = new Set([...others.map((o) => `${o.x},${o.y}`), ...walls]);
+    const seen = new Set([`${player.x},${player.y}`]);
+    const queue = [{ ...player, first: null }];
+    let first = null;
+    while (queue.length && !first) {
+      const c = queue.shift();
+      for (const [name, dx, dy] of STEPS) {
+        const next = { x: c.x + dx, y: c.y + dy, first: c.first ?? name };
+        const id = `${next.x},${next.y}`;
+        if (seen.has(id) || taken.has(id) || Math.abs(next.x - rival.x) > 6 || next.y < rival.y - 4 || next.y > rival.y + 4) continue;
+        seen.add(id);
+        if (goal(next)) { first = next.first; break; }
+        queue.push(next);
+      }
+    }
+    if (!first) return;
+    // Hasta que cambie de casilla; si no cambia, ahí hay pared (o un texto abierto).
+    await page.keyboard.down(first);
+    let moved = false;
+    for (let i = 0; i < 30 && !moved; i += 1) {
+      await wait(20);
+      const p = (await room(page)).player;
+      moved = p && (p.x !== player.x || p.y !== player.y);
+    }
+    await page.keyboard.up(first);
+    await wait(200);
+    if (!moved) {
+      const [, dx, dy] = STEPS.find(([name]) => name === first);
+      walls.add(`${player.x + dx},${player.y + dy}`);
+      await KEYS.a(page, 350);
+    }
+  }
+  await page.keyboard.down('ArrowUp'); await wait(500); await page.keyboard.up('ArrowUp'); await wait(200);
+  await KEYS.a(page, 350);
+}
+
 /** Gana lo que quede (al rival, un Pokémon con 1 PS) hasta que la partida tenga resultado. */
 async function winRun(page, mode) {
   const end = Date.now() + 1800000;
@@ -458,6 +524,7 @@ async function winRun(page, mode) {
   let fights = 0;
   let looked = Date.now();
   const plans = [];
+  let talk = false;
   while (Date.now() < end) {
     const now = await info(page);
     if (now.block?.result) return fights;
@@ -510,20 +577,9 @@ async function winRun(page, mode) {
       continue;
     }
     if (mode === LEAGUE && now.block?.where === 2 && !now.inBattle) {
-      // Hasta el rival y, vencido, rodeándolo hasta la puerta. Las duraciones varían para no quedarse atascado.
-      const hold = async (name, ms) => { await page.keyboard.down(name); await wait(ms); await page.keyboard.up(name); await wait(150); };
-      await hold('ArrowUp', 700);
-      await KEYS.a(page, 350);
-      // Por un lado o por el otro, y de uno a seis pasos: el rival y su equipo tapan el camino recto.
-      const [out, back] = Math.random() < 0.5 ? ['ArrowLeft', 'ArrowRight'] : ['ArrowRight', 'ArrowLeft'];
-      const side = 150 + Math.random() * 850;
-      await hold(out, side);
-      await hold('ArrowUp', 500 + Math.random() * 1000);
-      await hold(back, side);
-      await hold('ArrowUp', 600);
-      // Y un paso suelto: ida y vuelta iguales dejan siempre en la misma columna, quizá al lado de la puerta.
-      await hold(Math.random() < 0.5 ? 'ArrowLeft' : 'ArrowRight', 80 + Math.random() * 220);
-      await hold('ArrowUp', 400);
+      // Una vez a hablar con el rival (desde abajo) y otra a la puerta, que está en su columna, al fondo.
+      talk = !talk;
+      await walkRoom(page, talk);
     }
     await KEYS.a(page, 350);
   }
@@ -950,6 +1006,44 @@ async function substitute(mode, how) {
   return `pedía sustituto (rival: acción ${plan.action}); ${same} fotogramas iguales; ${turns} menús después, outcome ${last.outcome}, sin pantalla azul`;
 }
 
+// --- El aserto del cambio del rival, a propósito ------------------------------------------------------------------
+/**
+ * Con los dos usando solo Salpicadura nadie cae, y el rival acaba eligiendo cambiar. Con el menú abierto y el
+ * cambio ya elegido se tocan los PS de su equipo como indique `how` y se mira si salta la pantalla azul:
+ * `viejo` el error de la prueba (todos a 0 menos el primer sitio), `menos-activo` el recorrido que se creyó
+ * corregido, `objetivo` solo a quién va a sacar, `nada` como queda ahora.
+ */
+async function blueCase(how) {
+  const SPLASH = 150;
+  const b = await h.browser();
+  const page = await h.open(b);
+  await reachFight(page, ARCADE);
+  for (let turn = 1; turn <= 25; turn += 1) {
+    assert.ok(await advance(page, KEYS, async () => (await info(page)).menu, 90000, 300), 'no vuelve el menú');
+    await wait(1200);
+    const plan = await rivalPlan(page);
+    const splash = [0, 1, 2, 3].map((m) => [symbols.battleMons + 12 + m * 2, SPLASH]);
+    if (plan.action !== SWITCH || (how === 'viejo' && plan.target === 0)) {
+      await poke(page, [...splash, ...[0, 1, 2, 3].map((m) => [symbols.battleMons + 140 + 12 + m * 2, SPLASH]), [monHp(0), 999]]);
+      await attack(page);
+      continue;
+    }
+    const writes = how === 'viejo' ? badPoke() : how === 'menos-activo' ? await onlyActive(page, 1)
+      : how === 'objetivo' ? [[partyHp(1, plan.target), 0]] : [];
+    console.log(`      turno ${turn}: el rival cambia del sitio ${plan.active} al ${plan.target}; se escribe «${how}»`);
+    await poke(page, [...splash, ...writes]);
+    await attack(page);
+    let blue = false;
+    for (let i = 0; i < 20 && !blue; i += 1) { await KEYS.a(page, 500); blue = await blueScreen(page); }
+    await shot(page, `aserto-${how}`);
+    await b.close();
+    assert.equal(blue, how !== 'nada', blue ? 'ha salido la pantalla azul' : 'no ha salido la pantalla azul');
+    return `turno ${turn}, cambio ${plan.active} -> ${plan.target}, «${how}»: ${blue ? 'pantalla azul' : 'sin pantalla azul'}`;
+  }
+  await b.close();
+  throw new Error('el rival no ha elegido cambiar en 25 turnos');
+}
+
 // --- Cuánto tarda en estar escrito -------------------------------------------------------------------------------
 const stats = (list) => {
   const s = [...list].sort((a, b) => a - b);
@@ -1077,6 +1171,9 @@ h.open = async (...args) => {
 // Las medidas van solas: no se lanzan si no se piden.
 if (only.includes('coste')) CASES.coste = cost;
 if (only.includes('huecos')) CASES.huecos = gaps;
+for (const how of ['viejo', 'menos-activo', 'objetivo', 'nada']) {
+  if (only.includes(`aserto-${how}`)) CASES[`aserto-${how}`] = () => blueCase(how);
+}
 const queue = Object.keys(CASES).filter((name) => !only.length || only.includes(name))
   .flatMap((name) => Array(Number(process.env.MUNDO_REPEAT || 1)).fill(name));
 let failed = 0;

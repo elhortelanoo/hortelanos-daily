@@ -62,7 +62,9 @@ const server = createServer(async (req, res) => {
       res.end();
       return;
     }
-    const body = await readFile(path);
+    let body = await readFile(path);
+    // Solo lo pone probar-mundo.mjs (--sellos), en este PC.
+    if (globalThis.servirHtml && extname(path) === '.html') body = globalThis.servirHtml(body.toString('utf8'));
     res.writeHead(200, {
       'Content-Type': types[extname(path)] || 'application/octet-stream',
       'Cache-Control': 'no-cache',

@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { KEYS, TOUCH, harness, info, play, shot, startRun, toFight, until, wait } from './lib-mundo-browser.mjs';
+import { KEYS, TOUCH, harness, info, key, play, shot, startRun, toFight, until, wait } from './lib-mundo-browser.mjs';
 
 const symbols = JSON.parse(readFileSync(new URL('../games/mundodecampeones/symbols/mundo.json', import.meta.url), 'utf8')).addresses;
 const PARTIES = Number(process.env.MUNDO_PARTIES || 0x020320ac); // gParties del ELF; solo para las pruebas
@@ -374,6 +374,171 @@ async function reset() {
   return `${same} fotogramas iguales`;
 }
 
+// --- Partidas enteras ------------------------------------------------------------------------------------------
+/** Gana lo que quede (al rival, un Pokémon con 1 PS) hasta que la partida tenga resultado. */
+async function winRun(page, mode) {
+  const end = Date.now() + 1800000;
+  let fights = 0;
+  while (Date.now() < end) {
+    const now = await info(page);
+    if (now.block?.result) return fights;
+    if (now.menu && now.inBattle) {
+      fights += 1;
+      await poke(page, [[monHp(1), 1], ...Array.from({ length: 6 }, (_, i) => [partyHp(1, i), i ? 0 : 1])]);
+      // Desde donde esté (la lista de ataques, el equipo): atrás hasta «Luchar» y el primer ataque.
+      for (let i = 0; i < 6; i += 1) {
+        for (const name of ['z', 'z', 'ArrowUp', 'ArrowLeft']) await key(page, name, 250);
+        await KEYS.a(page, 700);
+        await KEYS.a(page, 900);
+        const after = await info(page);
+        if (after.mark.played >= after.mark.fight && !after.menu) break;
+      }
+      await advance(page, KEYS, async () => { const i = await info(page); return i.outcome !== 0 || !i.inBattle || i.menu; }, 120000);
+      continue;
+    }
+    if (mode === LEAGUE && now.block?.where === 2 && !now.inBattle) {
+      await page.keyboard.down('ArrowUp'); await wait(700); await page.keyboard.up('ArrowUp');
+    }
+    await KEYS.a(page, 350);
+  }
+  throw new Error(`la partida no acaba (${fights} combates): ${JSON.stringify(await info(page))}`);
+}
+const stored = (page) => page.evaluate(() => new Promise((resolve) => {
+  const read = (key) => { try { return JSON.parse(localStorage.getItem(`hortelano:mundo:${key}`)); } catch { return null; } };
+  const open = indexedDB.open('hortelano-mundo');
+  open.onsuccess = () => {
+    const q = open.result.transaction('partida').objectStore('partida').get('actual');
+    q.onsuccess = () => {
+      open.result.close();
+      resolve({ saved: Boolean(q.result), sellos: read('sellos')?.sellos ?? {}, medallas: read('medallas')?.medallas ?? {}, marcas: read('marca')?.runs ?? {} });
+    };
+  };
+}));
+/** Lo que la web le ha dicho a la ROM que está corriendo (MUNDOCAMP-CONF01). */
+const conf = (page) => page.evaluate(() => {
+  const heap = window.hortelanoMundo.emulator.getEmscriptenModule().HEAPU8;
+  const magic = new TextEncoder().encode('MUNDOCAMP-CONF01');
+  for (let i = heap.indexOf(magic[0]); i !== -1; i = heap.indexOf(magic[0], i + 1)) {
+    if (!magic.every((b, j) => heap[i + j] === b)) continue;
+    const u32 = (at) => (heap[i + at] | (heap[i + at + 1] << 8) | (heap[i + at + 2] << 16) | (heap[i + at + 3] << 24)) >>> 0;
+    if (u32(16) === 1) return { gold: u32(20), seen: u32(24), run: u32(28) };
+  }
+  return null;
+});
+
+async function medal() {
+  const b = await h.browser();
+  const page = await h.open(b, { storage: { 'hortelano:mundo:sellos': JSON.stringify({ v: 1, sellos: { 5: { sello: 'oro', fecha: '2026-12-01' }, 6: { sello: 'plata', fecha: '2026-12-01' } } }) } });
+  await play(page);
+  await page.click('#speed');
+  assert.deepEqual(await conf(page), { gold: 1 << 5, seen: 0, run: 0 });
+  await startRun(page, LEAGUE);
+  const fights = await winRun(page, LEAGUE);
+  assert.equal((await info(page)).block.result, 1);
+  await wait(1500);
+  const end = await stored(page);
+  assert.deepEqual(Object.keys(end.medallas), ['0']);
+  assert.equal(end.sellos[0], undefined, 'la Liga no da sello');
+  assert.equal(end.saved, false, 'sin partida guardada');
+  assert.equal(Object.values(end.marcas)[0].done, true);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('#play:not([hidden])', { timeout: 30000 });
+  await b.close();
+  return `${fights} combates ganados; medalla del 0`;
+}
+
+/** Perder, cerrar, seguir (el juego la da por continuada) y ganar el Arcade entero: sello plateado. */
+async function silver() {
+  const b = await h.browser();
+  const page = await h.open(b);
+  await reachFight(page, ARCADE);
+  await poke(page, [[monHp(0), 1], ...Array.from({ length: 6 }, (_, i) => [partyHp(0, i), i ? 0 : 1])]);
+  await attack(page);
+  await advance(page, KEYS, async () => Boolean((await info(page)).block.lost), 120000, 200);
+  assert.equal((await info(page)).block.lost, 1);
+  await page.reload({ waitUntil: 'load' });
+  assert.match(await offer(page), /al mapa/);
+  await page.click('#resume-go');
+  await until(page, (i) => i.state === 'playing' && i.loading === false, 90000, 'el mapa');
+  assert.equal((await conf(page)).run, 1);
+  await page.click('#speed').catch(() => {});
+  const fights = await winRun(page, ARCADE);
+  const now = await info(page);
+  assert.equal(now.block.result, 1);
+  await wait(1500);
+  const end = await stored(page);
+  assert.equal(end.sellos[0]?.sello, 'plata');
+  assert.equal(end.saved, false);
+  await b.close();
+  return `${fights} combates ganados; continued=${now.block.continued}; sello plateado`;
+}
+
+/** Arcade entero sin perder, cerrando en el primer combate: sello dorado, y el juego lo recibe al volver. */
+async function gold() {
+  const b = await h.browser();
+  const page = await h.open(b);
+  await reachFight(page, ARCADE);
+  await attack(page);
+  await wait(1500);
+  await page.reload({ waitUntil: 'load' });
+  await resumeFight(page);
+  const fights = await winRun(page, ARCADE);
+  assert.equal((await info(page)).block.result, 1);
+  await wait(1500);
+  const end = await stored(page);
+  assert.equal(end.sellos[0]?.sello, 'oro');
+  assert.equal(end.saved, false);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('#play:not([hidden])', { timeout: 30000 });
+  await page.click('#play');
+  await until(page, (i) => i.state === 'playing' && i.block, 90000, 'el menú');
+  assert.equal((await conf(page)).gold, 1);
+  await b.close();
+  return `${fights} combates ganados; sello dorado`;
+}
+
+/** El tirón al guardar: el mayor hueco entre fotogramas en cada guardado frente a tramos iguales sin guardar. */
+async function cost() {
+  const lines = [];
+  for (const cpu of (process.env.MUNDO_CPU || '1,4,6').split(',').map(Number)) {
+    const b = await h.browser();
+    const page = await h.open(b, { cpu });
+    await play(page);
+    await startRun(page, ARCADE);
+    await toFight(page);
+    const saves = [];
+    for (let turn = 0; turn < 4; turn += 1) {
+      await until(page, (i) => i.menu && i.stored, 90000, 'el menú');
+      // Nadie cae: el mismo combate todo el rato.
+      await poke(page, [[monHp(0), 281], [monHp(1), 300]]);
+      await wait(2500);
+      await attack(page);
+      await advance(page, KEYS, async () => (await info(page)).menu, 90000, 500);
+    }
+    const out = await page.evaluate(() => {
+      const s = window.hortelanoMundo.session;
+      const t = window.__trace;
+      const gap = (from) => {
+        let max = 0;
+        for (let i = Math.max(1, from); i < Math.min(t.length, from + 40); i += 1) max = Math.max(max, t[i][6] - t[i - 1][6]);
+        return max;
+      };
+      const saved = s.saver.timings.map((x) => t.findIndex((l) => l[0] >= x.frame - 1)).filter((i) => i > 0);
+      const quiet = [];
+      for (let i = 60; i + 40 < t.length; i += 60) if (saved.every((k) => Math.abs(k - i) > 80)) quiet.push(gap(i));
+      const mid = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)] ?? 0;
+      return {
+        saves: saved.length, ms: s.saver.timings.map((x) => x.ms), packed: s.saver.timings.at(-1)?.packed,
+        save: [mid(saved.map(gap)), Math.max(0, ...saved.map(gap))], quiet: [mid(quiet), Math.max(0, ...quiet)],
+      };
+    });
+    const f = (n) => Math.round(n * 10) / 10;
+    lines.push(`CPU ${cpu}x: hueco al guardar ${f(out.save[0])}/${f(out.save[1])} ms, sin guardar ${f(out.quiet[0])}/${f(out.quiet[1])} ms (mediana/máx), ${out.saves} guardados de ${Math.min(...out.ms)}-${Math.max(...out.ms)} ms, ${Math.round(out.packed / 1024)} KB`);
+    await b.close();
+  }
+  return `\n    ${lines.join('\n    ')}`;
+}
+
 const CASES = {
   'a-menu-reload': () => point(ARCADE, 'menu', 'reload'),
   'a-moves-reload': () => point(ARCADE, 'moves', 'reload', { keys: true }),
@@ -392,6 +557,9 @@ const CASES = {
   'l-deleted': () => unresumable(LEAGUE, 'delete'),
   'a-loss': () => loss(ARCADE),
   'l-loss': () => loss(LEAGUE),
+  'l-medal': medal,
+  'a-silver': silver,
+  'a-gold': gold,
   'a-reset': reset,
   'a-reset-marked': resetMarked,
   'a-gap-reload': () => gap(ARCADE, 'reload'),
@@ -408,6 +576,7 @@ h.open = async (...args) => {
   return page;
 };
 
+if (only.includes('coste')) CASES.coste = cost;
 const queue = Object.keys(CASES).filter((name) => !only.length || only.includes(name));
 let failed = 0;
 await Promise.all(Array.from({ length: jobs }, async () => {

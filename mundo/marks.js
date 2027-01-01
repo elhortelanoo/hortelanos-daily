@@ -181,11 +181,15 @@ export function createKeeper({ ledger, persist = true, uuid = () => crypto.rando
 
     /** Lo que se gana con un final. No apunta nada: primero se dan los premios y después `finish`. */
     rewards(block) {
-      const lost = mark.lostAt !== null || block.lost === 1;
+      const lost = (run?.game === block.game && mark.lostAt !== null) || block.lost === 1;
       return { stamp: stampFor(block, lost), medal: medalFor(block, lost) };
     },
     /** La partida ha acabado: lo guardado de ella no vuelve a ofrecerse aunque no dé tiempo a borrarlo. */
-    finish() { if (run) apply({ done: true }); },
+    finish(block) {
+      if (run?.game !== block.game) return false;
+      apply({ done: true });
+      return true;
+    },
 
     /** Se va a seguir una partida guardada según `plan` (resumePlan). Resuelve con la marca ya escrita. */
     resume(record, plan) {

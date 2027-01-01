@@ -190,7 +190,8 @@ await test('acabada la partida no vuelve a ofrecerse aunque no dé tiempo a borr
   const w = world();
   const { keeper, disk, steps } = script(w);
   for (const [, step] of steps) step();
-  keeper.finish();
+  assert.equal(keeper.finish(block({ game: 9, result: RESULT.WON })), false, 'un final de otra partida no la acaba');
+  assert.equal(keeper.finish(block({ result: RESULT.WON })), true);
   w.kill();
   const plan = resumePlan(disk.record, await w.ledger().read('partida-1'), { status: 'none' });
   assert.equal(plan.kind, 'gone');

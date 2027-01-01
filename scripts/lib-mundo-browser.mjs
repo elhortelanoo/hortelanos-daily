@@ -69,7 +69,7 @@ export async function harness(port) {
             const from = s.reader.base + (a.battleMons - 0x02000000);
             let hash = 2166136261;
             for (let i = from; i < from + 4 * 0x80; i += 1) hash = Math.imul(hash ^ heap[i], 16777619) >>> 0;
-            window.__trace.push([s.live.frame(), s.live.rng(), hash, s.live.outcome(), s.live.keys(), s.live.mainFunc()]);
+            window.__trace.push([s.live.frame(), s.live.rng(), hash, s.live.outcome(), s.live.keys(), s.live.mainFunc(), performance.now()]);
             if (window.__trace.length > 40000) window.__trace.splice(0, 10000);
           } catch { /* cerrando */ }
         };

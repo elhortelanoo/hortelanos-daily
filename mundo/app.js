@@ -546,8 +546,7 @@ function onEvent(current, event) {
     giveRewards(current, block);
     if (block.mode === MODE.BATTLE) return;
     // Acabada antes de borrar: si se cierra ahora, no vuelve a aparecer.
-    current.keeper.finish();
-    dropFight(current);
+    if (current.keeper.finish(block)) dropFight(current);
     // Solo se borra lo guardado de ESTA partida: un Combate suelto no se lleva por delante un Arcade a medias.
     if (current.saved?.game === block.game) {
       current.saved = null;

@@ -1,0 +1,21 @@
+{
+  "manifestVersion": 2,
+  "kind": "free",
+  "id": "mundodecampeones",
+  "name": "Mundo de Campeones",
+  "contentVersion": "0.1.5",
+  "rom": {
+    "path": "rom/mundodecampeones.gba.gz"
+  },
+  "engine": {
+    "family": "hol-expansion",
+    "gen": 4,
+    "base": "8fb02c6f",
+    "rooms": "d43878f2eb3f"
+  },
+  "locales": {
+    "en": {
+      "rom": "rom/mundodecampeones-en.gba.gz"
+    }
+  }
+}

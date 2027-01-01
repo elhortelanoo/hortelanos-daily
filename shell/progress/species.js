@@ -40,6 +40,13 @@ export function namer(game) {
   };
 }
 
+let proper = null;
+/** «Wailord» aunque lo guardado diga «WAILORD»: solo cambia las mayúsculas de un nombre que ya es el de la tabla. */
+export function nice(name) {
+  proper ??= new Map(Object.values(NAMES_EN.species).map((n) => [n.toUpperCase(), n]));
+  return proper.get(String(name).toUpperCase()) ?? name;
+}
+
 /** Sprite normal de una especie por su número común, o null. */
 export const spriteOf = (id) => frontSpriteFor('steven-archive', { id, personality: null, otId: null, shiny: null }, 'expansion-8fb02c6')?.path ?? null;
 

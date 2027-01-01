@@ -2662,7 +2662,7 @@ body {
   .hof-views { flex: 1; gap: 4px; }
   .hof-view { flex: 1 1 auto; flex-direction: column; gap: 2px; min-height: 58px; padding: 2px 3px; font-size: 12px; }
   .hof-body { padding: 4px max(10px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
-  .hof-head { gap: 8px; min-height: 0; }
+  .hof-head { gap: 8px; min-height: 0; margin-inline: -10px; padding-inline: 10px; }
   .hof-title { font-size: 28px; text-shadow: 0 3px 0 var(--night); }
   .hof-side { flex: 1 0 100%; order: -1; }
   .hof-side-tab { flex: 1; padding-inline: 6px; }

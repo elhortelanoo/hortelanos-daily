@@ -11,6 +11,7 @@ import { trainerPicFor } from '../../runner/trainer-pics.js';
 import { t } from '../../shared/i18n.js';
 import { ui, state, el, button, picture, boss, rivalName, gameOf, grounded, narrow, num, onSwipe, pagerNode, spriteNode, spriteUrl, sealThumb, sentenceDate } from './common.js';
 import { pageOf } from './album-model.js';
+import { nice } from './species.js';
 import { galleryOf, hallTotals, stood } from './fama-model.js';
 
 let gallery = null; // se calcula una vez por apertura
@@ -42,7 +43,7 @@ function photoNode(photo) {
   (entry.team ?? []).forEach((mon, i) => {
     const b = button('fama-mon', null, () => pickMon(photo, i), `mon:${i}`);
     b.setAttribute('aria-pressed', String(i === view.mon));
-    b.setAttribute('aria-label', mon.species);
+    b.setAttribute('aria-label', nice(mon.species));
     const art = grounded(spriteNode(mon, 2));
     if (art.tagName === 'IMG') { art.alt = ''; art.loading = 'eager'; }
     b.append(art);
@@ -85,7 +86,7 @@ function monNode(photo) {
     const show = el('div', 'fama-show');
     show.append(spriteNode(mon, narrow.matches ? 1.5 : 3));
     const text = el('div', 'fama-mon-text');
-    text.append(el('h3', '', mon.species));
+    text.append(el('h3', '', nice(mon.species)));
     const level = t('estadisticas.level', { n: Number.isInteger(mon.level) ? mon.level : '?' });
     const item = mon.item === false ? t('estadisticas.noItem') : (mon.item || t('estadisticas.unknownItem'));
     text.append(el('p', 'fama-level', `${level} · ${item}`));

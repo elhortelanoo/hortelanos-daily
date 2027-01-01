@@ -110,13 +110,13 @@ export function statsBlocks(model, { gameId = null, date = (d) => d } = {}) {
   if (!total.wins) {
     return [{ id: null, title: null, empty: t('estadisticas.noneYet') }];
   }
-  const all = [tile(total.wins, t('estadisticas.winsLabel'))];
+  const all = [tile(total.wins, t('estadisticas.winsLabel', { n: total.wins }))];
   if (total.bestWinDays) all.push(tile(total.bestWinDays, t('estadisticas.bestWinDays')));
   if (total.bestTurns) {
     const b = total.bestTurns;
-    all.push(tile(b.turns, t('estadisticas.fewestIn', { name: b.gameName.toUpperCase(), date: date(b.date) })));
+    all.push(tile(b.turns, t('estadisticas.fewestIn', { name: b.gameName, date: date(b.date) })));
   }
-  const blocks = [{ id: null, title: t('estadisticas.all'), tiles: all, mons: mons(total.mons) }];
+  const blocks = [{ id: null, title: null, tiles: all, mons: mons(total.mons) }];
 
   const g = model.games.find((x) => x.id === gameId);
   if (!g) return blocks;
@@ -125,7 +125,7 @@ export function statsBlocks(model, { gameId = null, date = (d) => d } = {}) {
     blocks.push({ id: g.id, title, empty: t('estadisticas.noneIn', { name: g.name }) });
     return blocks;
   }
-  const tiles = [tile(g.wins, t('estadisticas.winsLabel'))];
+  const tiles = [tile(g.wins, t('estadisticas.winsLabel', { n: g.wins }))];
   if (g.winStreak) tiles.push(tile(g.winStreak, t('estadisticas.winStreak')));
   if (g.bestWinStreak) tiles.push(tile(g.bestWinStreak, g.bestWinSince ? t('estadisticas.bestWinStreakSince', { date: date(g.bestWinSince) }) : t('estadisticas.bestWinStreak')));
   if (g.turns) {

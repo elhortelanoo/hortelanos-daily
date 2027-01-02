@@ -5,7 +5,9 @@ Rama `mundo-parte-2` (juego) y `mundo-parte-2-web` (web). Nada publicado ni fusi
 | Parte | Estado |
 |---|---|
 | A. Puente y medallas | web hecha y probada con el pack 0.2.0 (`docs/MUNDO-DE-CAMPEONES-WEB.md`), con `web` traída hasta #76 |
-| B, C, D, E | sin empezar |
+| B, C. Campeones y sus escenarios (juego) | cerradas en `mundo-parte-2` |
+| D. Álbum y web | programada y probada en el navegador (abajo) |
+| E. Récords | sin empezar |
 
 ## Contrato de la parte A entre juego y web
 
@@ -75,5 +77,12 @@ Pack con SHA-256 `5a5626083d9fea87c67a16a2f362559c85ec6b262098fad90da1afe0f5a8d1
 ## Sin probar
 
 - iPhone y Android reales, y mando físico.
-- Los desbloqueos anunciados (byte 26): no se han visto llegar desde el juego.
-- Los nombres de los campeones 16 a 20 faltan en la web (parte D).
+
+## Parte D: cómo se comprueba
+
+    node scripts/test-mundo-marcas.mjs
+    node scripts/test-mundo-copia-browser.mjs
+    MUNDO_PACK_VIEJO=<pack 0.1.5 descomprimido> node scripts/test-mundo-album-browser.mjs
+    MUNDO_ELF=<rom.elf> npm run test:mundo-medias-browser -- d-cadena-15 d-cadena-19 d-ultimo-tactil d-ultimo-perdiendo
+
+La pasada completa los incluye todos. Los casos `d-` ganan los combates con los PS forzados en memoria y parten de sellos puestos a mano.

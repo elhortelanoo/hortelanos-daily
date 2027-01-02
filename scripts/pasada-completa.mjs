@@ -74,7 +74,7 @@ const keys = (file) => {
 const dailies = ['dailyred', 'dailygold', 'dailysteven', 'dailycintia'].flatMap((g) => [`${g}:es`, `${g}:en`]);
 const all = [
   { id: 'web', cwd: clean, cmd: 'npm', argv: ['run', 'test:web'], shell: true },
-  ...[['mundo-browser', 'test-mundo-browser'], ['mundo-copia', 'test-mundo-copia-browser'], ['progreso', 'test-progreso-browser'],
+  ...[['mundo-browser', 'test-mundo-browser'], ['mundo-copia', 'test-mundo-copia-browser'], ['mundo-album', 'test-mundo-album-browser'], ['progreso', 'test-progreso-browser'],
     ['progress-views', 'test-progress-views'], ['hof', 'test-hof-loading-browser'], ['dex-todos', 'test-dex-todos-browser'],
     ['sw', 'test-sw-browser'], ['arranque', 'test-arranque-browser']].map(([id, script]) => ({ id, cwd: packed, argv: [`scripts/${script}.mjs`] })),
   ...keys('test-mundo-medias-browser.mjs').map((name) => ({
@@ -85,7 +85,8 @@ const all = [
   })),
 ];
 // Con otro navegador al lado, estos no miden lo que dicen.
-const alone = (id) => /-kill|-gap|coste|huecos|^web$/.test(id);
+// El del álbum cambia el pack de su copia para probar la actualización.
+const alone = (id) => /-kill|-gap|coste|huecos|^web$|^mundo-album$/.test(id);
 const queue = all.filter((c) => !only || only.includes(c.id))
   .flatMap((c) => Array.from({ length: times }, (_, i) => ({ ...c, n: times > 1 ? i + 1 : 0 })));
 if (!queue.length) throw new Error(`ningún caso casa con ${only}`);
@@ -126,6 +127,8 @@ function run(c, slot) {
       SW_TEST_PORT: String(8841 + port + slot),
       ARRANQUE_TEST_PORT: String(8847 + port + slot),
       MUNDO_COPIA_PORT: String(8844 + port + slot),
+      MUNDO_ALBUM_PORT: String(8874 + port + slot),
+      MUNDO_PACK_VIEJO: join(clean, 'games/mundodecampeones'), // el que está en git
       MUNDO_SHOTS: join(out, 'shots', stem(c)),
       MEDIAS_SHOTS: join(out, 'shots', stem(c)),
     };

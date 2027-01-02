@@ -7,7 +7,9 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readFileSync } from 'node:fs';
-import { KEYS, TOUCH, blueScreen, harness, info, key, play, shot, startRun, toFight, until, wait } from './lib-mundo-browser.mjs';
+import {
+  KEYS, TOUCH, blueScreen, harness, info, key, play, shot, startRun, tap, toFight, until, wait,
+} from './lib-mundo-browser.mjs';
 import { mundoElf } from './mundo-elf.mjs';
 
 const symbols = JSON.parse(readFileSync(new URL('../games/mundodecampeones/symbols/mundo.json', import.meta.url), 'utf8')).addresses;
@@ -763,6 +765,206 @@ async function cost() {
   return `\n    ${lines.join('\n    ')}`;
 }
 
+// --- Los campeones que se abren (parte D) --------------------------------------------------------------------
+const OPEN_KEYS = {
+  up: (p, ms) => key(p, 'ArrowUp', ms), down: KEYS.down, left: (p, ms) => key(p, 'ArrowLeft', ms), right: (p, ms) => key(p, 'ArrowRight', ms), a: KEYS.a,
+};
+const OPEN_TOUCH = {
+  up: (p, ms) => tap(p, '.dpad-up', ms), down: TOUCH.down, left: (p, ms) => tap(p, '.dpad-left', ms), right: (p, ms) => tap(p, '.dpad-right', ms), a: TOUCH.a,
+};
+const championFile = (n) => JSON.parse(readFileSync(new URL(`../shared/mundo-campeones/${n}.json`, import.meta.url), 'utf8'));
+const nameOf = (n, lang = 'es') => Buffer.from(championFile(n)[lang], 'base64').toString('utf8');
+const first = (n) => Array.from({ length: n }, (_, i) => i);
+const progress = (golds, seen = []) => ({
+  'hortelano:mundo:sellos': JSON.stringify({ v: 1, sellos: Object.fromEntries(first(golds).map((n) => [n, { sello: 'oro', fecha: '2026-12-01' }])) }),
+  'hortelano:mundo:vistos': JSON.stringify({ v: 1, vistos: seen }),
+});
+const albumText = (page) => page.evaluate(() => ({
+  count: document.getElementById('sellos-count').textContent,
+  league: document.getElementById('medallas-count').textContent,
+  faces: document.querySelectorAll('#sellos-grid .mundo-cara').length,
+}));
+const seenList = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('hortelano:mundo:vistos'))?.vistos ?? []);
+
+/** Del menú del juego al primer punto de guardado de un Arcade con ese campeón. `moves`: del 0 a su casilla. */
+async function arcadeWith(page, pad, champion, moves, team = null) {
+  await pad.down(page, 500);
+  await pad.down(page, 500);
+  await pad.a(page, 1500);
+  let presses = 0;
+  const press = async (name, ms = 900) => { presses += 1; await pad[name](page, ms); };
+  for (const move of moves) await press(move, 600);
+  await press('a', 1500);
+  if (team) {
+    // Equipo del último: dos filas de diez campeones; en los seis, el cursor empieza en el primero libre.
+    let at = 0;
+    for (const pick of team) {
+      if (Math.floor(at / 10) !== Math.floor(pick / 10)) { await press('down', 500); at = (at + 10) % 20; }
+      let right = ((pick % 10) - (at % 10) + 10) % 10;
+      const name = right > 5 ? 'left' : 'right';
+      for (right = right > 5 ? 10 - right : right; right > 0; right -= 1) await press(name, 500);
+      at = pick;
+      await press('a');
+      await press('a', 1200);
+    }
+    await wait(1500);
+    await shot(page, 'equipo');
+    if (process.env.MUNDO_CAPTURAS && pad === OPEN_TOUCH) await page.screenshot({ path: `${process.env.MUNDO_CAPTURAS}/d-equipo-20-tactil.png` });
+    await press('a', 2000); // empezar
+  }
+  for (let i = 0; i < 20; i += 1) {
+    if ((await info(page)).block?.saves >= 1) break;
+    await pad.a(page, 1500);
+  }
+  const now = await until(page, (i) => i.saved, 60000, 'el guardado');
+  assert.equal(now.block.champion, champion);
+  return presses;
+}
+
+/** Los seis del equipo, leídos de la RAM: personalidad y especie. */
+const party = (page) => page.evaluate((parties) => {
+  const s = window.hortelanoMundo.session;
+  const heap = s.emu.getEmscriptenModule().HEAPU8;
+  const u32 = (a) => { const i = s.reader.base + (a - 0x02000000); return (heap[i] | (heap[i + 1] << 8) | (heap[i + 2] << 16) | (heap[i + 3] << 24)) >>> 0; };
+  const growth = [0, 0, 0, 0, 0, 0, 1, 1, 2, 3, 2, 3, 1, 1, 2, 3, 2, 3, 1, 1, 2, 3, 2, 3];
+  return Array.from({ length: 6 }, (_, i) => {
+    const at = parties + i * 100;
+    const personality = u32(at);
+    // El juego a veces los descifra en el sitio: manda la suma de control (de los datos en claro).
+    const key = (personality ^ u32(at + 4)) >>> 0;
+    const sum = (mask) => Array.from({ length: 12 }, (_x, w) => (u32(at + 32 + w * 4) ^ mask) >>> 0)
+      .reduce((total, v) => (total + (v & 0xffff) + (v >>> 16)) & 0xffff, 0);
+    const mask = sum(key) === (u32(at + 28) & 0xffff) ? key : 0;
+    const species = (u32(at + 32 + growth[personality % 24] * 12) ^ mask) & 0x7ff;
+    return `${personality.toString(16)}:${species}`;
+  });
+}, elf.parties);
+
+/** Ganar el dorado que falta: sello, sorpresa apuntada, álbum al día y no se vuelve a anunciar. */
+async function chain(champion, moves) {
+  const next = champion + 1;
+  const total = champion === 15 ? 16 : 20;
+  const seen = first(21).slice(16, total);
+  const b = await h.browser();
+  const page = await h.open(b, { storage: progress(champion, seen) });
+  const asked = [];
+  page.on('request', (r) => { const m = /(mundo-campeones|caras)\/(\d+)\./.exec(r.url()); if (m) asked.push(Number(m[2])); });
+  await play(page);
+  await page.click('#speed');
+  assert.match((await albumText(page)).count, new RegExp(`^${champion} de ${total}$`));
+  assert.ok(!asked.some((n) => n >= total), `pide ${asked}`);
+  await arcadeWith(page, OPEN_KEYS, champion, moves);
+  const fights = await winRun(page, ARCADE);
+  assert.equal((await info(page)).block.result, 1);
+  const end = Date.now() + 240000;
+  while (!(await seenList(page)).includes(next)) {
+    assert.ok(Date.now() < end, `no llega el anunciado ${next}: ${JSON.stringify(await info(page))}`);
+    await KEYS.a(page, 900);
+  }
+  await wait(1500);
+  assert.equal((await stored(page)).sellos[champion]?.sello, 'oro');
+  // Sin recargar.
+  const after = await albumText(page);
+  assert.match(after.count, new RegExp(`^${champion + 1} de ${champion === 15 ? 17 : 21}$`));
+  assert.equal(after.faces, champion === 15 ? 17 : 21);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('#play:not([hidden])', { timeout: 60000 });
+  await wait(1500);
+  assert.deepEqual(await albumText(page), after);
+  await play(page);
+  const told = await conf(page);
+  assert.equal(told.gold, 2 ** next - 1);
+  assert.ok(told.seen & (1 << next), `visto ${next}: ${told.seen}`);
+  // Nada que anunciar: el byte 26 sigue sin nadie aunque se pulse.
+  for (let i = 0; i < 3; i += 1) { await KEYS.a(page, 900); assert.equal((await info(page)).block.announced, 255); await key(page, 'z', 900); }
+  assert.deepEqual(page.errors, []);
+  await b.close();
+  // Y el contraste: sin lo apuntado, el juego sí lo anuncia al entrar.
+  const other = await h.browser();
+  const again = await h.open(other, { storage: progress(next, []) });
+  await play(again);
+  const said = [];
+  for (let i = 0; i < 30 && !said.includes(next); i += 1) {
+    await KEYS.a(again, 900);
+    const who = (await info(again)).block.announced;
+    if (who !== 255 && !said.includes(who)) said.push(who);
+  }
+  assert.ok(said.includes(next), `sin apuntar, anuncia ${said}`);
+  await other.close();
+  return `${fights} combates; dorado del ${champion}, anunciado el ${next} y ya no se repite (sin apuntarlo anuncia ${said.join(', ')})`;
+}
+
+/** El último: equipo con el mando táctil, matar el navegador a mitad de combate, retomar y ganar. */
+async function extraTouch() {
+  let b = await h.browser();
+  const options = { touch: true, storage: progress(20, [16, 17, 18, 19, 20]) };
+  let page = await h.open(b, options);
+  await play(page);
+  assert.match((await albumText(page)).count, /^20 de 21$/);
+  await page.click('#speed');
+  const presses = await arcadeWith(page, OPEN_TOUCH, 20, ['left'], [0, 9, 19, 18, 17, 16]);
+  await toFight(page, OPEN_TOUCH);
+  await until(page, (i) => i.stored, 30000, 'el estado del combate');
+  await wait(1200);
+  const team = await party(page);
+  assert.equal(new Set(team.map((x) => x.split(':')[1])).size, 6, `especies: ${team}`);
+  await attack(page, OPEN_TOUCH);
+  await wait(1500);
+  const was = await info(page);
+  const closed = await closeBy('kill', b, page, options);
+  ({ b, page } = closed);
+  assert.ok((await offer(page)).includes(`ARCADE con ${nameOf(20)}`), (await info(page)).resume);
+  const now = await resumeFight(page);
+  assert.equal(now.block.champion, 20);
+  assert.equal(now.block.game, was.block.game);
+  assert.equal(now.mark.lostAt, null);
+  assert.deepEqual(await party(page), team);
+  const same = compare(closed.before, await trace(page));
+  const fights = await winRun(page, ARCADE);
+  assert.equal((await info(page)).block.result, 1);
+  await wait(1500);
+  assert.equal((await stored(page)).sellos[20]?.sello, 'oro');
+  assert.match((await albumText(page)).count, /^21 de 21$/);
+  assert.match((await albumText(page)).league, /^Liga: 0 de 20$/);
+  await b.close();
+  return `${presses} pulsaciones de la casilla al empezar; equipo ${team.map((x) => x.split(':')[1]).join(',')}; ${same} fotogramas iguales; ${fights} combates; sello 20 dorado`;
+}
+
+/** Con un campeón de los nuevos, cerrar yendo a perder no deja el dorado. */
+async function extraLosing() {
+  const b = await h.browser();
+  const page = await h.open(b, { storage: progress(20, [16, 17, 18, 19, 20]) });
+  await play(page);
+  await page.click('#speed');
+  await arcadeWith(page, OPEN_KEYS, 20, ['left'], [0, 0, 0, 0, 0, 0]);
+  await toFight(page);
+  await until(page, (i) => i.stored, 30000, 'el estado del combate');
+  await wait(1200);
+  await poke(page, [[monHp(0), 1], ...await onlyActive(page, 0)]);
+  await attack(page);
+  await wait(800);
+  await page.reload({ waitUntil: 'load' });
+  assert.equal((await info(page)).mark, null);
+  await resumeFight(page);
+  await advance(page, KEYS, async () => Boolean((await info(page)).block.lost), 120000, 200);
+  assert.equal((await info(page)).block.lost, 1, 'al repetir se pierde');
+  await page.reload({ waitUntil: 'load' });
+  assert.match(await offer(page), /al mapa/);
+  await page.click('#resume-go');
+  await until(page, (i) => i.state === 'playing' && i.loading === false, 90000, 'el mapa');
+  const told = await conf(page);
+  assert.equal(told.run, 1);
+  assert.equal(told.gold, 2 ** 20 - 1);
+  await page.click('#speed').catch(() => {});
+  const fights = await winRun(page, ARCADE);
+  const now = await info(page);
+  assert.equal(now.block.result, 1);
+  await wait(1500);
+  assert.equal((await stored(page)).sellos[20]?.sello, 'plata');
+  await b.close();
+  return `${fights} combates; continued=${now.block.continued}; sello 20 plateado`;
+}
+
 // --- Matar el árbol entero de procesos -------------------------------------------------------------------------
 const log = (...what) => { if (process.env.MUNDO_DEBUG) console.log(new Date().toISOString().slice(11, 19), ...what); };
 /** Apunta la hora a la que cada escritura queda hecha de verdad (la transacción completa). */
@@ -1191,6 +1393,10 @@ const CASES = {
   'a-gold': gold,
   'a-reset': reset,
   'a-reset-marked': resetMarked,
+  'd-cadena-15': () => chain(15, ['down', 'left', 'left']),
+  'd-cadena-19': () => chain(19, ['left']),
+  'd-ultimo-tactil': extraTouch,
+  'd-ultimo-perdiendo': extraLosing,
   'a-gap-reload': () => gap(ARCADE, 'reload'),
   'l-gap-hide': () => gap(LEAGUE, 'hide'),
   'a-gap-kill': () => gap(ARCADE, 'kill'),

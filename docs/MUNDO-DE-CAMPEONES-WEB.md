@@ -28,6 +28,7 @@ Enseña dos direcciones: el menú y la página del juego. `?mundo=1` hace visibl
 | Marca de cada partida | `mundo/marks.js`: `hortelano:mundo:marca` e IndexedDB, y dentro de la partida guardada |
 | Combate a medias | `mundo/fight.js` sobre `runner/fight-saver.js`: IndexedDB `hortelano-mundo-combate` |
 | Álbum | `shared/mundo-album.js`, `shared/mundo-album.css` |
+| Nombre y cara de cada campeón que se abre | `shared/mundo-campeones/<n>.json`, `mundo/img/caras/<n>.png` |
 | Menú: las dos pestañas | `shell/mundo-entry.js`, `shell/mundo.css` |
 | Contenido de la pestaña, por secciones | `shell/mundo-tab.js` (`SECTIONS`) |
 | Copia del progreso | `runner/progress-transfer.js`, `shell/progress-store.js`, `shell/progress-ui.js`: sección opcional `mundo` |
@@ -91,6 +92,18 @@ npm run probar:mundo -- --sellos 16
 ```
 
 Solo en este PC (puerto 8790): el servidor local deja en dorado los N primeros (0 a 21) y olvida los anunciados.
+
+## Campeones que se abren
+
+- `unlockedCount` (`shared/mundo-sellos.js`) repite la regla del juego: con los sellos 0–15 en dorado se abre el 16 y
+  cada dorado abre el siguiente, hasta el 20. Un plateado no abre; un dorado suelto de una copia no salta la cadena.
+- El álbum, su contador y el de la Liga («Liga: n de m», sin el 20) solo cuentan lo abierto.
+- El nombre y la cara de los números 16 a 20 van en un archivo por campeón y solo se piden con ese campeón abierto (o
+  si es el de la partida guardada). No están en las listas del service worker. Los nombres van en base64 para que no
+  salten a la vista; no es protección: el repositorio y la ROM son públicos.
+- Sin red la primera vez, falta la cara o el nombre hasta que vuelva.
+- Al cambiar la versión del pack, los sellos, las medallas y los anunciados siguen; la partida a medias se descarta
+  con su aviso, como antes.
 
 ## Limitaciones conocidas
 

@@ -69,20 +69,20 @@ async function undo(page, name) {
 }
 
 const TEXT = {
-  es: { medals: /Medallas nuevas: 2\./, stamps: /Sellos nuevos o mejorados: 2\./, undo: /Medallas de Liga: 1\./, same: /Nada cambia/ },
-  en: { medals: /New medals: 2\./, stamps: /New or upgraded seals: 2\./, undo: /League medals: 1\./, same: /Nothing changes/ },
+  es: { medals: /Medallas nuevas: 3\./, stamps: /Sellos nuevos o mejorados: 3\./, undo: /Medallas de Liga: 1\./, same: /Nada cambia/ },
+  en: { medals: /New medals: 3\./, stamps: /New or upgraded seals: 3\./, undo: /League medals: 1\./, same: /Nothing changes/ },
 };
 let failed = 0;
 for (const lang of ['es', 'en']) {
   try {
-    // Dos sellos (uno de campeón 16 o más), dos medallas y dos anunciados.
-    const source = await site(lang, { [KEYS.sellos]: stamps([[0, 'oro'], [17, 'plata']]), [KEYS.medallas]: medals([0, 18]), [KEYS.vistos]: seen([16, 17]) });
+    // Sellos (dos de campeones 16 o más, con el último), medallas y anunciados.
+    const source = await site(lang, { [KEYS.sellos]: stamps([[0, 'oro'], [17, 'plata'], [20, 'oro']]), [KEYS.medallas]: medals([0, 18, 19]), [KEYS.vistos]: seen([16, 17, 20]) });
     await click(source.page, '#progress-export');
     await source.page.waitForFunction(() => window.__file, { timeout: 30000 });
     const text = await source.page.evaluate(() => window.__file);
     const file = JSON.parse(text);
-    assert.deepEqual(Object.keys(file.mundo.medallas), ['0', '18']);
-    assert.deepEqual(file.mundo.vistos, [16, 17]);
+    assert.deepEqual(Object.keys(file.mundo.medallas), ['0', '18', '19']);
+    assert.deepEqual(file.mundo.vistos, [16, 17, 20]);
     const status = await source.page.$eval('#progress-status', (n) => n.textContent);
     await shot(source.page, `copia-${lang}-exportado`);
     const path = join(dir, `nuevo-${lang}.json`);
@@ -97,7 +97,7 @@ for (const lang of ['es', 'en']) {
     assert.match(summary, TEXT[lang].medals);
     await confirm(dest.page);
     const after = await read(dest.page);
-    assert.deepEqual(after, { sellos: { 0: 'oro', 5: 'oro', 17: 'plata' }, medallas: { 0: true, 2: true, 18: true }, vistos: [16, 17] });
+    assert.deepEqual(after, { sellos: { 0: 'oro', 5: 'oro', 17: 'plata', 20: 'oro' }, medallas: { 0: true, 2: true, 18: true, 19: true }, vistos: [16, 17, 20] });
     await shot(dest.page, `copia-${lang}-importado`);
     // Otra vez el mismo: no hay nada que hacer.
     await importFile(dest.page, path);

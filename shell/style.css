@@ -1371,6 +1371,20 @@ body {
   pointer-events: auto;
 }
 
+.menu-head > .update-bar {
+  position: static;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  gap: 6px 10px;
+  padding: 6px 10px;
+}
+.menu-head > .update-bar .update-btn { padding-block: 4px; white-space: normal; }
+/* Con columnas, sube al hueco que hay a la izquierda de las pestañas: así el centro casi no baja. */
+@media (pointer: fine) and (min-width: 861px), (pointer: none) and (min-width: 861px) {
+  .menu-head.has-update-bar { margin-top: -48px; }
+}
+
 .update-status {
   flex: 1 1 auto;
   min-width: 0;

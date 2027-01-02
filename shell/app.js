@@ -395,6 +395,12 @@ function showMenu() {
   marcador?.refresh();
   maybeShowInstallNotice();
   if (isDesktop()) {
+    // En su columna, encima de la franja de Twitch: suelto en la esquina la tapaba, y también las pestañas.
+    const column = document.querySelector('.menu-head');
+    if (updateBar && column) {
+      column.prepend(updateBar);
+      column.classList.add('has-update-bar');
+    }
     syncUpdatesOnOpen().catch((err) => {
       console.warn('syncUpdatesOnOpen', err);
       setUpdateStatus(t('shell.sinUpdates'));

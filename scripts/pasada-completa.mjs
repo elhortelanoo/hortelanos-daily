@@ -156,7 +156,7 @@ function busy() {
   if (heavy) return `${heavy.Name} ${heavy.ProcessId}`;
   try { // compilaciones dentro de WSL, sin arrancarla si está parada
     if (!execFileSync('wsl.exe', ['-l', '--running'], { encoding: 'utf16le' }).includes('Ubuntu')) return null;
-    const found = execFileSync('wsl.exe', ['-d', 'Ubuntu', '--', 'pgrep', '-l', '^(make|cc1|cc1plus|arm-none-eabi.*|cargo|rustc|ffmpeg)$'], { encoding: 'utf8' });
+    const found = execFileSync('wsl.exe', ['-d', 'Ubuntu', '--exec', 'pgrep', '-l', '^(make|cc1|cc1plus|arm-none-eabi.*|cargo|rustc|ffmpeg)$'], { encoding: 'utf8' });
     return `WSL ${found.trim().split('\n')[0]}`;
   } catch { return null; } // pgrep sale con 1 si no hay nada
 }

@@ -6,8 +6,32 @@ Rama `mundo-parte-2` (juego) y `mundo-parte-2-web` (web). Nada publicado ni fusi
 |---|---|
 | A. Puente y medallas | web hecha y probada con el pack 0.2.0 (`docs/MUNDO-DE-CAMPEONES-WEB.md`), con `web` traída hasta #76 |
 | B, C. Campeones y sus escenarios (juego) | cerradas en `mundo-parte-2` |
-| D. Álbum y web | programada y probada en el navegador (abajo) |
+| D. Álbum y web | programada; falta acabar la pasada completa y revisarla |
 | E. Récords | sin empezar |
+
+## Por dónde va y qué toca después (2 de enero de 2027, 12:30, corte para reiniciar el PC)
+
+Hecho: A, B y C cerradas en los dos lados. D programada en `mundo-parte-2-web` (`b0c0c30`), con CI en verde.
+La D no está cerrada: su pasada completa se cortó a propósito con 61 de 89 casos pasados y 0 fallos. Entre los 61 están todos los de Mundo de Campeones. Faltan 28: partidas a medias de los dailies.
+
+Toca, en orden:
+
+1. Terminar la pasada de la D. En este worktree, la misma orden sigue donde iba (`<D>` = `C:\Users\Javier\AppData\Local\Temp\claude\s\170127113613\scratchpad\d`):
+
+       node scripts/pasada-completa.mjs --commit b0c0c30 --pack <D>\pack.zip --elf <D>\elf\rom.elf --out <D>\pasada
+
+   Si Windows ha vaciado la carpeta temporal: el pack está en el worktree del juego, `dist/mundodecampeones/mundodecampeones-content.zip` (SHA `7e8f8403…`), y los ELF, registros y resultados están copiados en `build/pasada-d/` del worktree del juego (fuera de git). Con una carpeta nueva, `--solo` admite solo los casos que faltan.
+2. Revisar el cambio y las capturas `d-` de la D, que aún no ha revisado nadie más que quien la programó, y cerrarla.
+3. Parte E (récords), en su rama `mundo-parte-2-records`, sobre el último commit de la D y con su propia PR en borrador. El plan está en `build/plan-de.md` del worktree del juego.
+4. Traer lo último de `main` y de `web`, resolver choques y repetir las pruebas de lo mezclado, incluidos los cuatro dailies.
+5. Revisión de todos los cambios de principio a fin, como si fueran de otra persona, y corregir.
+6. Poner al día las descripciones de las PR (juego #18, web #78; borradores en el worktree del juego, `build/pasada-d/pr-*.md`), con la CI en verde.
+7. Escribir `docs/PUBLICAR-MUNDO-PARTE-2.md`: servidor, juego y web, en ese orden, y la vuelta atrás.
+8. Informe en `C:\Users\Javier\Downloads\mundo-parte-2-informe.md`.
+
+**No apagar el PC**, ni al terminar: Javier lo ha anulado el 2 de enero de 2027.
+
+Para el informe: la espalda del número 20 no tiene autor en los créditos; en español, los combates múltiples muestran «sent out» en inglés (ya en la 0.1.5); nadie ha escuchado las músicas nuevas.
 
 ## Contrato de la parte A entre juego y web
 

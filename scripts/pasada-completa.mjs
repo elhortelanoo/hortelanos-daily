@@ -1,5 +1,6 @@
-// La pasada completa sobre un commit fijo: test:web, test:mundo-browser, cada caso de test:mundo-medias-browser y
-// cada caso de test:medias-browser. Un proceso y un registro por caso; no para al primer fallo; lo que ya tiene
+// La pasada completa sobre un commit fijo: test:web, las pruebas de navegador de Mundo y de «Tu progreso», cada
+// caso de test:mundo-medias-browser y cada caso de test:medias-browser. Un proceso y un registro por caso; antes
+// de cada uno espera a que nadie más esté compilando o probando en el equipo; no para al primer fallo; lo que ya tiene
 // resultado no se repite, así que tras un corte se lanza la misma orden otra vez.
 //
 //   node scripts/pasada-completa.mjs --commit <sha> --pack <mundodecampeones-content.zip> --elf <rom.elf> --out <carpeta>
@@ -73,7 +74,9 @@ const keys = (file) => {
 const dailies = ['dailyred', 'dailygold', 'dailysteven', 'dailycintia'].flatMap((g) => [`${g}:es`, `${g}:en`]);
 const all = [
   { id: 'web', cwd: clean, cmd: 'npm', argv: ['run', 'test:web'], shell: true },
-  { id: 'mundo-browser', cwd: packed, argv: ['scripts/test-mundo-browser.mjs'] },
+  ...[['mundo-browser', 'test-mundo-browser'], ['mundo-copia', 'test-mundo-copia-browser'], ['progreso', 'test-progreso-browser'],
+    ['progress-views', 'test-progress-views'], ['hof', 'test-hof-loading-browser'], ['dex-todos', 'test-dex-todos-browser'],
+    ['sw', 'test-sw-browser']].map(([id, script]) => ({ id, cwd: packed, argv: [`scripts/${script}.mjs`] })),
   ...keys('test-mundo-medias-browser.mjs').map((name) => ({
     id: `mundo-medias:${name}`, cwd: packed, argv: ['scripts/test-mundo-medias-browser.mjs', name], ok: `  ok  ${name} (`,
   })),
@@ -136,12 +139,39 @@ function run(c, slot) {
     });
   });
 }
+// Las pruebas y compilaciones de otras consolas (un servidor local parado no cuenta) van antes que las nuestras.
+function busy() {
+  if (process.platform !== 'win32') return null;
+  const ps = 'Get-CimInstance Win32_Process | Select-Object Name,ProcessId,ParentProcessId,CommandLine | ConvertTo-Json -Compress';
+  const list = JSON.parse(execFileSync('powershell.exe', ['-NoProfile', '-Command', ps], { encoding: 'utf8', maxBuffer: 64 << 20 }));
+  const mine = new Set([process.pid]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const p of list) if (!mine.has(p.ProcessId) && mine.has(p.ParentProcessId)) { mine.add(p.ProcessId); grew = true; }
+  }
+  const heavy = list.find((p) => !mine.has(p.ProcessId) && (
+    /^(cargo|rustc|ffmpeg)\.exe$/i.test(p.Name)
+    || (p.Name === 'chrome.exe' && /--headless/.test(p.CommandLine ?? '') && !/--type=/.test(p.CommandLine))
+    || (p.Name === 'node.exe' && /scripts[\\/](test|check|probar|release|build)|vite build|wrangler(\.js)? |tauri build/.test(p.CommandLine ?? ''))));
+  if (heavy) return `${heavy.Name} ${heavy.ProcessId}`;
+  try { // compilaciones dentro de WSL, sin arrancarla si está parada
+    if (!execFileSync('wsl.exe', ['-l', '--running'], { encoding: 'utf16le' }).includes('Ubuntu')) return null;
+    const found = execFileSync('wsl.exe', ['-d', 'Ubuntu', '--', 'pgrep', '-l', '^(make|cc1|cc1plus|arm-none-eabi.*|cargo|rustc|ffmpeg)$'], { encoding: 'utf8' });
+    return `WSL ${found.trim().split('\n')[0]}`;
+  } catch { return null; } // pgrep sale con 1 si no hay nada
+}
+async function whenIdle(c) {
+  for (let who = busy(); who; who = busy()) {
+    console.log(`${new Date().toISOString()} ${stem(c)} espera: ${who}`);
+    await new Promise((done) => { setTimeout(done, 60000); });
+  }
+}
 const pending = queue.filter((c) => !existsSync(result(c)));
 report();
 const together = pending.filter((c) => jobs > 1 && !alone(c.id));
-for (const c of pending.filter((p) => !together.includes(p))) await run(c, 0);
+for (const c of pending.filter((p) => !together.includes(p))) { await whenIdle(c); await run(c, 0); }
 await Promise.all(Array.from({ length: jobs }, async (_, slot) => {
-  for (let c = together.shift(); c; c = together.shift()) await run(c, slot);
+  for (let c = together.shift(); c; c = together.shift()) { await whenIdle(c); await run(c, slot); }
 }));
 const failed = report();
 console.log(`fin: ${failed} fallos. ${join(out, 'resultado.txt')}`);

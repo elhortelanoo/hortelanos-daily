@@ -72,6 +72,23 @@ const rivalPlan = (page) => page.evaluate(({ mons, elf }) => {
   };
 }, { mons: symbols.battleMons, elf });
 const SWITCH = 2;
+const SWIFT = 129; // no falla y es de tipo Normal
+const SPLASH = 150; // no hace nada
+const NORMAL = 1;
+/**
+ * Que nuestro ataque dé siempre: el primero del equipo solo sabe subir sus estadísticas, y a un rival de verdad
+ * puede no afectarle, protegerse, curarse o caer por su propio rebote. Los nuestros pasan a ser `move` y al
+ * rival se le deja sin habilidad ni objeto, de tipo Normal y con Salpicadura (también la que ya tenía elegida).
+ */
+const sureHit = (move) => {
+  const rival = symbols.battleMons + 140;
+  return [
+    ...[0, 1, 2, 3].map((m) => [symbols.battleMons + 12 + m * 2, move]),
+    ...[0, 1, 2, 3].map((m) => [rival + 12 + m * 2, SPLASH]),
+    [elf.chosenMove + 2, SPLASH], // gChosenMoveByBattler[1]
+    [rival + 32, 0], [rival + 34, NORMAL | (NORMAL << 8)], [rival + 36, NORMAL], [rival + 48, 0],
+  ];
+};
 // MUNDO_BAD_POKE=1: el error de la prueba, a propósito (dar por hecho que en el campo está el primero del equipo).
 // MUNDO_BAD_POKE=cambio: solo cuando el rival ha elegido cambiar, poner a 0 PS justo a quién va a sacar.
 const badPoke = () => Array.from({ length: 6 }, (_, i) => [partyHp(1, i), i ? 0 : 1]);
@@ -197,14 +214,8 @@ const MOMENTS = {
   moves: async (page, pad) => { await pad.a(page, 900); },
   attack: async (page, pad) => { await attack(page, pad); await wait(1500); },
   faint: async (page, pad) => {
-    const mine = () => page.evaluate((mon) => { // especie y primer ataque del nuestro, que es el que se usa
-      const s = window.hortelanoMundo.session;
-      const heap = s.emu.getEmscriptenModule().HEAPU8;
-      const u16 = (a) => heap[s.reader.base + (a - 0x02000000)] | (heap[s.reader.base + (a - 0x02000000) + 1] << 8);
-      return { species: u16(mon), move: u16(mon + 12) };
-    }, symbols.battleMons);
-    console.log(`      caída: el nuestro ${JSON.stringify(await mine())}; el rival ${JSON.stringify(await rivalPlan(page))}`);
-    await poke(page, [[monHp(1), 1]]);
+    await untilRivalAttacks(page);
+    await poke(page, [[monHp(1), 1], ...sureHit(SWIFT)]);
     await attack(page, pad);
     // Mirando a menudo: en cuanto cae entra el siguiente, con los PS enteros.
     await page.evaluate((hp) => {
@@ -214,18 +225,13 @@ const MOMENTS = {
       const at = s.reader.base + (hp - 0x02000000);
       setInterval(() => { if (!heap[at] && !heap[at + 1]) window.__fainted = true; }, 5);
     }, monHp(1));
-    const fell = await advance(page, pad, () => page.evaluate(() => window.__fainted), 40000, 100);
-    if (!fell) {
-      console.log(`      no cae: PS del rival ${await readHp(page, 1)}; el nuestro ${JSON.stringify(await mine())}; el rival ${JSON.stringify(await rivalPlan(page))}`);
-      await shot(page, 'no-cae');
-    }
-    assert.ok(fell, 'no ha caído el rival');
+    assert.ok(await advance(page, pad, () => page.evaluate(() => window.__fainted), 40000, 100), 'no ha caído el rival');
     await wait(500);
   },
   between: async (page, pad) => { // el combate ganado y aún sin el siguiente punto de guardado
     // Al rival solo le queda el que está fuera, y con 1 PS.
     await untilRivalAttacks(page);
-    await poke(page, [[monHp(1), 1], ...await onlyActive(page, 1)]);
+    await poke(page, [[monHp(1), 1], ...sureHit(SWIFT), ...await onlyActive(page, 1)]);
     await attack(page, pad);
     assert.ok(await advance(page, pad, async () => (await info(page)).outcome === 1, 180000), 'no se ha ganado');
   },
@@ -904,23 +910,14 @@ async function killAtLost(mode) {
 /** Los dos con su último Pokémon y los dos caen en el mismo turno: empate, que cuenta como derrota. */
 async function draw(mode) {
   const EXPLOSION = 153;
-  const SPLASH = 150;
-  const NORMAL = 1;
   const b = await h.browser();
   const page = await h.open(b);
   await reachFight(page, mode);
   await untilRivalAttacks(page);
   console.log(`      antes de forzar: ${JSON.stringify(await rivalPlan(page))}`);
-  const rival = symbols.battleMons + 140;
-  // Que caigan los dos depende del rival que toque: a un Fantasma Explosión no le afecta, y uno que ataque antes
-  // puede protegerse o caer por su propio rebote sin que lleguemos a explotar. Se le deja sin nada de eso:
-  // tipo Normal, sin habilidad ni objeto, y Salpicadura como movimiento (también el que ya tenía elegido).
+  // Con Explosión: a un Fantasma no le afecta y el que ataque antes puede no dejarnos llegar a explotar.
   await poke(page, [
-    [monHp(0), 900], [monHp(1), 1],
-    ...[0, 1, 2, 3].map((m) => [symbols.battleMons + 12 + m * 2, EXPLOSION]),
-    ...[0, 1, 2, 3].map((m) => [rival + 12 + m * 2, SPLASH]),
-    [elf.chosenMove + 2, SPLASH], // gChosenMoveByBattler[1]
-    [rival + 32, 0], [rival + 34, NORMAL | (NORMAL << 8)], [rival + 36, NORMAL], [rival + 48, 0],
+    [monHp(0), 900], [monHp(1), 1], ...sureHit(EXPLOSION),
     ...await onlyActive(page, 0), ...await onlyActive(page, 1),
   ]);
   await attack(page);
@@ -1025,7 +1022,6 @@ async function substitute(mode, how) {
  * corregido, `objetivo` solo a quién va a sacar, `nada` como queda ahora.
  */
 async function blueCase(how) {
-  const SPLASH = 150;
   const b = await h.browser();
   const page = await h.open(b);
   await reachFight(page, ARCADE);

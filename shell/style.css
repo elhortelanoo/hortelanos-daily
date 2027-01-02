@@ -196,6 +196,23 @@ body {
   font-size: 13px;
 }
 
+/* Si no se ha podido leer el catálogo al entrar. */
+.boot-retry {
+  min-width: 160px;
+  min-height: 48px;
+  margin-top: 20px;
+  padding: 10px 20px;
+  border: 2px solid var(--green);
+  border-radius: 4px;
+  background: #0d2a1b;
+  color: #c8ffe0;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+.boot-retry:focus-visible { outline: 3px solid #ffd45c; outline-offset: 3px; }
+.boot-retry:disabled { opacity: 0.55; cursor: wait; }
+
 .menu:not([hidden]) {
   width: 100%;
   max-width: 1280px;

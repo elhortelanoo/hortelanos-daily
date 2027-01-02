@@ -31,7 +31,7 @@ export const ui = {
  */
 export const state = {
   games: [], data: {}, view: 'hof', tab: null, filter: null, cabinet: null, all: { dex: false, stats: false },
-  opening: 0, seq: 0, loading: false, loadError: null,
+  opening: 0, seq: 0, loading: false, loadError: null, loadRetry: null,
 };
 
 /** Lo que pone la entrada (hall-of-fame-ui.js). */

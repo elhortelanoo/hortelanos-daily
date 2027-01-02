@@ -98,6 +98,7 @@ const helpFab = document.getElementById('help-fab');
 const helpModal = document.getElementById('help-modal');
 const helpModalClose = document.getElementById('help-modal-close');
 const bootHint = document.querySelector('.boot-hint');
+const bootRetry = document.getElementById('boot-retry');
 const displayMeta = document.getElementById('display-meta');
 const displayRepo = document.getElementById('display-repo');
 const igStatus = document.getElementById('ig-status');
@@ -160,6 +161,9 @@ function setGames(list) {
   langSwitch.showNote(someWithoutLocale(games, 'en') ? 'comun.battleNoteMenu' : null);
 }
 let catalogReady = false;
+let catalogJob = null; // la lectura del catálogo en marcha, o la última
+let catalogBusy = false; // hay una lectura sin terminar
+let catalogFailed = false; // la última falló: el arranque enseña el aviso con «Reintentar»
 let selected = 0;
 let booting = true;
 let bootTimer = null;
@@ -261,7 +265,7 @@ async function loadCatalogFromFetch() {
   if (!res.ok) throw new Error(t('shell.catalogoHttp', { status: res.status }));
   const catalog = await res.json();
   if (!Array.isArray(catalog.games) || !catalog.games.length) {
-    throw new Error(t('shell.catalogoVacio'));
+    throw Object.assign(new Error(t('shell.catalogoVacio')), { emptyCatalog: true });
   }
   catalogVersion = catalog.launcher?.version ?? null;
   const enriched = [];
@@ -403,7 +407,7 @@ function showMenu() {
 
 function requestSkip() {
   if (!catalogReady || !games.length) {
-    setBootHint(t('shell.cargandoCartuchos'));
+    if (!catalogFailed) setBootHint(t('shell.cargandoCartuchos'));
     return;
   }
   skipRequested = true;
@@ -1424,6 +1428,7 @@ function isTypingTarget(el) {
 
 function onKey(event) {
   if (booting && (event.key === 'Enter' || event.key === ' ')) {
+    if (catalogFailed) return; // «Reintentar» se pulsa como cualquier botón
     event.preventDefault();
     requestSkip();
     return;
@@ -1605,7 +1610,7 @@ if (skipBoot) {
 
 initWorldVideo(document.querySelector('.world-loop'));
 
-initHallOfFame({ catalog: () => (catalogReady ? games : []) });
+initHallOfFame({ catalog: whenCatalog });
 
 initFeedback({ version: () => desktopInfo?.launcherVersion ?? catalogVersion });
 initShareGame();
@@ -1639,11 +1644,22 @@ initProgressPanel({
   onChange: () => void dailyCard.refreshProgress(games),
 });
 
-loadCatalogFromFetch()
-  .then(async (catalog) => {
+/** Lee el catálogo y, al llegar, sigue con el arranque y el menú. Nunca hay dos lecturas a la vez. */
+function startCatalog() {
+  if (catalogBusy || catalogReady) return;
+  catalogBusy = true;
+  if (catalogFailed) {
+    setBootHint(t('shell.cargando'));
+    bootRetry.disabled = true;
+  }
+  catalogJob = loadCatalogFromFetch().then((catalog) => {
     setGames(catalog.games);
     catalogReady = true;
+    catalogFailed = false;
+    bootRetry.hidden = true;
     restoreSelectedIndex();
+  }).finally(() => { catalogBusy = false; });
+  catalogJob.then(async () => {
     whenDesktopReady(800)
       .then(() => enrichFromDesktop({ games }))
       .then((enriched) => {
@@ -1666,10 +1682,28 @@ loadCatalogFromFetch()
 
     setBootHint(touchQuery.matches ? t('shell.tocaSaltar') : t('shell.pulsaSaltar'));
     return runBoot();
-  })
-  .catch((err) => {
-    const text = errorText(err);
-    bootLog.textContent += `FATAL: ${text}\n`;
-    setBootHint(text);
+  }).catch((err) => {
+    console.error('Catálogo', err);
     catalogReady = false;
+    catalogFailed = true;
+    bootLog.textContent = '';
+    setBootHint(t('shell.dailiesSinCargar'));
+    bootRetry.hidden = false;
+    bootRetry.disabled = false;
+    if (!document.activeElement || document.activeElement === document.body) bootRetry.focus({ preventScroll: true });
   });
+}
+bootRetry.addEventListener('click', startCatalog);
+
+/**
+ * Los dailies en cuanto el catálogo esté leído ([] solo si de verdad no tiene ninguno). Si no se ha podido leer,
+ * falla; con `retry` se vuelve a pedir.
+ */
+async function whenCatalog({ retry = false } = {}) {
+  if (catalogReady) return games;
+  if (retry) startCatalog();
+  try { await catalogJob; } catch (err) { if (!err?.emptyCatalog) throw err; return []; }
+  return games;
+}
+
+startCatalog();

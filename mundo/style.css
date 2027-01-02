@@ -43,7 +43,8 @@
 
 @media (min-width: 1100px) {
   /* Aquí el nombre va en las líneas que quepan, no una palabra por línea como «Daily …». */
-  .title { font-size: 68px; word-spacing: normal; }
+  /* «Campeones» mide 5,5 veces la letra; la columna, el ancho de la ventana menos 855 px y la barra de desplazamiento. */
+  .title { font-size: min(68px, calc((100vw - 870px) / 5.5)); word-spacing: normal; }
 }
 
 /* El pie: el aviso a la izquierda y los créditos a la derecha; en el móvil, uno debajo del otro. */

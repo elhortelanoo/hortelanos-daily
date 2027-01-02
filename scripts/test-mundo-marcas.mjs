@@ -7,8 +7,10 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { injectConf, findConf, CONF_MAGIC } from '../mundo/conf.js';
+import { HOTKEY_CONFIG } from '../mundo/hotkeys.js';
+import { hasPrize, payPrize, settlePrizes } from '../mundo/prizes.js';
 import {
-  ADDRESS_NAMES, createFightStore, parseSymbols, FIGHT_KEY,
+  ADDRESS_NAMES, createFightStore, loadSymbols, parseSymbols, FIGHT_KEY,
 } from '../mundo/fight.js';
 import {
   MARKS_KEY, createKeeper, createLedger, emptyMark, mergeMark, mergeRuns, pendingOf, resumePlan,
@@ -193,7 +195,7 @@ await test('acabada la partida no vuelve a ofrecerse aunque no dé tiempo a borr
   const { keeper, disk, steps } = script(w);
   for (const [, step] of steps) step();
   assert.equal(keeper.finish(block({ game: 9, result: RESULT.WON })), false, 'un final de otra partida no la acaba');
-  assert.equal(keeper.finish(block({ result: RESULT.WON })), true);
+  assert.ok(keeper.finish(block({ result: RESULT.WON })));
   w.kill();
   const plan = resumePlan(disk.record, await w.ledger().read('partida-1'), { status: 'none' });
   assert.equal(plan.kind, 'gone');
@@ -321,6 +323,142 @@ await test('el combate guardado tiene su propio sitio, aparte de los dailies', a
   const fights = createFightStore({ storage: local, backend: { writeJournal: async (k) => writes.push(k), remove: async () => {} } });
   fights.journal(FIGHT_KEY, { id: 'a', entries: [[1, 0]], seen: 1 });
   assert.deepEqual(Object.keys(local.data), ['hortelano:mundo:diario:mundo']);
+});
+
+// --- Volver atrás, premios y descargas (revisión externa) ------------------------------------------------------
+/** Una partida de Arcade que ha perdido su primer combate y vuelve al mapa tras continuar. */
+function afterLoss() {
+  const w = world();
+  let n = 0;
+  const keeper = createKeeper({ ledger: w.ledger(), uuid: () => `p${n += 1}` });
+  keeper.frame(block());
+  keeper.frame(fightBlock());
+  keeper.frame(fightBlock({ lost: 1 }), { chosen: true });
+  keeper.frame(block({ continued: 1 }));
+  return { w, keeper };
+}
+const won = (fields = {}) => block({ result: RESULT.WON, ...fields });
+
+await test('volver atrás dentro de la partida no borra la derrota ni deja ganar el dorado', () => {
+  const { keeper } = afterLoss();
+  // Cargar un estado de antes de perder: el juego ya no sabe nada de la derrota.
+  keeper.reset({ rewound: true, block: block() });
+  keeper.frame(block());
+  assert.equal(keeper.run.id, 'p1', 'la misma partida');
+  assert.equal(keeper.lost, true);
+  assert.equal(keeper.rewards(won()).stamp.sello, 'plata');
+  assert.equal(keeper.rewards(won({ mode: MODE.LEAGUE })).medal, null);
+});
+
+await test('volver atrás sin haber perdido tampoco da dorado, aunque aún no se lea a qué partida', () => {
+  for (const seen of [block(), null, block({ game: 3 })]) {
+    const keeper = createKeeper({ ledger: world().ledger(), uuid: () => 'p' });
+    keeper.frame(block());
+    keeper.reset({ rewound: true, block: seen });
+    const back = seen?.game === 3 ? block({ game: 3 }) : block();
+    keeper.frame(back);
+    assert.equal(keeper.mark.rewound, true);
+    assert.equal(keeper.rewards(won({ game: back.game })).stamp.sello, 'plata');
+    assert.equal(resumePlan({ ...keeper.record(0), game: back.game }, keeper.mark).lost, true, 'y al seguir se le dice al juego');
+  }
+});
+
+await test('el reinicio por botones no castiga: la partida siguiente es limpia aunque repita número', () => {
+  // Con el fotograma hacia atrás (lo que pasa al reiniciar) y sin él (solo las teclas).
+  for (const rewound of [false, true]) {
+    const { keeper } = afterLoss();
+    keeper.reset({ rewound: false });
+    if (rewound) keeper.reset({ rewound: true, block: null });
+    keeper.frame(block({ game: 0, saves: 0 }));
+    assert.equal(keeper.run, null);
+    keeper.frame(block());
+    assert.equal(keeper.run.id, 'p2');
+    assert.deepEqual([keeper.lost, keeper.mark.rewound], [false, false]);
+    assert.equal(keeper.rewards(won()).stamp.sello, 'oro');
+  }
+});
+
+await test('los botones pulsados sin que el juego reinicie no borran la derrota', () => {
+  const { keeper } = afterLoss();
+  keeper.reset();
+  keeper.frame(block());
+  assert.deepEqual([keeper.run.id, keeper.lost, keeper.mark.rewound], ['p1', true, false]);
+});
+
+const PRIZE = { champion: 3, sello: 'oro', medal: null, date: '2027-01-02' };
+/** Un almacenamiento lleno: se lee, pero las claves de premios no se pueden escribir. */
+const full = (data = {}) => ({ ...storage(data), setItem: () => { throw new Error('QuotaExceededError'); } });
+
+await test('el premio va con «acabada»; lleno el almacenamiento se debe, y se repone una sola vez', async () => {
+  const w = world();
+  const { keeper, steps } = script(w);
+  for (const [, step] of steps) step();
+  w.commit();
+  const finished = keeper.finish(won(), keeper.rewards(won()).stamp ? PRIZE : null);
+  assert.equal(payPrize(PRIZE, full()), false);
+  w.commit();
+  assert.equal(await finished.written, true);
+  // El navegador muere aquí: localStorage no llegó a tener el sello.
+  w.disk.local.data = {};
+  const local = storage();
+  const owed = settlePrizes(w.ledger(), full());
+  assert.deepEqual(await owed, { paid: 0, owed: 1 });
+  const paying = settlePrizes(w.ledger(), local);
+  await new Promise((done) => { setTimeout(done, 10); });
+  w.commit();
+  assert.deepEqual(await paying, { paid: 1, owed: 0 });
+  assert.equal(loadStamps(local).sellos[3].sello, 'oro');
+  assert.deepEqual(await settlePrizes(w.ledger(), local), { paid: 0, owed: 0 });
+  assert.equal(Object.keys(loadStamps(local).sellos).length, 1);
+});
+
+await test('un premio dado que se pierde del disco se repone; nunca mejora lo ganado', async () => {
+  const w = world();
+  const { keeper, steps } = script(w);
+  for (const [, step] of steps) step();
+  keeper.finish(won(), { ...PRIZE, sello: 'plata', medal: 3 });
+  keeper.paid();
+  w.commit();
+  const local = storage();
+  await settlePrizes(w.ledger(), local);
+  assert.equal(loadStamps(local).sellos[3].sello, 'plata');
+  assert.deepEqual(Object.keys(loadMedals(local).medallas), ['3']);
+  assert.equal(hasPrize({ ...PRIZE, sello: 'plata' }, local), true);
+  assert.equal(hasPrize(PRIZE, local), false);
+});
+
+await test('un premio sin guardar no se olvida por antiguo', () => {
+  const runs = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`r${i}`, { ...emptyMark(), at: 100 + i }]));
+  runs.vieja = { ...emptyMark(), at: 1, done: true, prize: { ...PRIZE, paid: false } };
+  runs.dada = { ...emptyMark(), at: 2, done: true, prize: { ...PRIZE, paid: true } };
+  const kept = mergeRuns(runs, {});
+  assert.ok(kept.vieja);
+  assert.equal(kept.dada, undefined);
+});
+
+await test('las direcciones del pack se piden otra vez si la descarga falla', async () => {
+  const names = Object.fromEntries(ADDRESS_NAMES.map((name) => [name, 0x02000000]));
+  const good = { ok: true, json: async () => ({ format: 'mundo-v1', romSha256: 'AB', addresses: names }) };
+  const answers = (list) => { let i = 0; const fetchFn = async () => { const a = list[i] ?? list.at(-1); i += 1; if (a instanceof Error) throw a; return a; }; return { fetchFn, asked: () => i }; };
+  const opts = { tries: 3, romSha: 'ab', pause: 1 };
+  const manifest = { symbols: 'symbols/mundo.json' };
+  const flaky = answers([new TypeError('sin red'), { ok: false }, good]);
+  assert.ok(await loadSymbols(manifest, 'http://x/', flaky.fetchFn, opts));
+  assert.equal(flaky.asked(), 3);
+  const down = answers([new TypeError('sin red')]);
+  assert.equal(await loadSymbols(manifest, 'http://x/', down.fetchFn, opts), null);
+  assert.equal(down.asked(), 3);
+  assert.equal(await loadSymbols(manifest, 'http://x/', answers([good]).fetchFn, { ...opts, romSha: 'cd' }), null, 'de otra ROM');
+});
+
+await test('no queda abierto ningún atajo del emulador', () => {
+  const vendor = readFileSync(new URL('runner/vendor/nostalgist.js', root), 'utf8');
+  const theirs = [...vendor.split('function getDefaultRetroarchConfig')[1].split('\n}')[0].matchAll(/(input_[a-z_]+): "nul"/g)].map((m) => m[1]);
+  assert.ok(theirs.length > 25);
+  for (const key of [...theirs, 'input_menu_toggle', 'input_menu_toggle_btn']) assert.equal(HOTKEY_CONFIG[key], 'nul', key);
+  assert.equal(HOTKEY_CONFIG.input_menu_toggle_gamepad_combo, 0);
+  assert.ok(!Object.keys(HOTKEY_CONFIG).some((key) => key.startsWith('input_player')), 'los botones del jugador no se tocan');
+  assert.match(readFileSync(new URL('mundo/app.js', root), 'utf8'), /\.\.\.HOTKEY_CONFIG,/);
 });
 
 const golds = (numbers, sello = 'oro', from = emptyStamps()) => numbers.reduce((s, n) => addStamp(s, n, sello, '2026-12-01'), from);

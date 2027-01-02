@@ -93,6 +93,18 @@ npm run probar:mundo -- --sellos 16
 
 Solo en este PC (puerto 8790): el servidor local deja en dorado los N primeros (0 a 21) y olvida los anunciados.
 
+## Lo que no deja volver atrás ni perder premios
+
+- Todos los atajos del emulador van cerrados (`mundo/hotkeys.js`): menú, estados, rebobinado, pausa, avance, reinicio
+  y los combos de mando. Los botones del jugador no cambian.
+- Si aun así el fotograma retrocede dentro de una partida, se conserva su marca y ya no da dorado ni medalla
+  (`rewound` en `mundo/marks.js`). El reinicio por botones no cuenta: el juego arranca de cero y la partida
+  siguiente es limpia.
+- El premio se apunta en la marca en la misma escritura que «acabada» (`mundo/prizes.js`). Si no cabe en
+  `localStorage` o el navegador muere, se avisa y se repone al abrir; no se borra la partida hasta que está escrito.
+- Si el pack declara sus direcciones y no se pueden descargar (tres intentos), no se empieza y se dice. Sin conexión
+  vale la copia que guarda el service worker.
+
 ## Campeones que se abren
 
 - `unlockedCount` (`shared/mundo-sellos.js`) repite la regla del juego: con los sellos 0–15 en dorado se abre el 16 y

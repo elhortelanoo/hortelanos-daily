@@ -444,6 +444,12 @@ async function resetMarked() {
   await page.click('#resume-new');
   await until(page, (i) => i.state === 'playing' && i.block, 90000, 'el juego nuevo');
   assert.equal(await page.evaluate(() => window.hortelanoMundo.session.lostGame), 0, 'campo 28 a cero');
+  assert.equal((await conf(page)).run, 0, 'en la ROM, bytes 28 a 31');
+  // La partida nueva repite número y es limpia.
+  await startRun(page, ARCADE);
+  const fresh = await info(page);
+  assert.equal(fresh.block.game, 1);
+  assert.deepEqual([fresh.mark.lostAt, fresh.mark.rewound, fresh.block.continued], [null, false, 0]);
   await b.close();
   return 'relanzado con el campo 28 a 0';
 }
@@ -464,6 +470,7 @@ async function reset() {
   const now = await resumeFight(page);
   assert.equal(now.block.where === 3 || now.inBattle, true);
   const same = compare(before, await trace(page));
+  assert.equal(now.mark.rewound, false, 'reiniciar no cuenta como volver atrás');
   await b.close();
   return `${same} fotogramas iguales`;
 }
@@ -763,6 +770,185 @@ async function cost() {
     await b.close();
   }
   return `\n    ${lines.join('\n    ')}`;
+}
+
+// --- Volver atrás, premios y descargas -------------------------------------------------------------------------
+const running = async (page, what) => {
+  const frame = (await info(page)).frame;
+  await wait(700);
+  assert.ok((await info(page)).frame > frame, `el juego se ha parado (¿menú del emulador?) tras ${what}`);
+};
+
+/** Ni el teclado ni el mando abren el menú, guardan, cargan, paran ni rebobinan. */
+async function shortcuts() {
+  const b = await h.browser();
+  const page = await h.open(b, {
+    // Un mando de mentira, con la disposición estándar.
+    init: () => {
+      const buttons = Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 }));
+      const pad = { id: 'Standard Gamepad', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons, timestamp: 0 };
+      window.__pad = (list, on) => { for (const n of list) buttons[n] = { pressed: on, touched: on, value: on ? 1 : 0 }; pad.timestamp += 1; };
+      navigator.getGamepads = () => [pad, null, null, null];
+      window.__plug = () => window.dispatchEvent(Object.assign(new Event('gamepadconnected'), { gamepad: pad }));
+    },
+  });
+  await play(page);
+  await startRun(page, ARCADE);
+  await page.evaluate(() => window.__plug());
+  await wait(1000);
+  await running(page, 'nada');
+  const before = await trace(page);
+  for (const name of ['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F11', 'F12', 'Escape', 'Space', 'KeyP', 'KeyK',
+    'KeyR', 'KeyH', 'KeyE', 'KeyL', 'KeyF', 'KeyM', 'KeyN', 'KeyU', 'KeyY', 'KeyT', 'KeyI', 'Backquote', 'ScrollLock']) {
+    await page.keyboard.press(name, { delay: 120 });
+    await running(page, name);
+  }
+  for (const [label, list] of [['guía', [16]], ['L3+R3', [10, 11]], ['Start+Select', [9, 8]], ['L+R+Start+Select', [4, 5, 9, 8]]]) {
+    await page.evaluate((l) => window.__pad(l, true), list);
+    await wait(2500);
+    await page.evaluate((l) => window.__pad(l, false), list);
+    await running(page, `mando ${label}`);
+  }
+  const frames = (await trace(page)).slice(before.length).map((line) => line[0]);
+  assert.ok(frames.every((f, i) => !i || f >= frames[i - 1]), 'el fotograma ha retrocedido');
+  assert.equal((await info(page)).mark.rewound, false);
+  assert.deepEqual(page.errors, []);
+  await b.close();
+  return 'el juego no se para ni retrocede';
+}
+
+/** El camino de la revisión, forzado por código (los atajos están cerrados): cargar un estado de antes de perder. */
+async function rewound() {
+  const b = await h.browser();
+  const page = await h.open(b);
+  await play(page);
+  await page.click('#speed');
+  await startRun(page, ARCADE);
+  await wait(800);
+  await page.evaluate(async () => { window.__state = (await window.hortelanoMundo.emulator.saveState()).state; });
+  await toFight(page);
+  await until(page, (i) => i.stored, 30000, 'el estado del combate');
+  await wait(1200);
+  await poke(page, [[monHp(0), 1], ...await onlyActive(page, 0)]);
+  await attack(page);
+  await advance(page, KEYS, async () => Boolean((await info(page)).block.lost), 120000, 200);
+  const saves = (await info(page)).block.saves;
+  await advance(page, KEYS, async () => { const i = await info(page); return i.block.saves > saves && i.block.where !== 3; }, 180000);
+  await wait(1500);
+  assert.notEqual((await info(page)).mark.lostAt, null);
+  await page.evaluate(() => window.hortelanoMundo.emulator.loadState(window.__state));
+  await wait(2000);
+  const now = await info(page);
+  assert.equal(now.state, 'playing');
+  assert.deepEqual([now.mark.lostAt !== null, now.mark.rewound, now.block.lost], [true, true, 0]);
+  const fights = await winRun(page, ARCADE);
+  await wait(1500);
+  assert.equal((await stored(page)).sellos[0]?.sello, 'plata');
+  await b.close();
+  return `${fights} combates; tras volver atrás, sello plateado`;
+}
+
+/** Ganar con localStorage sin sitio para el sello: se avisa, y al abrir con sitio aparece una sola vez. */
+async function prizeFull() {
+  const b = await h.browser();
+  const page = await h.open(b, {
+    init: () => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function limited(key, value) {
+        if (key === 'hortelano:mundo:sellos' && !sessionStorage.getItem('sitio')) throw new DOMException('lleno', 'QuotaExceededError');
+        return set.call(this, key, value);
+      };
+    },
+  });
+  await play(page);
+  await page.click('#speed');
+  await startRun(page, ARCADE);
+  const fights = await winRun(page, ARCADE);
+  await wait(2000);
+  assert.equal((await stored(page)).sellos[0], undefined);
+  assert.match((await info(page)).note, /premio/);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('#play:not([hidden])', { timeout: 60000 });
+  await wait(1500);
+  assert.match((await info(page)).title, /premio/);
+  await page.evaluate(() => sessionStorage.setItem('sitio', '1'));
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('#play:not([hidden])', { timeout: 60000 });
+  await wait(1500);
+  const end = await stored(page);
+  assert.deepEqual(Object.entries(end.sellos).map(([n, s]) => [n, s.sello]), [['0', 'oro']]);
+  assert.equal((await info(page)).title, '');
+  await b.close();
+  return `${fights} combates; avisado y repuesto al haber sitio`;
+}
+
+/** Matar el navegador en cuanto la partida consta como acabada: el sello no se pierde. */
+async function prizeKill() {
+  let b = await h.browser();
+  let page = await h.open(b);
+  await play(page);
+  await page.click('#speed');
+  await startRun(page, ARCADE);
+  const { dead } = await armKill(b, page, "() => () => (localStorage.getItem('hortelano:mundo:marca') || '').includes('\"done\":true')", null);
+  try { await winRun(page, ARCADE); } catch { /* ya ha muerto */ }
+  assert.ok(await Promise.race([dead, wait(60000).then(() => null)]), 'la partida no ha acabado');
+  ({ b, page } = await reopen(b));
+  await page.waitForSelector('.app[data-state="title"]', { timeout: 60000 });
+  await wait(2000);
+  const end = await stored(page);
+  let out = 'sello repuesto';
+  if (end.sellos[0]?.sello !== 'oro') {
+    // No llegó nada al disco: la partida sigue ahí para acabarla.
+    assert.match(await offer(page), /Seguir|Continue/);
+    await page.click('#resume-go');
+    await until(page, (i) => i.state === 'playing' && i.loading === false, 180000, 'la vuelta');
+    await winRun(page, ARCADE);
+    await wait(2000);
+    assert.equal((await stored(page)).sellos[0]?.sello, 'oro');
+    out = 'no llegó al disco: se retomó y se volvió a ganar';
+  }
+  await b.close();
+  return out;
+}
+
+/** El pack declara direcciones y no se pueden bajar: no se empieza, se dice, y al volver la red se puede. */
+async function noSymbols() {
+  const b = await h.browser();
+  const page = await h.open(b);
+  await page.waitForSelector('.app[data-state="title"]', { timeout: 60000 });
+  let down = true;
+  await page.setRequestInterception(true);
+  page.on('request', (r) => (down && /symbols\/mundo/.test(r.url()) ? r.abort() : r.continue()));
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('#play:not([hidden])', { timeout: 60000 });
+  await page.click('#play');
+  await page.waitForSelector('.app[data-state="error"]', { timeout: 60000 });
+  assert.match(await page.evaluate(() => document.body.innerText), /No se ha podido descargar una parte del juego/);
+  down = false;
+  await page.click('#retry');
+  await until(page, (i) => i.state === 'playing' && i.block, 90000, 'el menú del juego');
+  await b.close();
+  return 'no arranca sin ellas; al reintentar, sí';
+}
+
+/** Recuperar el foco y pulsar «Seguir» en el acto sigue la partida, no empieza otra. */
+async function resumeOnFocus() {
+  const b = await h.browser();
+  const page = await h.open(b);
+  await play(page);
+  await startRun(page, ARCADE);
+  const { saved } = await info(page);
+  await page.reload({ waitUntil: 'load' });
+  await offer(page);
+  for (let i = 0; i < 5; i += 1) {
+    assert.equal(await page.evaluate(() => { window.dispatchEvent(new Event('focus')); return document.getElementById('resume').hidden; }), false);
+    await wait(30);
+  }
+  await page.evaluate(() => { window.dispatchEvent(new Event('focus')); document.getElementById('resume-go').click(); });
+  const now = await until(page, (i) => i.state === 'playing' && i.loading === false, 90000, 'la partida');
+  assert.equal(now.saved.run, saved.run);
+  await b.close();
+  return 'sigue la misma partida';
 }
 
 // --- Los campeones que se abren (parte D) --------------------------------------------------------------------
@@ -1393,6 +1579,12 @@ const CASES = {
   'a-gold': gold,
   'a-reset': reset,
   'a-reset-marked': resetMarked,
+  'a-atajos': shortcuts,
+  'a-vuelta-atras': rewound,
+  'a-premio-lleno': prizeFull,
+  'a-premio-kill': prizeKill,
+  'a-sin-simbolos': noSymbols,
+  'a-seguir-foco': resumeOnFocus,
   'd-cadena-15': () => chain(15, ['down', 'left', 'left']),
   'd-cadena-19': () => chain(19, ['left']),
   'd-ultimo-tactil': extraTouch,

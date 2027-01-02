@@ -30,14 +30,17 @@ export function parseSymbols(json, romSha = null) {
   return { romSha: json.romSha256.toLowerCase(), addresses: json.addresses };
 }
 
-export async function loadSymbols(manifest, base, fetchFn = globalThis.fetch) {
+export async function loadSymbols(manifest, base, fetchFn = globalThis.fetch, { tries = 1, romSha = null, pause = 1000 } = {}) {
   if (typeof manifest?.symbols !== 'string') return null;
-  try {
-    const res = await fetchFn(new URL(manifest.symbols, base));
-    return res.ok ? parseSymbols(await res.json()) : null;
-  } catch {
-    return null;
+  for (let attempt = 1; attempt <= tries; attempt += 1) {
+    try {
+      const res = await fetchFn(new URL(manifest.symbols, base));
+      const symbols = res.ok ? parseSymbols(await res.json(), romSha) : null;
+      if (symbols) return symbols;
+    } catch { /* sin red o a medias: otra vez */ }
+    if (attempt < tries) await new Promise((done) => { setTimeout(done, pause * attempt); });
   }
+  return null;
 }
 
 /** La RAM viva, sobre la misma copia que localizó el lector del bloque (mundo/live.js). */

@@ -25,8 +25,10 @@ import { registerServiceWorker } from '../shared/sw-register.js';
 import { applyI18n, lang, setLang, t } from '../shared/i18n.js';
 import { mountLangSwitch } from '../shared/lang-switch.js';
 import { EXTRA_ID, loadExtra, loadPack, packBase, previewOn } from '../shared/mundo-extra.js';
-import { GOLD, addStamp, loadStamps, saveStamps } from '../shared/mundo-sellos.js';
-import { addMedal, announced, loadMedals, loadSeen, mask, saveMedals, saveSeen } from '../shared/mundo-medallas.js';
+import { GOLD, loadStamps } from '../shared/mundo-sellos.js';
+import { HOTKEY_CONFIG } from './hotkeys.js';
+import { payPrize, settlePrizes } from './prizes.js';
+import { announced, loadMedals, loadSeen, mask, saveSeen } from '../shared/mundo-medallas.js';
 import { albumCount, albumGrid, championName, loadName, medalCount } from '../shared/mundo-album.js';
 import { BLOCK_SIZE, MODE, RESULT, WHERE, createTracker, nextFight, parseBlock, wouldLose } from './protocol.js';
 import { createBlockReader, createStateTaker } from './live.js';
@@ -442,13 +444,35 @@ function today() {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-function giveRewards(current, block) {
+/** Acaba la partida: el premio queda apuntado junto a «acabada» antes de borrar nada de lo guardado. */
+function endRun(current, block) {
   const { stamp, medal } = current.keeper.rewards(block);
-  if (stamp) {
-    saveStamps(addStamp(loadStamps(), stamp.champion, stamp.sello, today()));
+  const prize = stamp || medal !== null
+    ? { champion: stamp?.champion, sello: stamp?.sello, medal, date: today() }
+    : null;
+  const finished = block.mode !== MODE.BATTLE && current.keeper.finish(block, prize);
+  const given = !prize || payPrize(prize);
+  if (prize && given) {
+    if (finished) current.keeper.paid();
+    paintAlbum();
   }
-  if (medal !== null) saveMedals(addMedal(loadMedals(), medal, today()));
-  if (stamp || medal !== null) paintAlbum();
+  if (block.mode === MODE.BATTLE) return;
+  void closeRun(current, block, finished, given);
+}
+
+async function closeRun(current, block, finished, given) {
+  // Hasta que «acabada» no está escrita no se borra nada: cerrando ahora, se repite el último combate.
+  const written = finished ? await finished.written : false;
+  if (!given) {
+    if (session === current) saveNote(written ? 'mundo.premioPendiente' : 'mundo.premioPerdido');
+    if (!written) return; // lo guardado se queda: es lo único con lo que volver a ganarlo
+  }
+  if (finished && session === current) dropFight(current);
+  // Solo se borra lo guardado de ESTA partida: un Combate suelto no se lleva por delante un Arcade a medias.
+  if (current.saved?.game === block.game) {
+    current.saved = null;
+    await store.remove();
+  }
 }
 
 // --- El combate a medias -------------------------------------------------------------------------------------
@@ -517,13 +541,13 @@ function backToTitle(current, note = null) {
 }
 
 /**
- * Reinicio del juego. No entra en el diario, así que lo guardado del combate se queda como estaba; si hay
+ * Reinicio del juego, o (`rewound`) el fotograma ha ido hacia atrás. No entra en el diario, así que lo guardado del combate se queda como estaba; si hay
  * algo a medias (o la ROM lleva una partida marcada, que el contador nuevo podría repetir) se vuelve a la portada.
  */
-function onReset(current) {
+function onReset(current, rewound = false) {
   const back = current.canSave && (Boolean(current.keeper.pending) || current.lostGame > 0);
   dropSaver(current);
-  current.keeper.reset();
+  current.keeper.reset({ rewound, block: rewound ? current.reader.read() : null });
   current.saved = null;
   current.ended = null;
   if (back) backToTitle(current);
@@ -537,23 +561,14 @@ function onMark(current, event) {
 
 function onEvent(current, event) {
   if (event.type === 'reset') {
-    onReset(current);
+    onReset(current, true);
   } else if (event.type === 'save') {
     current.covers = current.keeper.mark.fight;
     if (current.replaying) current.saveDue = true;
     else void saveNow(current);
   } else if (event.type === 'end') {
-    const { block } = event;
-    current.ended = block.game;
-    giveRewards(current, block);
-    if (block.mode === MODE.BATTLE) return;
-    // Acabada antes de borrar: si se cierra ahora, no vuelve a aparecer.
-    if (current.keeper.finish(block)) dropFight(current);
-    // Solo se borra lo guardado de ESTA partida: un Combate suelto no se lleva por delante un Arcade a medias.
-    if (current.saved?.game === block.game) {
-      current.saved = null;
-      void store.remove();
-    }
+    current.ended = event.block.game;
+    endRun(current, event.block);
   }
 }
 
@@ -563,9 +578,10 @@ function frameDone(current) {
   const { live } = current;
   if (live) {
     const frame = live.frame();
-    const reset = !current.replaying && (frame < current.lastFrame || (live.keys() & RESET_KEYS) === RESET_KEYS);
+    const back = !current.replaying && frame < current.lastFrame;
+    const combo = !current.replaying && (live.keys() & RESET_KEYS) === RESET_KEYS;
     current.lastFrame = frame;
-    if (reset) { onReset(current); return; }
+    if (back || combo) { onReset(current, back); return; }
   }
   const block = current.reader.read();
   if (!block) return;
@@ -657,7 +673,11 @@ async function start(resume = null, { again = false } = {}) {
     $('loading-detail').textContent = '';
     const files = await romFiles();
     const romSha = globalThis.crypto?.subtle ? await sha256Hex(files.rom) : null;
-    symbols ??= await loadSymbols(manifest, base);
+    // Sin sus direcciones no hay combate a medias ni derrotas: si el pack las declara, no se empieza sin ellas.
+    if (typeof manifest.symbols === 'string' && romSha && symbols?.romSha !== romSha) {
+      symbols = await loadSymbols(manifest, base, undefined, { tries: 3, romSha });
+      if (!symbols) throw new Error(t('mundo.faltaPack'));
+    }
     const ours = symbols?.romSha === romSha ? symbols : null;
 
     // Solo guarda una pestaña. Quien no tiene el candado juega sin guardar ni tocar lo guardado.
@@ -758,6 +778,7 @@ async function start(resume = null, { again = false } = {}) {
         notification_show_config_override_load: false,
         video_font_enable: false,
         ...SPEED_CONFIG,
+        ...HOTKEY_CONFIG,
       },
     });
 
@@ -992,9 +1013,17 @@ function runText(record) {
   return who ? t('mundo.partida', values) : t('mundo.partidaSinNombre', values);
 }
 
-async function refreshTitle() {
-  offered = null;
+// De una en una, y lo que había se queda hasta tener lo nuevo: «Seguir» nunca se queda sin su partida.
+let titleQueue = Promise.resolve();
+function refreshTitle() {
+  titleQueue = titleQueue.catch(() => {}).then(drawTitle);
+  return titleQueue;
+}
+
+async function drawTitle() {
+  let next = null;
   let note = '';
+  const { owed } = await settlePrizes(ledger);
   const busy = await lock.busy();
   seenBusy = busy;
   const record = canSave() ? await store.get() : null;
@@ -1011,20 +1040,22 @@ async function refreshTitle() {
       await forget();
       note = t('mundo.descartadaRom');
     } else if (problem === 'lang') askLang(record, lang());
-    else offered = record;
+    else next = record;
   }
   let back = '';
-  if (offered) {
+  if (next) {
     symbols ??= await loadSymbols(manifest, base);
-    const { plan } = await decide(offered);
+    const { plan } = await decide(next);
     if (plan.kind === 'gone') {
       // Acabada: no se enseña, se borre ahora o no.
-      offered = null;
+      next = null;
       if (await lock.claim()) { await forget(); lock.release(); }
     } else if (plan.kind !== 'retry') {
-      back = t(plan.kind === 'fight' ? 'mundo.vuelveCombate' : offered.mode === MODE.LEAGUE ? 'mundo.vuelveSala' : 'mundo.vuelveMapa');
+      back = t(plan.kind === 'fight' ? 'mundo.vuelveCombate' : next.mode === MODE.LEAGUE ? 'mundo.vuelveSala' : 'mundo.vuelveMapa');
     }
   }
+  if (owed) note = t('mundo.premioPendiente');
+  offered = next;
   $('resume').hidden = !offered;
   $('play').hidden = Boolean(offered);
   if (offered) $('resume-text').textContent = [t('mundo.seguir', { run: runText(offered) }), back].filter(Boolean).join('. ');
@@ -1197,7 +1228,7 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) dpad.ad
 
 // --- Arranque ------------------------------------------------------------------------------------------------
 onClick($('play'), () => { if (touchQuery.matches) enterFullscreen(); void start(); });
-onClick($('resume-go'), () => { if (touchQuery.matches) enterFullscreen(); void start(offered); });
+onClick($('resume-go'), () => { if (!offered) return; if (touchQuery.matches) enterFullscreen(); void start(offered); });
 // «Empezar de nuevo» no borra nada todavía: lo guardado se sustituye en el primer punto de guardado nuevo.
 onClick($('resume-new'), () => { if (touchQuery.matches) enterFullscreen(); void start(null, { again: true }); });
 onClick($('retry'), () => { void start(lastStart.resume, { again: lastStart.again }); });

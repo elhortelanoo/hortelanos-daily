@@ -533,7 +533,25 @@ async function walkRoom(page, talk) {
   await KEYS.a(page, 350);
 }
 
-/** Gana lo que quede (al rival, un Pokémon con 1 PS) hasta que la partida tenga resultado. */
+/** Lo que hay en el campo, para decir por qué un combate no avanza. */
+const field = (page) => page.evaluate((mons) => {
+  const s = window.hortelanoMundo.session;
+  const heap = s.emu.getEmscriptenModule().HEAPU8;
+  const at = (a) => s.reader.base + (a - 0x02000000);
+  const u16 = (a) => heap[at(a)] | (heap[at(a) + 1] << 8);
+  return [mons, mons + 140].map((m) => ({
+    species: u16(m), hp: u16(m + 42), ability: u16(m + 32), types: [34, 35, 36].map((o) => heap[at(m + o)]), item: u16(m + 48),
+    moves: [0, 1, 2, 3].map((k) => u16(m + 12 + k * 2)), pp: [37, 38, 39, 40].map((o) => heap[at(m + o)]),
+  }));
+}, symbols.battleMons);
+
+/** Más menús que estos en un mismo combate es que la prueba está repitiendo algo que no sirve. */
+const MENUS_PER_FIGHT = 12;
+
+/**
+ * Gana lo que quede hasta que la partida tenga resultado: al rival se le deja un Pokémon con 1 PS y el nuestro
+ * pega un golpe que no puede fallar (`sureHit`), con PP de sobra y sin objeto que le ate a otro ataque.
+ */
 async function winRun(page, mode) {
   const end = Date.now() + 1800000;
   let seenAt = Date.now();
@@ -542,6 +560,8 @@ async function winRun(page, mode) {
   let looked = Date.now();
   const plans = [];
   let talk = false;
+  let fight = null;
+  let menus = 0;
   while (Date.now() < end) {
     const now = await info(page);
     if (now.block?.result) return fights;
@@ -565,6 +585,13 @@ async function winRun(page, mode) {
     }
     if (now.menu && now.inBattle) {
       fights += 1;
+      const current = `${now.block.where}:${now.block.wins}`;
+      menus = current === fight ? menus + 1 : 1;
+      fight = current;
+      if (menus > MENUS_PER_FIGHT) {
+        await shot(page, `sin-avanzar-${mode}-${Date.now() % 100000}`);
+        throw new Error(`el combate no avanza: ${menus - 1} menús con ${now.block.wins} ganados. En el campo (nuestro, rival): ${JSON.stringify(await field(page))}. Rival: ${JSON.stringify(await rivalPlan(page))}`);
+      }
       // Y el nuestro, con PS de sobra para no caer. Si el rival va a cambiar, este turno no se toca su equipo.
       await wait(300);
       const plan = await rivalPlan(page);
@@ -578,14 +605,12 @@ async function winRun(page, mode) {
         rivalParty = plan.action === SWITCH ? [[partyHp(1, plan.target), 0]] : [];
         if (plan.action === SWITCH) console.log(`      puesto a 0 el objetivo del cambio (sitio ${plan.target})`);
       }
-      await poke(page, [[monHp(0), 999], [monHp(1), 1], ...rivalParty]);
-      // Desde donde esté (la lista de ataques, el equipo): atrás hasta «Luchar» y el primer ataque.
+      const ours = symbols.battleMons;
+      await poke(page, [[monHp(0), 999], [monHp(1), 1], ...sureHit(SWIFT), [ours + 37, 0x0f0f], [ours + 39, 0x0f0f], [ours + 48, 0], ...rivalParty]);
+      // Desde donde esté (la lista de ataques, el equipo): atrás hasta «Luchar» y el ataque donde quedara el cursor.
       for (let i = 0; i < 6; i += 1) {
         for (const name of ['z', 'z', 'ArrowUp', 'ArrowLeft']) await key(page, name, 250);
         await KEYS.a(page, 700);
-        // Cada vez un ataque: el primero puede no hacer daño.
-        if (fights % 4 === 2 || fights % 4 === 0) await key(page, 'ArrowRight', 250);
-        if (fights % 4 === 3 || fights % 4 === 0) await key(page, 'ArrowDown', 250);
         await KEYS.a(page, 900);
         const after = await info(page);
         if (after.mark.played >= after.mark.fight && !after.menu) break;
@@ -952,9 +977,26 @@ const inParty = (page) => page.evaluate(({ callback2, partyMenu }) => {
   const u32 = (a) => s.live.u8(a) | (s.live.u8(a + 1) << 8) | (s.live.u8(a + 2) << 16) | (s.live.u8(a + 3) << 24);
   return u32(callback2) >>> 0 === partyMenu;
 }, elf);
-/** Jugar sin tocar nada hasta que caiga uno de los nuestros y el juego pida a quién sacar. */
+/**
+ * Que caiga el nuestro este turno: a 1 PS, sin habilidad ni objeto, solo con Salpicadura (así el rival no cae y el
+ * combate sigue) y el rival solo con Rapidez. Se escribe con el menú abierto, antes de elegir, así que va dentro
+ * del estado que se guarda y la repetición lo reproduce. Después de retomar ya no se toca nada.
+ */
+const sureFall = () => {
+  const ours = symbols.battleMons;
+  const rival = ours + 140;
+  return [
+    ...[0, 1, 2, 3].map((m) => [ours + 12 + m * 2, SPLASH]),
+    ...[0, 1, 2, 3].map((m) => [rival + 12 + m * 2, SWIFT]),
+    [elf.chosenMove + 2, SWIFT], // gChosenMoveByBattler[1]
+    [ours + 37, 0x0f0f], [ours + 39, 0x0f0f], [rival + 37, 0x0f0f], [rival + 39, 0x0f0f],
+    [ours + 32, 0], [ours + 34, NORMAL | (NORMAL << 8)], [ours + 36, NORMAL], [ours + 48, 0],
+    [ours + 42, 1],
+  ];
+};
+/** Jugar hasta que caiga uno de los nuestros y el juego pida a quién sacar. */
 async function untilSubstitute(page) {
-  const end = Date.now() + 600000;
+  const end = Date.now() + 180000;
   while (Date.now() < end) {
     const now = await info(page);
     assert.ok(now.inBattle && now.outcome === 0, `el combate acabó sin pedir sustituto (${now.outcome})`);
@@ -966,9 +1008,15 @@ async function untilSubstitute(page) {
       }
       throw new Error('ha caído el nuestro y no se abre el equipo');
     }
-    if (now.menu) { await KEYS.a(page, 500); await KEYS.a(page, 500); } else await KEYS.b(page, 300);
+    if (now.menu) {
+      await wait(300);
+      await poke(page, sureFall());
+      await KEYS.a(page, 500);
+      await KEYS.a(page, 500);
+    } else await KEYS.b(page, 300);
   }
-  throw new Error('no cae ninguno de los nuestros');
+  await shot(page, 'no-cae-ninguno');
+  throw new Error(`no cae ninguno de los nuestros. En el campo (nuestro, rival): ${JSON.stringify(await field(page))}`);
 }
 async function notBlue(page, when) {
   if (!await blueScreen(page)) return;

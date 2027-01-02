@@ -131,6 +131,7 @@ export default {
   noItem: 'Sin objeto',
   unknownItem: 'Objeto desconocido',
   loading: 'Cargando…',
+  catalogError: 'No se ha podido cargar la lista de dailies. Comprueba la conexión y vuelve a intentarlo.',
   noDailies: 'No hay dailies en el catálogo.',
   loadError: 'No se pudo leer el historial: {error}',
   warnNewerWeb: 'El historial de {names} es de una versión más nueva del launcher: no se muestra ni se ha cambiado nada. Recarga la página para verlo.',

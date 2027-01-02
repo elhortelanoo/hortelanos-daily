@@ -13,7 +13,7 @@ import { prefetchNames, useNamesDisk } from '../runner/names-cache.js';
 import { t } from '../shared/i18n.js';
 import { ui, state, app, el, button, narrow, medium, rivalName } from './progress/common.js';
 
-let getCatalog = () => [];
+let getCatalog = async () => []; // espera a que el menú haya leído el catálogo
 
 const LOADERS = {
   hof: () => import('./progress/fama.js'),
@@ -157,7 +157,7 @@ function paintBody() {
   // Mientras no está el historial solo cambian la sección y el daily elegidos; se pintan al terminar.
   if (state.loading || state.loadError) {
     ui.warning.hidden = true;
-    message(state.loadError ?? t('estadisticas.loading'));
+    message(state.loadError ?? t('estadisticas.loading'), state.loadRetry);
     return;
   }
   renderWarnings();
@@ -211,14 +211,9 @@ async function prefetchV2Names(catalog, data) {
   } catch { /* se verán con las tablas legadas o con «#id» */ }
 }
 
-async function open(view) {
+async function open(view, { retry = false } = {}) {
   state.view = view;
   const seq = ++state.opening;
-  const catalog = getCatalog();
-  const keys = gamesFromCatalog(catalog);
-  state.games = catalog.filter((g) => g.manifest && keys.some((k) => k.id === g.manifest.id))
-    .map((g) => ({ id: g.manifest.id, name: g.name || g.manifest.name, boss: g.boss, manifest: g.manifest }));
-  if (!state.games.some((g) => g.id === state.tab)) state.tab = state.games[0]?.id ?? null;
   // Al abrir, siempre todas las fotos, la vitrina general y lo tuyo.
   state.filter = null;
   state.cabinet = null;
@@ -226,10 +221,30 @@ async function open(view) {
   for (const s of Object.values(sections)) s.reset?.();
   state.loading = true;
   state.loadError = null;
+  state.loadRetry = null;
   render();
   if (!ui.modal.open) ui.modal.showModal();
   ui.body.scrollTop = 0;
   void loadSection(view).catch(() => {}); // a la vez que el historial; si falla, se dice al pintar
+  let catalog;
+  try {
+    catalog = await getCatalog({ retry });
+  } catch (err) {
+    console.warn('Catálogo de «Tu progreso»', err);
+  }
+  if (seq !== state.opening || !ui.modal.open) return; // cerrada mientras se esperaba: nada por detrás
+  if (!catalog) {
+    state.loading = false;
+    state.loadError = t('estadisticas.catalogError');
+    state.loadRetry = () => void open(state.view, { retry: true });
+    render();
+    return;
+  }
+  const keys = gamesFromCatalog(catalog);
+  state.games = catalog.filter((g) => g.manifest && keys.some((k) => k.id === g.manifest.id))
+    .map((g) => ({ id: g.manifest.id, name: g.name || g.manifest.name, boss: g.boss, manifest: g.manifest }));
+  if (!state.games.some((g) => g.id === state.tab)) state.tab = state.games[0]?.id ?? null;
+  render(); // ya con las pestañas de los dailies
   await loadV2Packs(catalog);
   try {
     const progress = await store();

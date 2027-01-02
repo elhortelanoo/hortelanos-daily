@@ -49,8 +49,8 @@
   .menu-layout > .mundo-cover { margin-top: 4px; }
   .menu-layout > .mundo-tabs .mundo-tab { flex: 1 1 0; min-width: 0; }
   .menu-layout.has-mundo-tabs .tagline { display: none; }
-  .menu-layout.has-mundo-tabs .tagline-slot:not(.has-marcador) { display: none; }
-  .menu-layout.has-mundo-tabs .tagline-slot.has-marcador { height: 24px; flex: none; }
+  /* El hueco de la tira del marcador, reservado desde el principio: al salir no empuja nada. */
+  .menu-layout.has-mundo-tabs .tagline-slot { height: 24px; flex: none; }
 }
 
 /* ——— Con su pestaña delante, nada de los dailies ——— */

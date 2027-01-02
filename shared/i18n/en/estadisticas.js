@@ -131,6 +131,7 @@ export default {
   noItem: 'No item',
   unknownItem: 'Unknown item',
   loading: 'Loading…',
+  catalogError: "Couldn't load the list of dailies. Check your connection and try again.",
   noDailies: 'There are no dailies in the catalogue.',
   loadError: "Couldn't read your history: {error}",
   warnNewerWeb: "The history for {names} is from a newer version of the launcher: it isn't shown and nothing has been changed. Reload the page to see it.",

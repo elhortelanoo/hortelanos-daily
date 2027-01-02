@@ -119,6 +119,12 @@ function run(c, slot) {
       MUNDO_JOBS: '1',
       MUNDO_TEST_PORT: String(8861 + port + slot),
       MEDIAS_PORT: String(8961 + port + slot),
+      // Propios, para no dar con un servidor de otra consola en el de por defecto.
+      PROGRESO_TEST_PORT: String(8831 + port + slot),
+      HOF_TEST_PORT: String(8834 + port + slot),
+      DEX_TEST_PORT: String(8837 + port + slot),
+      SW_TEST_PORT: String(8841 + port + slot),
+      MUNDO_COPIA_PORT: String(8844 + port + slot),
       MUNDO_SHOTS: join(out, 'shots', stem(c)),
       MEDIAS_SHOTS: join(out, 'shots', stem(c)),
     };

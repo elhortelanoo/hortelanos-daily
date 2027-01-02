@@ -39,6 +39,33 @@ export function readState(bytes) {
 }
 
 /**
+ * Lo propio del juego que se está siguiendo. Por defecto, los dailies (semilla y bloque de estado);
+ * Mundo de Campeones trae el suyo (mundo/fight.js).
+ *  - inspect(bytes)  de un save state: { ok, frame, turn }; ok: sirve para seguir desde él
+ *  - canSave()       ahora se puede pedir un estado
+ *  - isLoaded()      el estado cargado ya está en la RAM (además del fotograma)
+ *  - result()        con valor, la repetición acaba
+ *  - extra()         campos propios del registro
+ */
+export function dailyGame({ live, seed, turnAt = null }) {
+  return {
+    inspect(bytes) {
+      const info = readState(bytes);
+      const ok = info.seed === seed >>> 0 && !info.result && info.inBattle;
+      return { ok, frame: info.frame, turn: ok && turnAt ? info.mem.read(turnAt, 1)[0] + 1 : null };
+    },
+    canSave() {
+      if (!live.inBattle()) return false;
+      const status = live.status();
+      return !(status.result || status.phase < 1 || status.phase > 2);
+    },
+    isLoaded: () => live.inBattle() && live.status().seed === seed >>> 0,
+    result: () => live.status().result,
+    extra: () => ({ seed: seed >>> 0 }),
+  };
+}
+
+/**
  * @param {object} opts
  * @param {object} opts.emu        emulador en marcha
  * @param {object} opts.live       createLiveMemory, ya localizada
@@ -48,8 +75,11 @@ export function readState(bytes) {
  * @param {string} opts.key
  * @param {() => object|null} opts.meta  datos de la partida para el guardado; null: aún no se puede
  * @param {number|null} [opts.turnAt]    dirección de battleTurnCounter
+ * @param {object} [opts.game]            lo propio del juego (dailyGame)
  */
-export function createFightSaver({ emu, live, seed, rom, saved, key, meta, turnAt = null }) {
+export function createFightSaver({
+  emu, live, seed, rom, saved, key, meta, turnAt = null, game = dailyGame({ live, seed, turnAt }),
+}) {
   let mode = 'record'; // 'loading' | 'replay' | 'record' | 'off'
   let journal = emptyJournal();
   let dirty = false;
@@ -89,17 +119,17 @@ export function createFightSaver({ emu, live, seed, rom, saved, key, meta, turnA
       const { state } = await inTurn(emu, () => emu.saveState(), SAVE_TIMEOUT_MS);
       if (mode !== 'record' || !data) return;
       const bytes = new Uint8Array(await state.arrayBuffer());
-      const info = readState(bytes);
-      if (info.seed !== seed >>> 0 || info.result || !info.inBattle) return;
+      const info = game.inspect(bytes);
+      if (!info.ok) return;
       const packed = await gzip(bytes);
       const record = {
         v: 1,
         ...data,
-        seed: seed >>> 0,
+        ...game.extra(),
         id: crypto.randomUUID(),
         prevId: journal.id,
         frame: info.frame,
-        turn: turnAt ? info.mem.read(turnAt, 1)[0] + 1 : null,
+        turn: info.turn,
         sha: await sha256Hex(packed),
         state: packed,
       };
@@ -134,9 +164,7 @@ export function createFightSaver({ emu, live, seed, rom, saved, key, meta, turnA
     }
     if (saving || frame < notBefore) return;
     if (!wantSave && savedFrame !== null && frame - savedFrame < PERIODIC_FRAMES) return;
-    if (!live.inBattle() || document.hidden || busy(emu)) return;
-    const status = live.status();
-    if (status.result || status.phase < 1 || status.phase > 2) return;
+    if (document.hidden || busy(emu) || !game.canSave()) return;
     if (!meta()) { notBefore = frame + RETRY_FRAMES; return; }
     wantSave = false;
     void save();
@@ -160,8 +188,7 @@ export function createFightSaver({ emu, live, seed, rom, saved, key, meta, turnA
     if (mode === 'record') { record(frame); return; }
     if (mode === 'loading') {
       // El juego recién arrancado no está en combate: cuando lo está y en ese fotograma, ya es el estado.
-      const status = live.status();
-      if (live.inBattle() && status.seed === seed >>> 0 && Math.abs(frame - replay.from) <= 3) {
+      if (game.isLoaded() && Math.abs(frame - replay.from) <= 3) {
         mode = 'replay';
         prevFunc = live.mainFunc();
         replay.onLoaded();
@@ -179,7 +206,7 @@ export function createFightSaver({ emu, live, seed, rom, saved, key, meta, turnA
     const func = live.mainFunc();
     const menuOpened = func === rom.choose && prevFunc !== rom.choose;
     prevFunc = func;
-    if (replayDone({ frame, journal, menuOpened, result: live.status().result })) finishReplay(frame);
+    if (replayDone({ frame, journal, menuOpened, result: game.result() })) finishReplay(frame);
     else press(keysAt(journal, frame + 1));
   }
 
@@ -215,6 +242,8 @@ export function createFightSaver({ emu, live, seed, rom, saved, key, meta, turnA
   return {
     timings,
     get mode() { return mode; },
+    /** Hay un estado escrito del que seguir. */
+    get stored() { return savedFrame !== null; },
     /** Carga el estado y repite el diario. El diario guardado no cambia hasta que acaba. */
     async resume({ record: from, journal: kept }, {
       onLoaded, onDone, onFail, onLost,

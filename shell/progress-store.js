@@ -14,6 +14,7 @@ import { HistoryError, emptyHistory, historyKeyFor, mergeHistory, normalizeHisto
 import { pickRicherStats } from '../runner/daily.js';
 import { normalizeStats } from '../runner/progress-transfer.js';
 import { loadStamps, saveStamps } from '../shared/mundo-sellos.js';
+import { loadMedals, loadSeen, saveMedals, saveSeen } from '../shared/mundo-medallas.js';
 
 export const BACKUP_KEY = 'hortelano:progress:backup';
 const BACKUP_FORMAT = 'hortelanos-daily-progress-backup';
@@ -159,6 +160,13 @@ export function createProgressStore({ storage = globalThis.localStorage, disk = 
     }
   }
 
+  /** Sellos, medallas y anunciados como estaban. Una copia de antes de las medallas solo trae los sellos. */
+  function restoreMundo(mundo) {
+    saveStamps(mundo.before, storage);
+    if (mundo.medals) saveMedals(mundo.medals.before, storage);
+    if (mundo.seen) saveSeen(mundo.seen.before, storage);
+  }
+
   /**
    * Aplica un plan de planImport. Antes guarda la copia de seguridad; si no se puede guardar,
    * no se aplica nada. Devuelve { applied: [ids], diskErrors: [{ id, error }] }.
@@ -174,7 +182,14 @@ export function createProgressStore({ storage = globalThis.localStorage, disk = 
         before: { stats: g.stats.before, history: g.history.before },
         written: { stats: normalizeStats(g.stats.after ?? {}), history: g.history.after },
       }])),
-      ...(plan.mundo?.changed ? { mundo: { before: loadStamps(storage), written: plan.mundo.after } } : {}),
+      ...(plan.mundo?.changed ? {
+        mundo: {
+          before: loadStamps(storage),
+          written: plan.mundo.after,
+          medals: { before: loadMedals(storage), written: plan.mundo.medals.after },
+          seen: { before: loadSeen(storage), written: plan.mundo.seen.after },
+        },
+      } : {}),
     };
     try {
       await saveBackup(backup);
@@ -192,8 +207,9 @@ export function createProgressStore({ storage = globalThis.localStorage, disk = 
         applied.push(g.id);
         if (error) diskErrors.push({ id: g.id, error });
       }
-      // Los sellos, al final y solo en localStorage: si fallan, se deshace lo de arriba.
-      if (plan.mundo?.changed && !saveStamps(plan.mundo.after, storage)) {
+      // Los sellos (y medallas), al final y solo en localStorage: si fallan, se deshace lo de arriba.
+      if (plan.mundo?.changed && !(saveStamps(plan.mundo.after, storage)
+        && saveMedals(plan.mundo.medals.after, storage) && saveSeen(plan.mundo.seen.after, storage))) {
         throw new Error('No se han podido guardar los sellos.'); // i18n-ok: interno
       }
     } catch (err) {
@@ -202,6 +218,7 @@ export function createProgressStore({ storage = globalThis.localStorage, disk = 
       // también falla, la copia se queda para poder deshacer a mano (checkUndo acepta los
       // juegos que ya están como antes).
       let restored = true;
+      if (backup.mundo) restoreMundo(backup.mundo);
       for (const g of touched) {
         try {
           if (!(await restoreGame(byId.get(g.id), { stats: g.stats.before, history: g.history.before }))) restored = false;
@@ -236,7 +253,9 @@ export function createProgressStore({ storage = globalThis.localStorage, disk = 
     }
     if (backup.mundo) {
       const now = loadStamps(storage);
-      if (!same(now, backup.mundo.written) && !same(now, backup.mundo.before)) changed.push('mundo');
+      const untouched = (current, part) => !part || same(current, part.written) || same(current, part.before);
+      // Los anunciados no cuentan: los apunta el juego solo, y volver atrás solo repite un aviso.
+      if (!untouched(now, backup.mundo) || !untouched(loadMedals(storage), backup.mundo.medals)) changed.push('mundo');
     }
     return { ok: changed.length === 0, backup, changed };
   }
@@ -251,7 +270,7 @@ export function createProgressStore({ storage = globalThis.localStorage, disk = 
       const error = await writeGame(byId.get(id), entry.before);
       if (error) diskErrors.push({ id, error });
     }
-    if (check.backup.mundo) saveStamps(check.backup.mundo.before, storage);
+    if (check.backup.mundo) restoreMundo(check.backup.mundo);
     // Si el disco no se pudo escribir, lo importado sigue allí y volvería al unir las copias
     // en el siguiente arranque: la copia se queda para poder repetir el deshacer.
     if (diskErrors.length) return { ok: false, incomplete: true, changed: [], diskErrors };

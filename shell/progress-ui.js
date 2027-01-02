@@ -14,6 +14,7 @@ import {
 } from '../runner/progress-transfer.js';
 import { albumCount } from '../shared/mundo-album.js';
 import { loadStamps } from '../shared/mundo-sellos.js';
+import { loadMedals, loadSeen } from '../shared/mundo-medallas.js';
 import { createProgressStore, gamesFromCatalog } from './progress-store.js';
 import { deviceText } from './device-text.js';
 import { locale, t } from '../shared/i18n.js';
@@ -119,6 +120,8 @@ async function exportProgress() {
       instagram: loadInstagram(),
       launcher: getLauncherVersion(),
       stamps: loadStamps(),
+      medals: loadMedals(),
+      seen: loadSeen(),
     });
     const count = Object.keys(file.games).length;
     if (!count && !file.mundo) {
@@ -206,7 +209,11 @@ function renderPlan(plan, games) {
   if (plan.mundo) {
     const card = el('section', 'progress-game');
     card.append(el('h3', 'progress-game-name', gameName(games, 'mundo')));
-    card.append(el('p', 'progress-game-line', plan.mundo.changed ? t('mundo.sellosNuevos', { n: plan.mundo.added }) : t('shell.nadaCambia')));
+    const { mundo } = plan;
+    // Solo los anunciados, que no se ven: para quien mira, no cambia nada.
+    if (!mundo.stampsChanged && !mundo.medals.changed) card.append(el('p', 'progress-game-line', t('shell.nadaCambia')));
+    else if (mundo.stampsChanged) card.append(el('p', 'progress-game-line', t('mundo.sellosNuevos', { n: mundo.added })));
+    if (mundo.medals.changed) card.append(el('p', 'progress-game-line', t('mundo.medallasNuevas', { n: mundo.medals.added })));
     ui.summary.append(card);
   }
   ui.instagram.textContent = dev(plan.instagram.notice || '');
@@ -255,7 +262,7 @@ async function prepareImport(file) {
       setStatus(dev(t('shell.discoIlegible', { names: unreadable.join(', ') })), 'error');
       return;
     }
-    const plan = planImport({ file: parsed, local, catalog: games, today: today(), localInstagram: loadInstagram(), localStamps: loadStamps() });
+    const plan = planImport({ file: parsed, local, catalog: games, today: today(), localInstagram: loadInstagram(), localStamps: loadStamps(), localMedals: loadMedals(), localSeen: loadSeen() });
     pending = { plan, games, file: parsed };
     renderPlan(plan, games);
     openModal('import');
@@ -272,7 +279,7 @@ async function prepareImport(file) {
 
 // Lo que se va a escribir: si cambia entre el resumen y la confirmación, se vuelve a enseñar.
 function planKey(plan) {
-  return JSON.stringify([plan.games.map((g) => [g.id, g.ok, g.changed, g.history?.after ?? null, g.stats.after]), plan.mundo?.after ?? null]);
+  return JSON.stringify([plan.games.map((g) => [g.id, g.ok, g.changed, g.history?.after ?? null, g.stats.after]), plan.mundo?.after ?? null, plan.mundo?.medals.after ?? null, plan.mundo?.seen.after ?? null]);
 }
 
 async function confirmImport() {
@@ -292,6 +299,8 @@ async function confirmImport() {
       today: today(),
       localInstagram: loadInstagram(),
       localStamps: loadStamps(),
+      localMedals: loadMedals(),
+      localSeen: loadSeen(),
     });
     if (planKey(fresh) !== planKey(pending.plan)) {
       pending = { ...pending, plan: fresh };
@@ -354,6 +363,10 @@ async function prepareUndo() {
       const card = el('section', 'progress-game');
       card.append(el('h3', 'progress-game-name', gameName(games, 'mundo')));
       card.append(el('p', 'progress-game-line', `${t('mundo.album')}: ${albumCount(check.backup.mundo.before)}`));
+      const { medals } = check.backup.mundo;
+      if (medals && JSON.stringify(medals.before) !== JSON.stringify(medals.written)) {
+        card.append(el('p', 'progress-game-line', t('mundo.medallasVuelven', { n: Object.keys(medals.before.medallas).length })));
+      }
       ui.summary.append(card);
     }
     if (!check.ok) {

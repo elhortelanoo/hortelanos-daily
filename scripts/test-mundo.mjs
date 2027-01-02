@@ -31,7 +31,7 @@ await test('el bloque se lee, y una firma o versión distintas no', () => {
   assert.equal(block({ champion: 12, saves: 70000 }).champion, 12);
   assert.equal(block({ saves: 70000 }).saves, 70000);
   const other = bytes();
-  other[16] = 2;
+  other[16] = 3;
   assert.equal(parseBlock(other), null);
   assert.equal(parseBlock(bytes().subarray(0, 20)), null);
   const ram = new Uint8Array(256);

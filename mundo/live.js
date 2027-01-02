@@ -4,9 +4,12 @@
 
 import { unwrapSaveState } from '../runner/archive-party.js';
 import { EWRAM_SIZE, IWRAM_SIZE } from '../runner/live-memory.js';
+import { inTurn } from '../runner/save-state-queue.js';
 import { BLOCK_SIZE, findBlocks, parseBlock } from './protocol.js';
 
 const EWRAM = 0x02000000;
+// Sin plazo en la práctica (el mayor que admite setTimeout).
+const NO_LIMIT = 2 ** 31 - 1;
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 /**
@@ -15,16 +18,12 @@ const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
  * come el siguiente: por eso no hay plazo propio (emu.saveState se rinde solo, en un minuto o así).
  */
 export function createStateTaker(emu, ready) {
-  let row = Promise.resolve();
-  return () => {
-    const job = row.then(async () => {
-      await ready();
-      const { state } = await emu.saveState();
-      return new Uint8Array(await state.arrayBuffer());
-    });
-    row = job.catch(() => {});
-    return job;
-  };
+  // La fila es la misma que usa el guardado del combate (runner/save-state-queue.js).
+  return () => inTurn(emu, async () => {
+    await ready();
+    const { state } = await emu.saveState();
+    return new Uint8Array(await state.arrayBuffer());
+  }, NO_LIMIT);
 }
 
 export function createBlockReader(emu, takeState) {
@@ -34,7 +33,7 @@ export function createBlockReader(emu, takeState) {
 
   return {
     /**
-     * Los 36 bytes de una vez; null si aún no se ha encontrado o ahora no está (tras A+B+Start+Select el juego
+     * El bloque entero de una vez; null si aún no se ha encontrado o ahora no está (tras A+B+Start+Select el juego
      * borra su RAM hasta que vuelve el menú). El sitio es fijo en la ROM: no se olvida.
      */
     read() {
@@ -42,6 +41,8 @@ export function createBlockReader(emu, takeState) {
     },
     /** Posición en la EWRAM, para leer el bloque de un save state. */
     get offset() { return offset; },
+    /** Dónde empieza la EWRAM viva dentro del montón, o -1. La IWRAM va detrás. */
+    get base() { return at < 0 ? -1 : at - offset; },
     /** false mientras el bloque no exista (recién arrancado) o no se pueda decidir: se reintenta. */
     async locate() {
       at = -1;

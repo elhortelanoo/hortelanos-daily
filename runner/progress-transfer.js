@@ -5,7 +5,7 @@
 // Archivo:
 //   { format: "hortelanos-daily-progress", v: 1, exportedAt, launcher, instagram,
 //     games: { <id de juego>: { stats, history } },
-//     mundo?: { v, sellos } }
+//     mundo?: { v, sellos, medallas?, vistos? } }
 // - mundo: los sellos de «Mundo de Campeones» (shared/mundo-sellos.js). Solo va si hay alguno, y un
 //   archivo sin él no borra los que ya haya.
 // - stats: el objeto de runner/daily.js (contadores, último día, pendiente).
@@ -37,6 +37,7 @@ import { pickRicherStats } from './daily.js';
 import { normalizeInstagram } from '../shared/player-profile.js';
 import { t } from '../shared/i18n.js';
 import { mergeStamps, normalizeStamps, stampCount } from '../shared/mundo-sellos.js';
+import { mergeMedals, mergeSeen, normalizeMedals, normalizeSeen } from '../shared/mundo-medallas.js';
 
 export const PROGRESS_FORMAT = 'hortelanos-daily-progress';
 export const PROGRESS_VERSION = 1;
@@ -84,7 +85,7 @@ function hasHistory(history) {
  * Archivo de exportación. `games`: [{ id, stats, history }] con lo que hay en este PC
  * (history ya normalizado, o null si no se puede exportar). Los juegos sin nada se omiten.
  */
-export function buildProgressFile({ games, instagram = null, launcher = null, now = new Date(), stamps = null }) {
+export function buildProgressFile({ games, instagram = null, launcher = null, now = new Date(), stamps = null, medals = null, seen = null }) {
   const out = {
     format: PROGRESS_FORMAT,
     v: PROGRESS_VERSION,
@@ -98,7 +99,13 @@ export function buildProgressFile({ games, instagram = null, launcher = null, no
     const history = hasHistory(game.history) ? game.history : null;
     if (stats || history) out.games[game.id] = { stats, history };
   }
-  if (stamps && stampCount(stamps)) out.mundo = normalizeStamps(stamps);
+  // Sin sellos, medallas ni anuncios, el archivo es el de siempre.
+  const { medallas } = normalizeMedals(medals);
+  const { vistos } = normalizeSeen(seen);
+  const hasMedals = Object.keys(medallas).length > 0;
+  if ((stamps && stampCount(stamps)) || hasMedals || vistos.length) {
+    out.mundo = { ...normalizeStamps(stamps), ...(hasMedals ? { medallas } : {}), ...(vistos.length ? { vistos } : {}) };
+  }
   return out;
 }
 
@@ -377,7 +384,7 @@ export function planGameImport({ gameId, local, incoming, today }) {
  * de este launcher (`catalog`: [{ id, name }]). Los juegos del archivo que este launcher no
  * conoce se avisan y se ignoran.
  */
-export function planImport({ file, local, catalog, today, localInstagram = null, localStamps = null }) {
+export function planImport({ file, local, catalog, today, localInstagram = null, localStamps = null, localMedals = null, localSeen = null }) {
   const known = new Map(catalog.map((g) => [g.id, g]));
   const games = [];
   const warnings = [];
@@ -406,7 +413,22 @@ export function planImport({ file, local, catalog, today, localInstagram = null,
     const before = normalizeStamps(localStamps);
     const after = mergeStamps(before, file.mundo);
     const added = Object.keys(after.sellos).filter((n) => after.sellos[n].sello !== before.sellos[n]?.sello).length;
-    mundo = { before, after, added, changed: JSON.stringify(after) !== JSON.stringify(before) };
+    // Medallas y anunciados se suman igual: un archivo que no los trae no borra nada.
+    const medalsBefore = normalizeMedals(localMedals);
+    const medalsAfter = mergeMedals(medalsBefore, { v: 1, medallas: file.mundo.medallas });
+    const medals = {
+      before: medalsBefore,
+      after: medalsAfter,
+      added: Object.keys(medalsAfter.medallas).length - Object.keys(medalsBefore.medallas).length,
+    };
+    const seenBefore = normalizeSeen(localSeen);
+    const seen = { before: seenBefore, after: mergeSeen(seenBefore, { v: 1, vistos: file.mundo.vistos }) };
+    medals.changed = JSON.stringify(medals.after) !== JSON.stringify(medals.before);
+    seen.changed = JSON.stringify(seen.after) !== JSON.stringify(seen.before);
+    const stamps = JSON.stringify(after) !== JSON.stringify(before);
+    mundo = {
+      before, after, added, medals, seen, stampsChanged: stamps, changed: stamps || medals.changed || seen.changed,
+    };
   }
   return {
     ...(mundo ? { mundo } : {}),

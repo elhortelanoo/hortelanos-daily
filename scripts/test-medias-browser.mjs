@@ -324,6 +324,13 @@ const winRig = (page, game) => page.evaluate(({ party, slots }) => {
     for (const b of slots.length > 1 ? [0, 2] : [0]) {
       const at = 0x020004f4 + b * 140 + 42;
       if (live.u16(at) > 0 && live.u16(at) < 60) live.read(at, 2).set([200, 0]);
+      // Y siempre con algo que haga daño: con los suyos puede no haber golpe posible (inmunidad, sin PP) y el
+      // combate no acaba. Cuatro tipos distintos (el robot elige uno al azar) y los PP repuestos.
+      const mon = 0x020004f4 + b * 140;
+      [129, 247, 94, 53].forEach((move, i) => {
+        live.read(mon + 12 + i * 2, 2).set([move & 0xff, move >> 8]);
+        live.read(mon + 37 + i, 1).set([15]);
+      });
     }
     for (let i = 0; i < 6; i += 1) {
       const at = party + i * 100 + 0x56;

@@ -49,12 +49,14 @@ export async function loadPack(entry, language, fetchFn = globalThis.fetch) {
     return null;
   }
   if (manifest?.id !== EXTRA_ID || !manifest.rom?.path) return null;
-  // Aquí basta la ROM del idioma: este juego no tiene archivo de equipos ni sus símbolos.
+  // La ROM del idioma y sus direcciones: este juego no tiene archivo de equipos. Nunca las de otra ROM.
   const own = manifest.locales?.[language]?.rom ?? null;
-  const rom = language !== 'es' && own ? own : manifest.rom.path;
+  const translated = language !== 'es' && Boolean(own);
+  const rom = translated ? own : manifest.rom.path;
+  const symbols = (translated ? manifest.locales[language].symbols : manifest.symbols) ?? null;
   try {
     const head = await fetchFn(new URL(rom, packBase(entry)), { method: 'HEAD' });
     if (!head.ok) return null;
   } catch { /* sin red */ }
-  return { ...manifest, rom: { ...manifest.rom, path: rom } };
+  return { ...manifest, rom: { ...manifest.rom, path: rom }, symbols };
 }

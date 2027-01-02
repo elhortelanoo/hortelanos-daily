@@ -99,7 +99,7 @@
 .mundo-cover-lema { margin: 0; font-size: 13px; text-align: center; }
 .mundo-section { display: flex; flex-direction: column; gap: 8px; }
 .mundo-cover-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.mundo-cover-head h3 { margin: 0; font-size: 14px; }
+.mundo-cover-head h3 { margin: 0 auto 0 0; font-size: 14px; }
 .mundo-cover-count { flex: none; font-size: 13px; font-weight: 700; color: var(--amber); }
 .mundo-modes { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .mundo-mode { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: rgba(0, 0, 0, 0.4); border-radius: 8px; }

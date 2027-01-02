@@ -3,7 +3,9 @@
 // shared/; lo que solo existía dentro de runner/app.js (mando, volumen, pantalla completa) está copiado aquí.
 //
 // Lo propio: lee el bloque MUNDOCAMP-STATE1 (mundo/protocol.js) para guardar la partida en cada punto de
-// guardado (mundo/save-store.js) y dar los sellos (shared/mundo-sellos.js).
+// guardado (mundo/save-store.js), seguir un combate a medias (mundo/fight.js), marcar lo que no se puede
+// deshacer cargando un estado (mundo/marks.js) y dar sellos y medallas. Antes de arrancar le dice al juego los
+// sellos dorados y lo ya anunciado (mundo/conf.js).
 
 import { Nostalgist } from '../runner/vendor/nostalgist.js';
 import { createSlowMonitor } from '../runner/slow-monitor.js';
@@ -18,15 +20,24 @@ import { CAMP_LAYERS, crearCampamento } from '../runner/campamento.js';
 import { unwrapSaveState } from '../runner/archive-party.js';
 import { gunzip, gzip } from '../runner/fight-saver.js';
 import { sha256Hex } from '../runner/resume-roms.js';
+import { createInputGate } from '../runner/order-tip.js';
 import { registerServiceWorker } from '../shared/sw-register.js';
 import { applyI18n, lang, setLang, t } from '../shared/i18n.js';
 import { mountLangSwitch } from '../shared/lang-switch.js';
 import { EXTRA_ID, loadExtra, loadPack, packBase, previewOn } from '../shared/mundo-extra.js';
-import { addStamp, loadStamps, saveStamps } from '../shared/mundo-sellos.js';
-import { albumCount, albumGrid, championName } from '../shared/mundo-album.js';
-import { BLOCK_SIZE, MODE, RESULT, WHERE, createTracker, nextFight, parseBlock, stampFor, wouldLose } from './protocol.js';
+import { GOLD, loadStamps } from '../shared/mundo-sellos.js';
+import { HOTKEY_CONFIG } from './hotkeys.js';
+import { payPrize, settlePrizes } from './prizes.js';
+import { announced, loadMedals, loadSeen, mask, saveSeen } from '../shared/mundo-medallas.js';
+import { albumCount, albumGrid, championName, loadName, medalCount } from '../shared/mundo-album.js';
+import { BLOCK_SIZE, MODE, RESULT, WHERE, createTracker, nextFight, parseBlock, wouldLose } from './protocol.js';
 import { createBlockReader, createStateTaker } from './live.js';
 import { createSaveLock, createSaveStore, savedProblem } from './save-store.js';
+import { injectConf } from './conf.js';
+import { createKeeper, createLedger, resumePlan } from './marks.js';
+import {
+  FIGHT_KEY, RESET_KEYS, createFightStore, createMundoLive, createMundoSaver, inspectFight, loadSymbols,
+} from './fight.js';
 
 const EWRAM = 0x02000000;
 const SAVE_TRIES = 3;
@@ -93,8 +104,10 @@ for (const query of [portraitQuery, landscapeQuery]) {
 
 function paintAlbum() {
   const stamps = loadStamps();
+  const medals = loadMedals();
   $('sellos-count').textContent = albumCount(stamps);
-  $('sellos-grid').replaceChildren(albumGrid(document, stamps));
+  $('medallas-count').textContent = medalCount(medals, stamps);
+  $('sellos-grid').replaceChildren(albumGrid(document, stamps, medals));
 }
 
 // --- Sonido: el mismo arreglo que runner/app.js, con un volumen maestro sobre lo que cree el emulador. -------
@@ -271,6 +284,10 @@ let session = null; // la partida en marcha
 let starting = false;
 const store = createSaveStore();
 const lock = createSaveLock();
+const ledger = createLedger({ store });
+const fights = createFightStore();
+let symbols = null; // las direcciones del pack; null si no las trae o aún no se han podido leer
+let gate = null; // corta teclado y mando mientras se repite un combate
 function canSave() {
   try {
     return Boolean(globalThis.indexedDB && globalThis.navigator?.locks && typeof CompressionStream === 'function' && globalThis.crypto?.subtle);
@@ -358,12 +375,14 @@ function whenRunning(current) {
 // --- Guardar -------------------------------------------------------------------------------------------------
 /** Guarda el estado de ahora como la partida. Lanza si no se ha podido. */
 async function writeSave(current) {
+  // Cuántos combates quedan detrás de este punto: los de cuando se llegó a él.
+  const { covers } = current;
   const bytes = await current.takeState();
   // Los datos salen del propio estado, no de la lectura de antes: es lo que volverá al cargarlo.
   const block = parseBlock(unwrapSaveState(bytes).read(EWRAM + current.reader.offset, BLOCK_SIZE));
   if (!block || !block.game || block.result || block.mode === MODE.BATTLE || block.where === WHERE.BATTLE) return;
   const packed = await gzip(bytes);
-  if (session !== current || current.ended === block.game) return;
+  if (session !== current || current.ended === block.game || current.keeper.run?.game !== block.game) return;
   const record = {
     v: 1,
     contentVersion: manifest.contentVersion,
@@ -378,9 +397,13 @@ async function writeSave(current) {
     continued: block.continued,
     savedAt: new Date().toISOString(),
     state: packed,
+    ...current.keeper.record(covers),
   };
   if (!(await store.put(record))) throw new Error('almacén'); // i18n-ok: interno
   current.saved = record;
+  // Ahora sí está escrito: los combates de antes ya no están a medias.
+  current.keeper.saved(covers);
+  if (current.saverFight <= covers) dropFight(current);
   if (current.failed) $('save-note').hidden = true;
   current.failed = false;
   toast('mundo.guardada');
@@ -415,40 +438,160 @@ async function saveNow(current) {
   }
 }
 
-function giveStamp(block) {
-  const stamp = stampFor(block);
-  if (!stamp) return;
-  const today = new Date();
+function today() {
+  const now = new Date();
   const pad = (n) => String(n).padStart(2, '0');
-  const date = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
-  saveStamps(addStamp(loadStamps(), stamp.champion, stamp.sello, date));
-  paintAlbum();
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+/** Acaba la partida: el premio queda apuntado junto a «acabada» antes de borrar nada de lo guardado. */
+function endRun(current, block) {
+  const { stamp, medal } = current.keeper.rewards(block);
+  const prize = stamp || medal !== null
+    ? { champion: stamp?.champion, sello: stamp?.sello, medal, date: today() }
+    : null;
+  const finished = block.mode !== MODE.BATTLE && current.keeper.finish(block, prize);
+  const given = !prize || payPrize(prize);
+  if (prize && given) {
+    if (finished) current.keeper.paid();
+    paintAlbum();
+  }
+  if (block.mode === MODE.BATTLE) return;
+  void closeRun(current, block, finished, given);
+}
+
+async function closeRun(current, block, finished, given) {
+  // Hasta que «acabada» no está escrita no se borra nada: cerrando ahora, se repite el último combate.
+  const written = finished ? await finished.written : false;
+  if (!given) {
+    if (session === current) saveNote(written ? 'mundo.premioPendiente' : 'mundo.premioPerdido');
+    if (!written) return; // lo guardado se queda: es lo único con lo que volver a ganarlo
+  }
+  if (finished && session === current) dropFight(current);
+  // Solo se borra lo guardado de ESTA partida: un Combate suelto no se lleva por delante un Arcade a medias.
+  if (current.saved?.game === block.game) {
+    current.saved = null;
+    await store.remove();
+  }
+}
+
+// --- El combate a medias -------------------------------------------------------------------------------------
+/** Para el guardado del combate sin borrar lo escrito. */
+function dropSaver(current) {
+  current.saver?.stop();
+  current.saver = null;
+  current.saverFight = 0;
+}
+
+/** Ese combate ya no se puede seguir: se borra. A mitad de una repetición, el guardado se para al acabarla. */
+function dropFight(current) {
+  if (!current.canSave) return;
+  void fights.remove(FIGHT_KEY);
+  if (current.replaying) current.dropDue = true;
+  else dropSaver(current);
+}
+
+function makeSaver(current, fight, { mode, champion } = current.block) {
+  dropSaver(current); // uno por combate
+  current.saverFight = fight;
+  const { run } = current.keeper;
+  current.saver = createMundoSaver({
+    emu: current.emu,
+    live: current.live,
+    symbols: current.symbols,
+    fights,
+    block: () => current.reader.read(),
+    run,
+    fight,
+    data: {
+      lang: lang(), romSha: current.romSha, mode, champion,
+    },
+  });
+}
+
+/** La RAM viva, si el pack trae las direcciones de esta ROM y cuadran con lo que se ve. */
+function watchMemory(current) {
+  if (!current.symbols || current.live) return;
+  const live = createMundoLive(current.reader, current.emu, current.symbols);
+  if (live.matches()) current.live = live;
+  else console.warn('partida: las direcciones del pack no cuadran con la ROM'); // i18n-ok: consola
+}
+
+function finishReplay(current) {
+  current.replaying = false;
+  gate?.open();
+  $('toast').hidden = true;
+  $('speed').disabled = false;
+  applySpeed(speedChoice === 'x2');
+  if (current.dropDue) dropSaver(current);
+  current.dropDue = false;
+  if (current.saveDue) {
+    current.saveDue = false;
+    void saveNow(current);
+  }
+}
+
+/** Cierra el juego y vuelve a la portada. Fuera del fotograma: el emulador no se cierra desde su propio bucle. */
+function backToTitle(current, note = null) {
+  setTimeout(() => {
+    if (session !== current) return;
+    stopGame();
+    void showTitle(note);
+  }, 0);
+}
+
+/**
+ * Reinicio del juego, o (`rewound`) el fotograma ha ido hacia atrás. No entra en el diario, así que lo guardado del combate se queda como estaba; si hay
+ * algo a medias (o la ROM lleva una partida marcada, que el contador nuevo podría repetir) se vuelve a la portada.
+ */
+function onReset(current, rewound = false) {
+  const back = current.canSave && (Boolean(current.keeper.pending) || current.lostGame > 0);
+  dropSaver(current);
+  current.keeper.reset({ rewound, block: rewound ? current.reader.read() : null });
+  current.saved = null;
+  current.ended = null;
+  if (back) backToTitle(current);
+}
+
+function onMark(current, event) {
+  if (event.type === 'announced') saveSeen(announced(loadSeen(), event.champion));
+  else if (event.type === 'fight') { if (current.canSave && current.live) makeSaver(current, event.n); }
+  else if (event.type === 'lost') dropFight(current); // el estado de antes serviría para repetirlo
 }
 
 function onEvent(current, event) {
   if (event.type === 'reset') {
-    current.saved = null;
-    current.ended = null;
+    onReset(current, true);
   } else if (event.type === 'save') {
-    void saveNow(current);
+    current.covers = current.keeper.mark.fight;
+    if (current.replaying) current.saveDue = true;
+    else void saveNow(current);
   } else if (event.type === 'end') {
-    const { block } = event;
-    current.ended = block.game;
-    giveStamp(block);
-    // Solo se borra lo guardado de ESTA partida: un Combate suelto no se lleva por delante un Arcade a medias.
-    if (current.saved?.game === block.game) {
-      current.saved = null;
-      void store.remove();
-    }
+    current.ended = event.block.game;
+    endRun(current, event.block);
   }
 }
 
 /** Entre fotograma y fotograma: se lee el bloque y se apunta lo que haya cambiado. */
 function frameDone(current) {
   if (current.loading) return;
+  const { live } = current;
+  if (live) {
+    const frame = live.frame();
+    const back = !current.replaying && frame < current.lastFrame;
+    const combo = !current.replaying && (live.keys() & RESET_KEYS) === RESET_KEYS;
+    current.lastFrame = frame;
+    if (back || combo) { onReset(current, back); return; }
+  }
   const block = current.reader.read();
   if (!block) return;
   current.block = block;
+  const events = current.keeper.frame(block, {
+    chosen: Boolean(live) && live.mainFunc() === current.symbols.addresses.chosen,
+    outcome: live ? live.outcome() : null,
+    blind: !live,
+  });
+  for (const event of events) onMark(current, event);
   for (const event of current.tracker.step(block)) onEvent(current, event);
 }
 
@@ -486,12 +629,16 @@ async function findBlock(current, { tries = Infinity, onSlow } = {}) {
 // --- Jugar ---------------------------------------------------------------------------------------------------
 function stopGame() {
   const current = session;
+  if (current) dropSaver(current);
+  gate?.reset();
   session = null;
   stopSlowWatch();
   clearInterval(speedTimer);
   speedControl.detach();
   if (current) {
     try { current.emu.exit(); } catch (err) { console.warn('Emulator exit failed', err); }
+    screen.querySelector('canvas')?.remove();
+    $('speed').disabled = false;
   }
   lock.release();
   muted = false;
@@ -526,11 +673,19 @@ async function start(resume = null, { again = false } = {}) {
     $('loading-detail').textContent = '';
     const files = await romFiles();
     const romSha = globalThis.crypto?.subtle ? await sha256Hex(files.rom) : null;
+    // Sin sus direcciones no hay combate a medias ni derrotas: si el pack las declara, no se empieza sin ellas.
+    if (typeof manifest.symbols === 'string' && romSha && symbols?.romSha !== romSha) {
+      symbols = await loadSymbols(manifest, base, undefined, { tries: 3, romSha });
+      if (!symbols) throw new Error(t('mundo.faltaPack'));
+    }
+    const ours = symbols?.romSha === romSha ? symbols : null;
 
     // Solo guarda una pestaña. Quien no tiene el candado juega sin guardar ni tocar lo guardado.
     const mine = canSave() && await lock.claim();
     let saved = null;
     let record = null;
+    let plan = null;
+    let fight = null;
     if (mine) {
       // La portada puede llevar horas abierta, o la otra pestaña haber guardado: se mira con el candado puesto.
       saved = await store.get();
@@ -551,6 +706,18 @@ async function start(resume = null, { again = false } = {}) {
           await discard(record, romSha);
           return;
         }
+        ({ plan, fight } = await decide(record));
+        if (plan.kind === 'gone') { // acabó y no dio tiempo a borrarla
+          await forget();
+          lock.release();
+          await showTitle();
+          return;
+        }
+        if (plan.kind === 'retry') {
+          lock.release();
+          await showTitle('mundo.noRecuperada');
+          return;
+        }
       } else if (!again && !problem) {
         // Hay una partida que esta portada no ofrecía: se ofrece antes de pisarla.
         lock.release();
@@ -567,6 +734,20 @@ async function start(resume = null, { again = false } = {}) {
     $('loading-detail').textContent = '';
     $('meter').style.width = '100%';
 
+    // La marca se escribe antes de arrancar; lo que el juego tiene que saber, en una copia de la ROM.
+    const keeper = createKeeper({ ledger, persist: mine });
+    if (record) {
+      await keeper.resume(record, plan);
+      if (plan.kind === 'map') await fights.remove(FIGHT_KEY);
+    }
+    const lostGame = record && plan.lost ? record.game : 0;
+    const stamps = loadStamps().sellos;
+    const rom = injectConf(files.rom, {
+      gold: mask(Object.keys(stamps).filter((n) => stamps[n].sello === GOLD)),
+      seen: mask(loadSeen().vistos),
+      lostGame,
+    }) ?? files.rom;
+
     const canvas = document.createElement('canvas');
     canvas.className = 'game-canvas';
     screen.prepend(canvas);
@@ -575,7 +756,7 @@ async function start(resume = null, { again = false } = {}) {
       core: 'mgba',
       element: canvas,
       size: { width: 720, height: 480 },
-      rom: { fileName: `${EXTRA_ID}.gba`, fileContent: new Blob([files.rom]) },
+      rom: { fileName: `${EXTRA_ID}.gba`, fileContent: new Blob([rom]) },
       resolveCoreJs: () => files.coreJs,
       resolveCoreWasm: () => files.coreWasm,
       retroarchConfig: {
@@ -597,6 +778,7 @@ async function start(resume = null, { again = false } = {}) {
         notification_show_config_override_load: false,
         video_font_enable: false,
         ...SPEED_CONFIG,
+        ...HOTKEY_CONFIG,
       },
     });
 
@@ -612,6 +794,17 @@ async function start(resume = null, { again = false } = {}) {
       again: false,
       failed: false,
       loading: true,
+      symbols: ours,
+      keeper,
+      lostGame,
+      live: null,
+      lastFrame: -1,
+      saver: null,
+      saverFight: 0,
+      covers: 0,
+      replaying: false,
+      saveDue: false,
+      dropDue: false,
     };
     current.takeState = createStateTaker(emu, () => whenRunning(current));
     current.reader = createBlockReader(emu, current.takeState);
@@ -624,7 +817,7 @@ async function start(resume = null, { again = false } = {}) {
       $('loading-text').textContent = t('mundo.siguiendo');
       setState('playing');
       app.dataset.cover = 'on';
-      const outcome = await restore(current, record);
+      const outcome = plan.kind === 'fight' ? await restoreFight(current, record, fight) : await restore(current, record);
       if (session !== current) return;
       if (outcome !== 'ok') {
         stopGame();
@@ -637,7 +830,8 @@ async function start(resume = null, { again = false } = {}) {
       muted = false;
       applyVolume();
       uncover();
-      attach(current);
+      if (plan.kind !== 'fight') attach(current); // siguiendo un combate ya está puesto
+      if (plan.unresumable) saveNote(record.mode === MODE.LEAGUE ? 'mundo.noRetomableLiga' : 'mundo.noRetomableArcade');
     } else {
       current.loading = false;
       setState('playing');
@@ -649,11 +843,19 @@ async function start(resume = null, { again = false } = {}) {
       void findBlock(current, { onSlow }).then((found) => {
         if (!found || session !== current) return;
         if (slow) $('save-note').hidden = true;
+        watchMemory(current);
         frameDone(current);
         attach(current);
       });
     }
-    applySpeed(speedChoice === 'x2');
+    applySpeed(current.replaying || speedChoice === 'x2');
+    if (current.replaying) {
+      // Mientras se repite, a x2, sin mando y diciendo qué pasa.
+      $('speed').disabled = true;
+      clearTimeout(toastTimer);
+      $('toast').textContent = t('mundo.retomando');
+      $('toast').hidden = false;
+    }
     applyVolume();
     showVolume();
     startSlowWatch();
@@ -705,6 +907,9 @@ async function restore(current, record) {
         current.tracker.sync(block);
         current.block = block;
         current.saved = record;
+        watchMemory(current);
+        current.keeper.loaded(block);
+        current.lastFrame = -1;
         current.loading = false;
         return 'ok';
       }
@@ -716,10 +921,70 @@ async function restore(current, record) {
   return 'failed';
 }
 
+/**
+ * Carga el estado del combate a medias y repite su diario. 'ok' en cuanto está cargado (la repetición sigue),
+ * o 'failed': no se ha podido ahora y se conserva todo.
+ */
+async function restoreFight(current, record, fight) {
+  try {
+    if (!(await findBlock(current, { tries: LOAD_TRIES }))) return 'failed';
+    watchMemory(current);
+    if (!current.live) return 'failed';
+    await whenRunning(current);
+    attach(current); // antes que el guardado: lo de la partida se apunta primero en cada fotograma
+    gate ??= createInputGate({ onKey: (event) => event.preventDefault(), onPadConfirm: () => {} });
+    gate.close();
+    current.replaying = true;
+    setDirection(null);
+    makeSaver(current, fight.fight, record);
+    return await new Promise((resolve, reject) => {
+      let loaded = false;
+      const failed = () => {
+        if (loaded) backToTitle(current, 'mundo.noRecuperada');
+        else resolve('failed');
+      };
+      current.saver.resume(fight.found, {
+        onLoaded: () => {
+          loaded = true;
+          const block = current.reader.read();
+          // Los puntos de guardado, desde el último escrito: si el mapa salió y no dio tiempo, se guarda ahora.
+          current.tracker.sync({ ...block, saves: record.saves, result: RESULT.NONE });
+          current.block = block;
+          current.saved = record;
+          current.covers = record.mark.cleared;
+          current.keeper.loaded(block);
+          current.lastFrame = -1;
+          current.loading = false;
+          resolve('ok');
+        },
+        onDone: () => finishReplay(current),
+        onFail: failed,
+        onLost: failed,
+      }).catch(reject);
+    });
+  } catch (err) {
+    console.warn('partida: no se pudo seguir el combate', err);
+    return 'failed';
+  }
+}
+
+/** Lo guardado de esa partida (marca y combate) y qué se hace con ella. */
+async function decide(record) {
+  const mark = record.run ? await ledger.read(record.run) : null;
+  const fight = record.run ? await inspectFight(fights, record, symbols) : { status: 'none' };
+  return { plan: resumePlan(record, mark, fight), fight };
+}
+
+/** Borra la partida guardada y su combate a medias. Las marcas se quedan. */
+async function forget() {
+  await store.remove();
+  await fights.remove(FIGHT_KEY);
+}
+
 /** Lo guardado no vale: se borra y se dice con una frase. */
 async function discard(record, romSha, key = null) {
   const problem = savedProblem(record, { romSha, lang: lang() });
-  await store.remove();
+  await forget();
   stopGame();
   await showTitle(key ?? (problem === 'rom' ? 'mundo.descartadaRom' : 'mundo.descartada'));
 }
@@ -742,32 +1007,58 @@ function runText(record) {
   const kind = t(record.mode === MODE.LEAGUE ? 'mundo.modoLiga' : 'mundo.modoArcade');
   const who = championName(record.champion);
   const next = nextFight(record);
-  return next.final ? t('mundo.partidaFinal', { kind, who }) : t('mundo.partida', { kind, who, n: next.n, total: next.total });
+  // Sin su nombre (sin red la primera vez), el texto va sin él.
+  const values = { kind, who, n: next.n, total: next.total };
+  if (next.final) return who ? t('mundo.partidaFinal', values) : t('mundo.partidaFinalSinNombre', values);
+  return who ? t('mundo.partida', values) : t('mundo.partidaSinNombre', values);
 }
 
-async function refreshTitle() {
-  offered = null;
+// De una en una, y lo que había se queda hasta tener lo nuevo: «Seguir» nunca se queda sin su partida.
+let titleQueue = Promise.resolve();
+function refreshTitle() {
+  titleQueue = titleQueue.catch(() => {}).then(drawTitle);
+  return titleQueue;
+}
+
+async function drawTitle() {
+  let next = null;
   let note = '';
+  const { owed } = await settlePrizes(ledger);
   const busy = await lock.busy();
   seenBusy = busy;
   const record = canSave() ? await store.get() : null;
+  if (record) await loadName(record.champion); // el texto de «Seguir» lo nombra
   if (!canSave()) note = t('mundo.sinGuardado');
   else if (busy) note = t('mundo.otraPestana');
   else if (record) {
     const problem = savedProblem(record, { romSha: record.romSha, lang: lang() });
     // La ROM se comprueba al pulsar «Seguir», salvo que el pack ya diga que es otra versión.
     if (problem === 'format') {
-      await store.remove();
+      await forget();
       note = t('mundo.descartada');
     } else if (record.contentVersion && record.contentVersion !== manifest.contentVersion) {
-      await store.remove();
+      await forget();
       note = t('mundo.descartadaRom');
     } else if (problem === 'lang') askLang(record, lang());
-    else offered = record;
+    else next = record;
   }
+  let back = '';
+  if (next) {
+    symbols ??= await loadSymbols(manifest, base);
+    const { plan } = await decide(next);
+    if (plan.kind === 'gone') {
+      // Acabada: no se enseña, se borre ahora o no.
+      next = null;
+      if (await lock.claim()) { await forget(); lock.release(); }
+    } else if (plan.kind !== 'retry') {
+      back = t(plan.kind === 'fight' ? 'mundo.vuelveCombate' : next.mode === MODE.LEAGUE ? 'mundo.vuelveSala' : 'mundo.vuelveMapa');
+    }
+  }
+  if (owed) note = t('mundo.premioPendiente');
+  offered = next;
   $('resume').hidden = !offered;
   $('play').hidden = Boolean(offered);
-  if (offered) $('resume-text').textContent = t('mundo.seguir', { run: runText(offered) });
+  if (offered) $('resume-text').textContent = [t('mundo.seguir', { run: runText(offered) }), back].filter(Boolean).join('. ');
   $('title-note').textContent = note || (heldNote ? t(heldNote) : '');
   paintAlbum();
 }
@@ -791,8 +1082,10 @@ function askLang(record, to) {
 async function changeLang(code) {
   // Con el candado en otra pestaña la partida es suya: aquí no se borra nada, así que no hay nada que preguntar.
   const record = canSave() && !(await lock.busy()) ? await store.get() : null;
-  if (record && record.lang === lang()) askLang(record, code);
-  else setLang(code);
+  if (record && record.lang === lang()) {
+    await loadName(record.champion);
+    askLang(record, code);
+  } else setLang(code);
 }
 
 // Escape y «conservar» son lo mismo: no se borra, y se queda (o se vuelve) al idioma de la partida.
@@ -805,7 +1098,7 @@ $('lang-keep').addEventListener('click', keepLang);
 $('lang-drop').addEventListener('click', async () => {
   // Otra pestaña puede haberla retomado mientras se preguntaba: entonces no se toca.
   if (await lock.claim()) {
-    await store.remove();
+    await forget();
     lock.release();
   }
   $('lang-dialog').close();
@@ -824,7 +1117,9 @@ async function showDownloadNote() {
 }
 
 // --- Salir ---------------------------------------------------------------------------------------------------
-const losing = () => app.dataset.state === 'playing' && Boolean(session) && wouldLose(session.block, session.saved);
+// Con el combate guardado no se pierde nada al salir.
+const losing = () => app.dataset.state === 'playing' && Boolean(session) && !session.saver?.stored
+  && wouldLose(session.block, session.saved);
 
 let leaving = false;
 const exitGuard = createExitGuard({
@@ -891,7 +1186,7 @@ for (const button of document.querySelectorAll('[data-button]')) {
   };
   button.addEventListener('pointerdown', (event) => {
     event.preventDefault();
-    if (session?.loading) return;
+    if (session?.loading || session?.replaying) return;
     button.setPointerCapture(event.pointerId);
     button.classList.add('is-down');
     session?.emu.pressDown(button.dataset.button);
@@ -922,18 +1217,18 @@ function directionAt(event) {
 }
 dpad.addEventListener('pointerdown', (event) => {
   event.preventDefault();
-  if (session?.loading) return;
+  if (session?.loading || session?.replaying) return;
   dpad.setPointerCapture(event.pointerId);
   setDirection(directionAt(event));
 });
 dpad.addEventListener('pointermove', (event) => {
-  if (dpad.hasPointerCapture(event.pointerId) && !session?.loading) setDirection(directionAt(event));
+  if (dpad.hasPointerCapture(event.pointerId) && !session?.loading && !session?.replaying) setDirection(directionAt(event));
 });
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) dpad.addEventListener(type, () => setDirection(null));
 
 // --- Arranque ------------------------------------------------------------------------------------------------
 onClick($('play'), () => { if (touchQuery.matches) enterFullscreen(); void start(); });
-onClick($('resume-go'), () => { if (touchQuery.matches) enterFullscreen(); void start(offered); });
+onClick($('resume-go'), () => { if (!offered) return; if (touchQuery.matches) enterFullscreen(); void start(offered); });
 // «Empezar de nuevo» no borra nada todavía: lo guardado se sustituye en el primer punto de guardado nuevo.
 onClick($('resume-new'), () => { if (touchQuery.matches) enterFullscreen(); void start(null, { again: true }); });
 onClick($('retry'), () => { void start(lastStart.resume, { again: lastStart.again }); });

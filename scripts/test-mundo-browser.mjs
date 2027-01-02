@@ -436,7 +436,9 @@ for (const [mode, label] of [[2, 'Arcade'], [1, 'Liga']]) {
     await second.page.close();
     await page.reload({ waitUntil: 'load' });
     await page.waitForSelector('#resume:not([hidden])');
-    assert.equal(await page.$eval('#resume-text', (n) => n.textContent), text, 'la otra pestaña no ha pisado la partida');
+    // La misma partida; si al seguir se ha llegado a entrar en un combate, ahora se ofrece a mitad de él.
+    const offered = await page.$eval('#resume-text', (n) => n.textContent);
+    assert.equal(offered.split('. ')[0], text.split('. ')[0], 'la otra pestaña no ha pisado la partida');
     await shot(page, `portada-seguir-${mode}`);
     // Empezar de nuevo: el menú del juego, y la partida vieja sigue hasta el siguiente guardado.
     await page.click('#resume-new');
@@ -613,8 +615,8 @@ const stored = (page) => page.evaluate(() => new Promise((resolve) => {
   open.onsuccess = () => {
     const db = open.result;
     if (!db.objectStoreNames.length) return resolve(null);
-    const all = db.transaction(db.objectStoreNames[0]).objectStore(db.objectStoreNames[0]).getAll();
-    all.onsuccess = () => { const r = all.result[0]; resolve(r ? { game: r.game, wins: r.wins, saves: r.saves, mode: r.mode } : null); db.close(); };
+    const got = db.transaction(db.objectStoreNames[0]).objectStore(db.objectStoreNames[0]).get('actual');
+    got.onsuccess = () => { const r = got.result; resolve(r ? { game: r.game, wins: r.wins, saves: r.saves, mode: r.mode } : null); db.close(); };
   };
 }));
 const note = (page, id) => page.$eval(id, (n) => (n.hidden ? '' : n.textContent));

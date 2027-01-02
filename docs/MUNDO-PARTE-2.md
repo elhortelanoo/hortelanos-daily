@@ -4,7 +4,7 @@ Rama `mundo-parte-2` (juego) y `mundo-parte-2-web` (web). Nada publicado ni fusi
 
 | Parte | Estado |
 |---|---|
-| A. Puente y medallas | web hecha y probada con el pack 0.2.0 de prueba (`docs/MUNDO-DE-CAMPEONES-WEB.md`) |
+| A. Puente y medallas | web hecha y probada con el pack 0.2.0 (`docs/MUNDO-DE-CAMPEONES-WEB.md`), con `web` traída hasta #76 |
 | B, C, D, E | sin empezar |
 
 ## Contrato de la parte A entre juego y web
@@ -47,3 +47,33 @@ Bytes 0–24 y 28–35 como en la versión 1. Byte 25: derrota. 26: último anun
 - La marca se escribe de forma síncrona en localStorage y también en IndexedDB, y se arrastra en todos los guardados siguientes. Vale la más grave de las dos.
 - `lost`: byte 25 a 1, o combate ya jugado (elegida la primera acción) que no se puede retomar. Da sello plateado, o ninguna medalla.
 - `reopened`: se cerró después de empezar un combate y antes del siguiente punto de guardado. Puede dar sello, nunca récord.
+
+## Parte A, lado web: cómo se comprueba
+
+    npm run test:mundo
+    MUNDO_ELF=<rom.elf del mismo pack> npm run test:mundo-medias-browser
+    npm run pasada:completa -- --commit <sha> --pack <zip> --elf <rom.elf> --out <carpeta>
+
+La pasada completa corre cada caso en su proceso, sobre un commit fijo, espera a que nadie más esté compilando o probando en el equipo, sigue tras un fallo y, relanzada con la misma carpeta, continúa donde iba.
+
+Las pruebas escriben en la memoria del juego para acortar combates. Lo que se escribe antes de cerrar queda en el estado guardado y la repetición lo reproduce; después de retomar no se toca nada. El ELF tiene que ser el de la ROM del pack: la prueba lo comprueba y falla si no cuadra.
+
+### Última pasada (2 de enero de 2027)
+
+Pack con SHA-256 `5a5626083d9fea87c67a16a2f362559c85ec6b262098fad90da1afe0f5a8d108`.
+
+- Sobre `e468161`, los 83 casos: 80 pasan y 3 fallan (`a-silver`, `a-substitute-kill`, `dailygold:en`). En los tres la prueba se atascaba antes de llegar a lo que comprueba.
+- Desde `e468161` solo cambian guiones de prueba y lo traído de `web` (comprobado con `git diff`), así que esos 80 se dan por buenos salvo lo repetido abajo.
+- Sobre `a2d647f` (con `web` en #76): `test:web`, `test:mundo-browser`, copia del progreso, las pruebas de «Tu progreso», service worker, arranque, `a-gold`, `a-silver` y `l-medal` pasan.
+- Sobre `9bfd5f5`: los cuatro casos del sustituto, `a-substitute-kill` dos veces más y un caso de cada daily (Gold en los dos idiomas) pasan.
+
+## Avisos para el lado del juego
+
+- La ROM de prueba no está compilada como versión final: un aserto del motor le enseña al jugador la pantalla azul.
+- Poner a 0 PS el Pokémon al que el rival ya ha elegido cambiar hace saltar uno (`IsValidSwitchIn`). Solo se ha visto escribiendo en la memoria desde las pruebas.
+
+## Sin probar
+
+- iPhone y Android reales, y mando físico.
+- Los desbloqueos anunciados (byte 26): no se han visto llegar desde el juego.
+- Los nombres de los campeones 16 a 20 faltan en la web (parte D).

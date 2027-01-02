@@ -76,7 +76,7 @@ const all = [
   { id: 'web', cwd: clean, cmd: 'npm', argv: ['run', 'test:web'], shell: true },
   ...[['mundo-browser', 'test-mundo-browser'], ['mundo-copia', 'test-mundo-copia-browser'], ['progreso', 'test-progreso-browser'],
     ['progress-views', 'test-progress-views'], ['hof', 'test-hof-loading-browser'], ['dex-todos', 'test-dex-todos-browser'],
-    ['sw', 'test-sw-browser']].map(([id, script]) => ({ id, cwd: packed, argv: [`scripts/${script}.mjs`] })),
+    ['sw', 'test-sw-browser'], ['arranque', 'test-arranque-browser']].map(([id, script]) => ({ id, cwd: packed, argv: [`scripts/${script}.mjs`] })),
   ...keys('test-mundo-medias-browser.mjs').map((name) => ({
     id: `mundo-medias:${name}`, cwd: packed, argv: ['scripts/test-mundo-medias-browser.mjs', name], ok: `  ok  ${name} (`,
   })),
@@ -124,6 +124,7 @@ function run(c, slot) {
       HOF_TEST_PORT: String(8834 + port + slot),
       DEX_TEST_PORT: String(8837 + port + slot),
       SW_TEST_PORT: String(8841 + port + slot),
+      ARRANQUE_TEST_PORT: String(8847 + port + slot),
       MUNDO_COPIA_PORT: String(8844 + port + slot),
       MUNDO_SHOTS: join(out, 'shots', stem(c)),
       MEDIAS_SHOTS: join(out, 'shots', stem(c)),

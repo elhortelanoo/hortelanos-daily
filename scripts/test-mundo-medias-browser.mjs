@@ -989,8 +989,9 @@ const sureFall = () => {
     ...[0, 1, 2, 3].map((m) => [ours + 12 + m * 2, SPLASH]),
     ...[0, 1, 2, 3].map((m) => [rival + 12 + m * 2, SWIFT]),
     [elf.chosenMove + 2, SWIFT], // gChosenMoveByBattler[1]
-    [ours + 37, 0x0f0f], [ours + 39, 0x0f0f], [rival + 37, 0x0f0f], [rival + 39, 0x0f0f],
     [ours + 32, 0], [ours + 34, NORMAL | (NORMAL << 8)], [ours + 36, NORMAL], [ours + 48, 0],
+    // Los PP, después de los tipos: cada escritura son dos bytes y la de +36 pisa el primero.
+    [ours + 37, 0x0f0f], [ours + 39, 0x0f0f], [rival + 37, 0x0f0f], [rival + 39, 0x0f0f],
     [ours + 42, 1],
   ];
 };
@@ -1011,6 +1012,8 @@ async function untilSubstitute(page) {
     if (now.menu) {
       await wait(300);
       await poke(page, sureFall());
+      // Atrás hasta «Luchar»: la lista de ataques se lee al abrirla.
+      for (const name of ['z', 'z', 'ArrowUp', 'ArrowLeft']) await key(page, name, 250);
       await KEYS.a(page, 500);
       await KEYS.a(page, 500);
     } else await KEYS.b(page, 300);

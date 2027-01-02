@@ -46,6 +46,7 @@
     "test:sw-browser": "node scripts/test-sw-browser.mjs",
     "test:sw-publish-browser": "node scripts/test-sw-publish-browser.mjs",
     "test:hof-browser": "node scripts/test-hof-loading-browser.mjs",
+    "test:arranque-browser": "node scripts/test-arranque-browser.mjs",
     "test:dex-todos": "node scripts/test-dex-todos.mjs",
     "test:progress-views": "node scripts/test-progress-views.mjs",
     "test:progreso-browser": "node scripts/test-progreso-browser.mjs",

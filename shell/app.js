@@ -98,6 +98,7 @@ const helpFab = document.getElementById('help-fab');
 const helpModal = document.getElementById('help-modal');
 const helpModalClose = document.getElementById('help-modal-close');
 const bootHint = document.querySelector('.boot-hint');
+const bootRetry = document.getElementById('boot-retry');
 const displayMeta = document.getElementById('display-meta');
 const displayRepo = document.getElementById('display-repo');
 const igStatus = document.getElementById('ig-status');
@@ -161,6 +162,8 @@ function setGames(list) {
 }
 let catalogReady = false;
 let catalogJob = null; // la lectura del catálogo en marcha, o la última
+let catalogBusy = false; // hay una lectura sin terminar
+let catalogFailed = false; // la última falló: el arranque enseña el aviso con «Reintentar»
 let selected = 0;
 let booting = true;
 let bootTimer = null;
@@ -404,7 +407,7 @@ function showMenu() {
 
 function requestSkip() {
   if (!catalogReady || !games.length) {
-    setBootHint(t('shell.cargandoCartuchos'));
+    if (!catalogFailed) setBootHint(t('shell.cargandoCartuchos'));
     return;
   }
   skipRequested = true;
@@ -1425,6 +1428,7 @@ function isTypingTarget(el) {
 
 function onKey(event) {
   if (booting && (event.key === 'Enter' || event.key === ' ')) {
+    if (catalogFailed) return; // «Reintentar» se pulsa como cualquier botón
     event.preventDefault();
     requestSkip();
     return;
@@ -1640,13 +1644,21 @@ initProgressPanel({
   onChange: () => void dailyCard.refreshProgress(games),
 });
 
-/** Lee el catálogo y, al llegar, sigue con el arranque y el menú. */
+/** Lee el catálogo y, al llegar, sigue con el arranque y el menú. Nunca hay dos lecturas a la vez. */
 function startCatalog() {
+  if (catalogBusy || catalogReady) return;
+  catalogBusy = true;
+  if (catalogFailed) {
+    setBootHint(t('shell.cargando'));
+    bootRetry.disabled = true;
+  }
   catalogJob = loadCatalogFromFetch().then((catalog) => {
     setGames(catalog.games);
     catalogReady = true;
+    catalogFailed = false;
+    bootRetry.hidden = true;
     restoreSelectedIndex();
-  });
+  }).finally(() => { catalogBusy = false; });
   catalogJob.then(async () => {
     whenDesktopReady(800)
       .then(() => enrichFromDesktop({ games }))
@@ -1671,12 +1683,17 @@ function startCatalog() {
     setBootHint(touchQuery.matches ? t('shell.tocaSaltar') : t('shell.pulsaSaltar'));
     return runBoot();
   }).catch((err) => {
-    const text = errorText(err);
-    bootLog.textContent += `FATAL: ${text}\n`;
-    setBootHint(text);
+    console.error('Catálogo', err);
     catalogReady = false;
+    catalogFailed = true;
+    bootLog.textContent = '';
+    setBootHint(t('shell.dailiesSinCargar'));
+    bootRetry.hidden = false;
+    bootRetry.disabled = false;
+    if (!document.activeElement || document.activeElement === document.body) bootRetry.focus({ preventScroll: true });
   });
 }
+bootRetry.addEventListener('click', startCatalog);
 
 /**
  * Los dailies en cuanto el catálogo esté leído ([] solo si de verdad no tiene ninguno). Si no se ha podido leer,

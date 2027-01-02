@@ -63,6 +63,8 @@ export default {
   actualizaLanzador: "Update Hortelano's Daily to get this version",
   zipSinManifest: 'the zip has no game.manifest.json at the root of the pack',
   descargaFallida: 'download failed, HTTP {status} from {url}',
+  dailiesSinCargar: "Couldn't load the dailies. Check your connection and try again.",
+  reintentar: 'Try again',
   catalogoHttp: "Couldn't read the catalogue (HTTP {status}).",
   catalogoVacio: 'The catalogue has no games.',
   manifestAusente: 'manifest missing',

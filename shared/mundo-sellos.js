@@ -52,6 +52,23 @@ export const addStamp = (stamps, champion, sello, fecha) => mergeStamps(stamps, 
 
 export const stampCount = (stamps) => Object.keys(normalizeStamps(stamps).sellos).length;
 
+/** Campeones abiertos sin haber desbloqueado nada. */
+export const BASE_CHAMPIONS = 16;
+
+/**
+ * Cuántos campeones tiene abiertos el jugador. La misma regla que el juego: con los 16 primeros en dorado se
+ * abre el siguiente, y de ahí en adelante cada dorado abre uno más, en orden. Un plateado no abre nada, y un
+ * dorado suelto (de una copia) no salta la cadena.
+ */
+export function unlockedCount(stamps) {
+  const { sellos } = normalizeStamps(stamps);
+  const gold = (n) => sellos[n]?.sello === GOLD;
+  for (let n = 0; n < BASE_CHAMPIONS; n += 1) if (!gold(n)) return BASE_CHAMPIONS;
+  let count = BASE_CHAMPIONS + 1;
+  while (count < CHAMPION_COUNT && gold(count - 1)) count += 1;
+  return count;
+}
+
 // Con el almacenamiento bloqueado, hasta nombrar localStorage lanza: siempre dentro del try.
 export function loadStamps(storage = undefined) {
   try {

@@ -41,3 +41,16 @@
   text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 0 #000;
 }
 .mundo-cara[data-sello="plata"]::after { content: "☆"; color: #f2f5ff; }
+
+/* La medalla de Liga: un disco con cinta, arriba a la izquierda, para no confundirla con el sello. */
+.mundo-medalla {
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #d9433b;
+  box-shadow: 0 0 0 1px #000;
+}

@@ -27,7 +27,7 @@ import { mountLangSwitch } from '../shared/lang-switch.js';
 import { EXTRA_ID, loadExtra, loadPack, packBase, previewOn } from '../shared/mundo-extra.js';
 import { GOLD, addStamp, loadStamps, saveStamps } from '../shared/mundo-sellos.js';
 import { addMedal, announced, loadMedals, loadSeen, mask, saveMedals, saveSeen } from '../shared/mundo-medallas.js';
-import { albumCount, albumGrid, championName } from '../shared/mundo-album.js';
+import { albumCount, albumGrid, championName, loadName, medalCount } from '../shared/mundo-album.js';
 import { BLOCK_SIZE, MODE, RESULT, WHERE, createTracker, nextFight, parseBlock, wouldLose } from './protocol.js';
 import { createBlockReader, createStateTaker } from './live.js';
 import { createSaveLock, createSaveStore, savedProblem } from './save-store.js';
@@ -102,8 +102,10 @@ for (const query of [portraitQuery, landscapeQuery]) {
 
 function paintAlbum() {
   const stamps = loadStamps();
+  const medals = loadMedals();
   $('sellos-count').textContent = albumCount(stamps);
-  $('sellos-grid').replaceChildren(albumGrid(document, stamps));
+  $('medallas-count').textContent = medalCount(medals, stamps);
+  $('sellos-grid').replaceChildren(albumGrid(document, stamps, medals));
 }
 
 // --- Sonido: el mismo arreglo que runner/app.js, con un volumen maestro sobre lo que cree el emulador. -------
@@ -444,9 +446,9 @@ function giveRewards(current, block) {
   const { stamp, medal } = current.keeper.rewards(block);
   if (stamp) {
     saveStamps(addStamp(loadStamps(), stamp.champion, stamp.sello, today()));
-    paintAlbum();
   }
   if (medal !== null) saveMedals(addMedal(loadMedals(), medal, today()));
+  if (stamp || medal !== null) paintAlbum();
 }
 
 // --- El combate a medias -------------------------------------------------------------------------------------
@@ -984,7 +986,7 @@ function runText(record) {
   const kind = t(record.mode === MODE.LEAGUE ? 'mundo.modoLiga' : 'mundo.modoArcade');
   const who = championName(record.champion);
   const next = nextFight(record);
-  // Un campeón sin nombre aquí (los que no salen en el álbum): el texto va sin él.
+  // Sin su nombre (sin red la primera vez), el texto va sin él.
   const values = { kind, who, n: next.n, total: next.total };
   if (next.final) return who ? t('mundo.partidaFinal', values) : t('mundo.partidaFinalSinNombre', values);
   return who ? t('mundo.partida', values) : t('mundo.partidaSinNombre', values);
@@ -996,6 +998,7 @@ async function refreshTitle() {
   const busy = await lock.busy();
   seenBusy = busy;
   const record = canSave() ? await store.get() : null;
+  if (record) await loadName(record.champion); // el texto de «Seguir» lo nombra
   if (!canSave()) note = t('mundo.sinGuardado');
   else if (busy) note = t('mundo.otraPestana');
   else if (record) {
@@ -1048,8 +1051,10 @@ function askLang(record, to) {
 async function changeLang(code) {
   // Con el candado en otra pestaña la partida es suya: aquí no se borra nada, así que no hay nada que preguntar.
   const record = canSave() && !(await lock.busy()) ? await store.get() : null;
-  if (record && record.lang === lang()) askLang(record, code);
-  else setLang(code);
+  if (record && record.lang === lang()) {
+    await loadName(record.champion);
+    askLang(record, code);
+  } else setLang(code);
 }
 
 // Escape y «conservar» son lo mismo: no se borra, y se queda (o se vuelve) al idioma de la partida.

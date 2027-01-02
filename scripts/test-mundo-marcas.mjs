@@ -14,12 +14,14 @@ import {
   MARKS_KEY, createKeeper, createLedger, emptyMark, mergeMark, mergeRuns, pendingOf, resumePlan,
 } from '../mundo/marks.js';
 import { BLOCK_SIZE, MODE, RESULT, SIGNATURE, WHERE, medalFor, parseBlock, stampFor } from '../mundo/protocol.js';
-import { ALBUM_COUNT, albumCount } from '../shared/mundo-album.js';
+import { ALBUM_COUNT, albumCount, championName, loadName, medalCount } from '../shared/mundo-album.js';
 import { loadPack } from '../shared/mundo-extra.js';
 import {
   addMedal, announced, emptyMedals, emptySeen, loadMedals, loadSeen, mask, saveMedals, saveSeen,
 } from '../shared/mundo-medallas.js';
-import { CHAMPION_COUNT, addStamp, emptyStamps, loadStamps, normalizeStamps, saveStamps } from '../shared/mundo-sellos.js';
+import {
+  CHAMPION_COUNT, addStamp, emptyStamps, loadStamps, normalizeStamps, saveStamps, unlockedCount,
+} from '../shared/mundo-sellos.js';
 import { buildProgressFile, parseProgressFile, planImport } from '../runner/progress-transfer.js';
 import { createProgressStore } from '../shell/progress-store.js';
 import { MAX_STAMPS, takeStamps, withStamps } from './sellos-de-prueba.mjs';
@@ -321,13 +323,55 @@ await test('el combate guardado tiene su propio sitio, aparte de los dailies', a
   assert.deepEqual(Object.keys(local.data), ['hortelano:mundo:diario:mundo']);
 });
 
-await test('21 sellos, y el álbum enseña y cuenta 16', () => {
+const golds = (numbers, sello = 'oro', from = emptyStamps()) => numbers.reduce((s, n) => addStamp(s, n, sello, '2026-12-01'), from);
+const first = (n) => Array.from({ length: n }, (_, i) => i);
+
+await test('desbloqueo: los 16 dorados abren el siguiente y luego uno por dorado, en orden', () => {
   assert.equal(CHAMPION_COUNT, 21);
   assert.equal(ALBUM_COUNT, 16);
-  let stamps = emptyStamps();
-  for (let n = 0; n < 21; n += 1) stamps = addStamp(stamps, n, 'oro', '2026-12-01');
-  assert.equal(Object.keys(normalizeStamps(stamps).sellos).length, 21);
-  assert.match(albumCount(stamps), /^16 (de|of) 16$/);
+  for (const [count, open] of [[0, 16], [15, 16], [16, 17], [17, 18], [18, 19], [19, 20], [20, 21], [21, 21]]) {
+    assert.equal(unlockedCount(golds(first(count))), open, `${count} dorados`);
+  }
+  // Un plateado no abre: ni entre los 16 ni después.
+  assert.equal(unlockedCount(golds([7], 'plata', golds(first(16).filter((n) => n !== 7)))), 16);
+  assert.equal(unlockedCount(golds([16], 'plata', golds(first(16)))), 17);
+  // Dorados sueltos de una copia no saltan la cadena.
+  assert.equal(unlockedCount(golds([17, 18, 19], 'oro', golds(first(16)))), 17);
+  assert.equal(unlockedCount(golds([16, 17, 18, 19, 20])), 16);
+});
+
+await test('el álbum cuenta solo lo abierto, y la Liga nunca al último', () => {
+  assert.match(albumCount(golds([17, 20])), /^0 (de|of) 16$/);
+  assert.match(albumCount(golds(first(16))), /^16 (de|of) 17$/);
+  assert.match(albumCount(golds(first(21))), /^21 (de|of) 21$/);
+  const medals = [0, 5, 16, 19, 20].reduce((m, n) => addMedal(m, n, '2026-12-01'), emptyMedals());
+  assert.match(medalCount(medals, emptyStamps()), /: 2 (de|of) 16$/);
+  assert.match(medalCount(medals, golds(first(16))), /: 3 (de|of) 17$/);
+  assert.match(medalCount(medals, golds(first(21))), /: 4 (de|of) 20$/);
+});
+
+await test('los nombres de los que se abren, uno a uno y solo cuando se piden', async () => {
+  const requested = [];
+  const fetchFn = async (url) => {
+    const name = String(url).split('/shared/').pop();
+    requested.push(name);
+    return { ok: true, json: async () => JSON.parse(readFileSync(new URL(`shared/${name}`, root), 'utf8')) };
+  };
+  await loadName(5, fetchFn);
+  await loadName(21, fetchFn);
+  assert.equal(championName(18), '');
+  assert.deepEqual(requested, []);
+  await Promise.all([loadName(18, fetchFn), loadName(18, fetchFn)]);
+  assert.deepEqual(requested, ['mundo-campeones/18.json']);
+  assert.ok(championName(18, 'es') && championName(18, 'en') && championName(18, 'es') !== championName(18, 'en'));
+  assert.equal(championName(17), '');
+  // Ninguno de esos nombres está escrito en el código que descarga todo el mundo.
+  for (let n = 16; n < 20; n += 1) await loadName(n, fetchFn);
+  const names = [16, 17, 18, 19].flatMap((n) => [championName(n, 'es'), championName(n, 'en')]);
+  for (const path of ['shared/mundo-album.js', 'shared/mundo-sellos.js', 'shell/mundo-tab.js', 'mundo/app.js', 'mundo/index.html', 'sw.js']) {
+    const text = readFileSync(new URL(path, root), 'utf8');
+    for (const name of names) assert.doesNotMatch(text, new RegExp(`\\b${name}\\b`), `${path}`);
+  }
 });
 
 await test('copia del progreso: medallas y anunciados van, no borran y se deshacen', async () => {
